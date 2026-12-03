@@ -13,7 +13,9 @@
 
 ## Development
 
-- Use Python 3.12 and uv, and Node.js 24 with the pinned pnpm version.
+- Use Python 3.12 and uv, and Node.js 24 with npm.
+- Use `npm install` for local frontend dependencies and `npm ci` for CI and
+  production builds. Include `frontend/package-lock.json` in dependency changes.
 - Run `make setup`, `make infra-up`, and `make migrate`.
 - Start components with `make backend`, `make frontend`, and `make worker`.
 - Use `make lint`, `make format`, `make typecheck`, `make test`, and

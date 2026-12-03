@@ -28,7 +28,7 @@ flowchart LR
 
 shadcn/ui uses checked-in component source and generator configuration.
 Transitive dependencies and platform variants are recorded in the
-[Python lockfile](backend/uv.lock) and [frontend lockfile](frontend/pnpm-lock.yaml).
+[Python lockfile](backend/uv.lock) and [frontend lockfile](frontend/package-lock.json).
 
 ## Repository
 
@@ -54,7 +54,7 @@ TenderPilot/
 │   │   ├── features/status/
 │   │   └── hooks/, lib/, providers/, services/, types/
 │   ├── public/
-│   └── package.json, pnpm-lock.yaml, components.json, Dockerfile, .env.example
+│   └── package.json, package-lock.json, components.json, Dockerfile, .env.example
 ├── docs/{architecture,decisions}/
 ├── infrastructure/
 ├── scripts/
@@ -64,7 +64,7 @@ TenderPilot/
 ## Prerequisites and startup
 
 Install Docker Engine or Docker Desktop with Compose v2.24.0 or newer, Make,
-OpenSSL, Python 3.12 and uv, plus Node.js 24 and pnpm 10.32.1. Use the Docker
+OpenSSL, Python 3.12 and uv, plus Node.js 24 with npm. Use the Docker
 and runtime distributions for your platform on Apple Silicon or Linux AMD64.
 
 ```sh
@@ -84,6 +84,10 @@ environment already exists, configure any newly created backend environment
 using the existing PostgreSQL settings before migrating. For manual setup, copy
 the root and backend `.env.example` files to `.env` in their respective
 directories and the frontend example to `frontend/.env.local`.
+
+For local frontend dependency changes, run `npm install` from `frontend/` and
+include the updated `package-lock.json` with any manifest changes. CI and the
+frontend image built through Docker Compose use `npm ci` for reproducible installs.
 
 ## Backend dependency installation
 
@@ -236,7 +240,7 @@ these paths and working directories.
 - For a browser connection error, check the API URL and exact origin spelling
   in `CORS_ORIGINS`. Rebuild the frontend when its production API URL changes.
 - If a restricted local environment blocks Turbopack's build subprocess from
-  opening a loopback port, use `pnpm build --webpack` from `frontend/` with
+  opening a loopback port, use `npm run build -- --webpack` from `frontend/` with
   `NEXT_PUBLIC_API_BASE_URL` set.
 - For a migration permission error, use a deployment role permitted to enable
   `vector`, or have the database administrator enable it before migrating.

@@ -46,3 +46,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.include_router(api_router, prefix=settings.api_v1_prefix)
     return app
+
+
+app = create_app()

@@ -16,7 +16,7 @@ backend:
 	cd backend && uv run --locked uvicorn app.main:create_app --factory --reload --no-access-log
 
 frontend:
-	cd frontend && pnpm dev
+	cd frontend && npm run dev
 
 worker:
 	cd backend && uv run --locked celery -A app.workers.celery_app:celery_app worker --loglevel=WARNING
@@ -30,22 +30,22 @@ migration:
 
 test:
 	cd backend && uv run --locked pytest
-	cd frontend && pnpm test
+	cd frontend && npm test
 
 test-integration:
 	./scripts/test-integration.sh
 
 lint:
 	cd backend && uv run --locked ruff check . && uv run --locked ruff format --check .
-	cd frontend && pnpm lint && pnpm format:check
+	cd frontend && npm run lint && npm run format:check
 
 format:
 	cd backend && uv run --locked ruff check --fix . && uv run --locked ruff format .
-	cd frontend && pnpm format
+	cd frontend && npm run format
 
 typecheck:
 	cd backend && uv run --locked mypy app
-	cd frontend && pnpm typecheck
+	cd frontend && npm run typecheck
 
 build:
 	docker compose --profile api --profile web --profile worker build

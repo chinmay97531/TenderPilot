@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 command -v uv >/dev/null
-command -v pnpm >/dev/null
+command -v npm >/dev/null
 umask 077
 password=
 
@@ -27,4 +27,4 @@ if [ ! -e frontend/.env.local ]; then
 fi
 
 (cd backend && uv sync --locked)
-(cd frontend && pnpm install --frozen-lockfile)
+(cd frontend && npm install)

@@ -1,13 +1,12 @@
 # syntax=docker/dockerfile:1
 FROM node:24-bookworm-slim AS build
 WORKDIR /app
-RUN npm install --global pnpm@10.32.1
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-RUN --mount=type=cache,id=tenderpilot-pnpm,target=/pnpm/store pnpm install --frozen-lockfile --store-dir /pnpm/store
+COPY package.json package-lock.json ./
+RUN --mount=type=cache,id=tenderpilot-npm,target=/root/.npm npm ci
 COPY . .
 ARG NEXT_PUBLIC_API_BASE_URL
 ENV NEXT_PUBLIC_API_BASE_URL=$NEXT_PUBLIC_API_BASE_URL NEXT_TELEMETRY_DISABLED=1
-RUN pnpm build
+RUN npm run build
 
 FROM node:24-bookworm-slim AS runtime
 WORKDIR /app

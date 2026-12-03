@@ -1,0 +1,89 @@
+from typing import Literal, Self
+from urllib.parse import urlsplit
+
+from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+SslMode = Literal["disable", "allow", "prefer", "require", "verify-ca", "verify-full"]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env", env_ignore_empty=True, extra="ignore", hide_input_in_errors=True
+    )
+
+    app_env: Literal["development", "testing", "production"] = "development"
+    app_name: str = "TenderPilot"
+    api_v1_prefix: str = "/api/v1"
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+    cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
+
+    database_url: SecretStr | None = None
+    migration_database_url: SecretStr | None = None
+    database_ssl_mode: SslMode | None = None
+    database_ssl_root_cert: str | None = None
+    # Optional credential overrides used by local Compose to handle reserved URL characters.
+    db_user: str | None = None
+    db_password: SecretStr | None = None
+    db_pool_size: int = Field(5, ge=1)
+    db_max_overflow: int = Field(10, ge=0)
+    db_pool_timeout: float = Field(5, gt=0)
+    db_connect_timeout: float = Field(5, gt=0)
+    db_pool_recycle: int = Field(1800, ge=1)
+
+    redis_url: SecretStr = SecretStr("redis://localhost:6379/0")
+    cache_connect_timeout: float = Field(3, gt=0)
+    cache_max_connections: int = Field(20, ge=1)
+    cache_default_ttl: int = Field(300, ge=1)
+    readiness_timeout: float = Field(3, gt=0)
+
+    celery_broker_url: SecretStr = SecretStr("redis://localhost:6379/1")
+    celery_result_backend: SecretStr = SecretStr("redis://localhost:6379/2")
+    celery_queue: str = Field("tenderpilot.default", min_length=1)
+    celery_worker_concurrency: int = Field(2, ge=1)
+    celery_task_soft_time_limit: int = Field(25, ge=1)
+    celery_task_time_limit: int = Field(30, ge=2)
+    celery_task_max_retries: int = Field(3, ge=0)
+    celery_task_retry_delay: int = Field(5, ge=1)
+
+    ai_provider: str | None = None
+    llm_model: str | None = None
+    embedding_model: str | None = None
+    ai_api_key: SecretStr | None = None
+    ai_request_timeout: float = Field(30, gt=0)
+    ai_max_retries: int = Field(2, ge=0)
+
+    storage_backend: Literal["local", "s3"] = "local"
+    aws_region: str | None = None
+    aws_s3_bucket: str | None = None
+
+    @field_validator("api_v1_prefix")
+    @classmethod
+    def validate_api_prefix(cls, value: str) -> str:
+        if not value.startswith("/") or value.endswith("/") or "//" in value:
+            raise ValueError("API_V1_PREFIX must be an absolute path without a trailing slash")
+        return value
+
+    @field_validator("cors_origins")
+    @classmethod
+    def validate_cors_origins(cls, values: list[str]) -> list[str]:
+        for value in values:
+            url = urlsplit(value)
+            if (
+                url.scheme not in {"http", "https"}
+                or not url.hostname
+                or url.username is not None
+                or url.path
+                or url.query
+                or url.fragment
+            ):
+                raise ValueError("CORS_ORIGINS must contain HTTP(S) origins without paths")
+        return values
+
+    @model_validator(mode="after")
+    def validate_task_limits(self) -> Self:
+        if self.celery_task_soft_time_limit >= self.celery_task_time_limit:
+            raise ValueError(
+                "CELERY_TASK_SOFT_TIME_LIMIT must be shorter than CELERY_TASK_TIME_LIMIT"
+            )
+        return self

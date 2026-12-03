@@ -1,0 +1,40 @@
+import asyncio
+
+from sqlalchemy.engine import Connection
+
+from alembic import context
+from app.core.config import Settings
+from app.db.models import Base
+from app.db.session import create_database_engine, database_url
+
+
+def run_migrations_offline(settings: Settings) -> None:
+    context.configure(
+        url=database_url(settings, migration=True),
+        target_metadata=Base.metadata,
+        literal_binds=True,
+    )
+    with context.begin_transaction():
+        context.run_migrations()
+
+
+def run_migrations(connection: Connection) -> None:
+    context.configure(connection=connection, target_metadata=Base.metadata)
+    with context.begin_transaction():
+        context.run_migrations()
+
+
+async def run_migrations_online(settings: Settings) -> None:
+    engine = create_database_engine(settings, migration=True)
+    try:
+        async with engine.connect() as connection:
+            await connection.run_sync(run_migrations)
+    finally:
+        await engine.dispose()
+
+
+settings = Settings()
+if context.is_offline_mode():
+    run_migrations_offline(settings)
+else:
+    asyncio.run(run_migrations_online(settings))

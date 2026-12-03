@@ -1,0 +1,87 @@
+x-backend: &backend
+  build: ./backend
+  env_file:
+    - path: ./backend/.env
+      required: false
+  environment:
+    # Compose expansion preserves the password as a separate value without URL parsing.
+    DATABASE_URL: postgresql+asyncpg://postgres:5432/${POSTGRES_DB:-tenderpilot}
+    DB_USER: ${POSTGRES_USER:-tenderpilot}
+    DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the root .env}
+    MIGRATION_DATABASE_URL: ""
+    DATABASE_SSL_MODE: disable
+    REDIS_URL: redis://valkey:6379/0
+    CELERY_BROKER_URL: redis://valkey:6379/1
+    CELERY_RESULT_BACKEND: redis://valkey:6379/2
+    CORS_ORIGINS: '${CORS_ORIGINS:-["http://localhost:3000"]}'
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg17-bookworm
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-tenderpilot}
+      POSTGRES_USER: ${POSTGRES_USER:-tenderpilot}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the root .env}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  valkey:
+    image: valkey/valkey:8.1.12
+    command: ["valkey-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:${VALKEY_PORT:-6379}:6379"
+    volumes:
+      - valkey-data:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  backend:
+    <<: *backend
+    profiles: [api]
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:8000' + os.getenv('API_V1_PREFIX', '/api/v1') + '/ready', timeout=5).close()"]
+      interval: 10s
+      timeout: 6s
+      retries: 5
+
+  worker:
+    <<: *backend
+    profiles: [worker]
+    command: ["celery", "-A", "app.workers.celery_app:celery_app", "worker", "--loglevel=WARNING"]
+    depends_on:
+      valkey:
+        condition: service_healthy
+
+  frontend:
+    profiles: [web]
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000/api/v1}
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  valkey-data:

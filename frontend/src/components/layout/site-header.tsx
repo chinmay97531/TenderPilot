@@ -1,24 +1,73 @@
 import Link from 'next/link';
-import { Landmark } from 'lucide-react';
+import { Landmark, Menu } from 'lucide-react';
 import { ThemeToggle } from '@/components/layout/theme-toggle';
+import { buttonClass } from '@/components/ui/button';
+import { Dialog } from '@/components/ui/dialog';
+
+const links = [
+  { href: '/tenders', label: 'Explore' },
+  { href: '/#features', label: 'Features' },
+  { href: '/#how-it-works', label: 'How it works' },
+  { href: '/#resources', label: 'Resources' },
+];
 
 export function SiteHeader() {
   return (
-    <header className="border-b border-border">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-4 sm:px-10">
-        <Link href="/" className="flex items-center gap-3 font-semibold">
-          <span className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground">
-            <Landmark aria-hidden="true" className="size-5" />
-          </span>
-          TenderPilot
-        </Link>
-        <nav aria-label="Main navigation" className="flex items-center gap-4">
-          <Link href="/tenders" className="text-sm font-semibold text-primary hover:underline">
-            Explore tenders
+    <>
+      <header className="sticky top-3 z-40 shell pt-3">
+        <div className="glass-elevated flex min-h-16 items-center justify-between gap-3 px-3 sm:px-4">
+          <Link
+            href="/"
+            className="flex shrink-0 items-center gap-2.5 rounded-md font-semibold tracking-tight"
+          >
+            <span className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground">
+              <Landmark size={19} aria-hidden="true" />
+            </span>
+            TenderPilot
           </Link>
-          <ThemeToggle />
-        </nav>
-      </div>
-    </header>
+          <nav aria-label="Main navigation" className="hidden items-center gap-5 lg:flex xl:gap-7">
+            {links.map(({ href, label }) => (
+              <Link
+                key={href}
+                href={href}
+                className="rounded-sm text-sm font-medium text-muted-foreground hover:text-primary"
+              >
+                {label}
+              </Link>
+            ))}
+          </nav>
+          <div className="hidden items-center gap-3 lg:flex">
+            <ThemeToggle />
+            <Link href="/tenders" className={buttonClass('primary', 'whitespace-nowrap')}>
+              Get started
+            </Link>
+          </div>
+          <div className="lg:hidden">
+            <Dialog
+              title="Navigation"
+              trigger={
+                <>
+                  <Menu size={17} aria-hidden="true" /> Menu
+                </>
+              }
+            >
+              <nav aria-label="Mobile navigation" className="mb-5 grid gap-1">
+                {links.map(({ href, label }) => (
+                  <a
+                    key={href}
+                    href={href}
+                    data-dialog-close
+                    className="rounded-lg px-3 py-3 font-medium hover:bg-muted"
+                  >
+                    {label}
+                  </a>
+                ))}
+              </nav>
+              <ThemeToggle />
+            </Dialog>
+          </div>
+        </div>
+      </header>
+    </>
   );
 }

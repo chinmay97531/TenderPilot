@@ -1,19 +1,43 @@
 'use client';
 
-import { SunMoon } from 'lucide-react';
+import { Monitor, Moon, Sun } from 'lucide-react';
 import { useTheme } from 'next-themes';
-import { Button } from '@/components/ui/button';
+import { useSyncExternalStore } from 'react';
+
+const choices = [
+  { key: 'light', title: 'Light', Icon: Sun },
+  { key: 'dark', title: 'Dark', Icon: Moon },
+  { key: 'system', title: 'System', Icon: Monitor },
+];
+const subscribe = () => () => {};
 
 export function ThemeToggle() {
-  const { resolvedTheme, setTheme } = useTheme();
+  const { theme, setTheme } = useTheme();
+  const mounted = useSyncExternalStore(
+    subscribe,
+    () => true,
+    () => false,
+  );
 
   return (
-    <Button
-      aria-label="Toggle color theme"
-      className="size-11 px-0"
-      onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
+    <div
+      aria-label="Color theme"
+      role="group"
+      className="inline-flex rounded-xl border border-border bg-card p-0.5"
     >
-      <SunMoon aria-hidden="true" className="size-5" />
-    </Button>
+      {choices.map(({ key, title, Icon }) => (
+        <button
+          key={key}
+          type="button"
+          aria-label={title + ' theme'}
+          aria-pressed={mounted && theme === key}
+          title={title}
+          onClick={() => setTheme(key)}
+          className="grid size-11 place-items-center rounded-lg text-muted-foreground hover:bg-muted aria-pressed:bg-muted aria-pressed:text-primary"
+        >
+          <Icon size={16} aria-hidden="true" />
+        </button>
+      ))}
+    </div>
   );
 }

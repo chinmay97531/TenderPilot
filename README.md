@@ -281,6 +281,14 @@ these paths and working directories.
 - For a timed-out worker probe, check the worker, queue name, broker URL, and
   result backend. The worker and the submitting client must use the same queue.
 
+## Frontend design and prototype gallery
+
+See the [frontend design guide](docs/architecture/frontend-design.md) for the
+glass surfaces, theme behavior, and review workflow. Set
+`ENABLE_UI_PREVIEWS=1` in the frontend process environment and visit `/preview`
+to review the illustrative authenticated screens. The gallery is disabled by
+default and its example interactions use local state.
+
 ## Deployment and next phase
 
 See the [deployment guide](docs/architecture/deployment.md) for Vercel, EC2,

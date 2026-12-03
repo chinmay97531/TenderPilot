@@ -1,11 +1,12 @@
+import { Dialog } from '@/components/ui/dialog';
+import { SlidersHorizontal } from 'lucide-react';
+import { catalogHref } from './catalog-navigation';
 import Link from 'next/link';
-import { Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
-const inputStyle =
-  'min-h-11 w-full rounded-lg border border-border bg-card px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
+const inputStyle = 'control';
 
-const fields = [
+export const fields = [
   { name: 'reference', label: 'Tender reference', type: 'text' },
   { name: 'department', label: 'Department', type: 'text' },
   { name: 'category', label: 'Category', type: 'text' },
@@ -21,7 +22,7 @@ const fields = [
   { name: 'closing_to', label: 'Closes through', type: 'date' },
 ] as const;
 
-const selects = [
+export const selects = [
   {
     name: 'status',
     label: 'Tender status',
@@ -61,74 +62,90 @@ const selects = [
   },
 ] as const;
 
-export function TenderFilters({ values }: { values: URLSearchParams }) {
+function FilterForm({ values, view }: { values: URLSearchParams; view: string }) {
   return (
-    <form action="/tenders" method="get" className="space-y-4">
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="min-w-52 flex-1 space-y-1 text-sm font-medium">
-          <span>Keyword search</span>
-          <input
-            name="q"
-            defaultValue={values.get('q') ?? ''}
-            maxLength={180}
-            placeholder="Try a service, equipment, or bid number"
-            className={inputStyle}
-          />
-        </label>
-        <Button
-          type="submit"
-          className="bg-primary text-primary-foreground hover:bg-primary hover:opacity-90"
-        >
-          <Search size={17} aria-hidden="true" />
-          Search tenders
-        </Button>
+    <form action="/tenders" className="space-y-4">
+      {values.has('q') && <input type="hidden" name="q" value={values.get('q') ?? ''} />}
+      {view === 'cards' && <input type="hidden" name="view" value="cards" />}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-1">
+        {selects.map(({ name, label, options }) => (
+          <label key={name} className="space-y-1 text-sm font-medium">
+            <span>{label}</span>
+            <select
+              name={name}
+              defaultValue={values.get(name) ?? options[0][0]}
+              className={inputStyle}
+            >
+              {options.map(([value, text]) => (
+                <option key={value} value={value}>
+                  {text}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+        {fields.map(({ name, label, type }) => (
+          <label key={name} className="space-y-1 text-sm font-medium">
+            <span>{label}</span>
+            <input
+              name={name}
+              type={type}
+              defaultValue={values.get(name) ?? ''}
+              min={type === 'number' ? 0 : undefined}
+              step={type === 'number' ? '0.01' : undefined}
+              maxLength={
+                type === 'text'
+                  ? name === 'department'
+                    ? 240
+                    : name === 'reference' || name === 'category'
+                      ? 180
+                      : 120
+                  : undefined
+              }
+              className={inputStyle}
+            />
+          </label>
+        ))}
       </div>
-      <details
-        open={[...values.keys()].some((key) => !['q', 'page'].includes(key))}
-        className="rounded-xl border border-border bg-card p-4 sm:p-5"
-      >
-        <summary className="w-fit cursor-pointer text-sm font-semibold">
-          Filters and sorting
-        </summary>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {selects.map(({ name, label, options }) => (
-            <label key={name} className="space-y-1 text-sm font-medium">
-              <span>{label}</span>
-              <select
-                name={name}
-                defaultValue={values.get(name) ?? options[0][0]}
-                className={inputStyle}
-              >
-                {options.map(([value, text]) => (
-                  <option key={value} value={value}>
-                    {text}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ))}
-          {fields.map(({ name, label, type }) => (
-            <label key={name} className="space-y-1 text-sm font-medium">
-              <span>{label}</span>
-              <input
-                name={name}
-                type={type}
-                defaultValue={values.get(name) ?? ''}
-                min={type === 'number' ? 0 : undefined}
-                step={type === 'number' ? '0.01' : undefined}
-                maxLength={type === 'text' ? 120 : undefined}
-                className={inputStyle}
-              />
-            </label>
-          ))}
-        </div>
-        <div className="mt-5 flex flex-wrap items-center gap-5">
-          <Button type="submit">Apply filters</Button>
-          <Link href="/tenders" className="text-sm font-semibold text-primary underline">
-            Clear filters
-          </Link>
-        </div>
-      </details>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="submit" variant="primary">
+          Apply filters
+        </Button>
+        <Link
+          href={catalogHref(new URLSearchParams(), view)}
+          data-dialog-close
+          className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline"
+        >
+          Clear all
+        </Link>
+      </div>
     </form>
+  );
+}
+
+export function TenderFilters({ values, view }: { values: URLSearchParams; view: string }) {
+  return (
+    <>
+      <aside className="glass hidden min-w-0 self-start p-4 lg:block" aria-label="Catalog filters">
+        <details open>
+          <summary className="mb-3 cursor-pointer text-sm font-semibold">
+            Filters and sorting
+          </summary>
+          <FilterForm values={values} view={view} />
+        </details>
+      </aside>
+      <div className="lg:hidden">
+        <Dialog
+          title="Filters and sorting"
+          trigger={
+            <>
+              <SlidersHorizontal size={16} aria-hidden="true" /> Filters and sorting
+            </>
+          }
+        >
+          <FilterForm values={values} view={view} />
+        </Dialog>
+      </div>
+    </>
   );
 }

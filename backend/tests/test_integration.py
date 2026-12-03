@@ -4,7 +4,7 @@ from uuid import uuid4
 import pytest
 from httpx import ASGITransport, AsyncClient
 from pydantic import SecretStr
-from sqlalchemy import text
+from sqlalchemy import func, select, text
 
 from app.core.cache import cache_set, check_cache
 from app.core.config import Settings
@@ -69,3 +69,73 @@ async def test_live_readiness(isolated_settings):
         response = await client.get("/api/v1/ready")
         assert response.status_code == 200
         assert response.json() == {"status": "ready"}
+
+
+async def test_import_and_public_catalog(isolated_settings, tmp_path):
+    from test_gem_snapshot import SAMPLE_BID, sample_html
+
+    from app.db.models.tender import IngestionJob, TenderRevision
+    from app.integrations.tenders.gem import SnapshotFormatError
+    from app.services.tender_ingestion import ingest_gem_snapshot
+
+    capture_one = tmp_path / "capture-one.html"
+    capture_two = tmp_path / "capture-two.html"
+    capture_bad = tmp_path / "capture-bad.html"
+    capture_one.write_text(sample_html(), encoding="utf-8")
+    capture_two.write_text(sample_html().replace("calibration", "maintenance"), encoding="utf-8")
+    capture_bad.write_text("<h1>Server error</h1>", encoding="utf-8")
+    os.utime(capture_one, (1_700_000_000, 1_700_000_000))
+    os.utime(capture_two, (1_700_000_001, 1_700_000_001))
+
+    first = await ingest_gem_snapshot(isolated_settings, capture_one)
+    duplicate = await ingest_gem_snapshot(isolated_settings, capture_one)
+    updated = await ingest_gem_snapshot(isolated_settings, capture_two)
+    stale = await ingest_gem_snapshot(isolated_settings, capture_one)
+    assert [job.changed for job in (first, duplicate, updated, stale)] == [1, 0, 1, 0]
+    with pytest.raises(SnapshotFormatError):
+        await ingest_gem_snapshot(isolated_settings, capture_bad)
+
+    app = create_app(isolated_settings)
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client,
+    ):
+        response = await client.get(
+            "/api/v1/tenders",
+            params={
+                "q": "maintenance",
+                "status": "active",
+                "source": "gem",
+                "closing_from": "2099-12-31",
+                "closing_to": "2099-12-31",
+                "page_size": 1,
+            },
+        )
+        assert response.status_code == 200, response.text
+        catalog = response.json()
+        assert catalog["total"] == catalog["page_size"] == 1
+        (item,) = catalog["items"]
+        assert item["reference_number"] == SAMPLE_BID
+        assert item["estimated_value"] is None and item["msme_exemption"] is None
+
+        detail = await client.get(f"/api/v1/tenders/{item['id']}")
+        assert detail.status_code == 200
+        assert len(detail.json()["documents"]) == 1
+        assert detail.json()["corrigenda"] == []
+        assert (await client.get(f"/api/v1/tenders/{uuid4()}")).status_code == 404
+        assert (
+            await client.get("/api/v1/tenders", params={"min_emd": 10, "max_emd": 5})
+        ).status_code == 422
+        assert (await client.get("/api/v1/tenders", params={"msme_exemption": True})).json()[
+            "total"
+        ] == 0
+        reference = await client.get("/api/v1/tenders", params={"q": SAMPLE_BID.lower()})
+        assert reference.json()["total"] == 1
+
+        async with app.state.sessions() as session:
+            assert await session.scalar(select(func.count()).select_from(TenderRevision)) == 1
+            failed = await session.scalar(
+                select(IngestionJob).where(IngestionJob.status == "failed")
+            )
+            assert failed is not None
+            assert failed.error_code == "SnapshotFormatError"

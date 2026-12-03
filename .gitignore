@@ -16,3 +16,7 @@ out/
 *.tsbuildinfo
 coverage/
 next-env.d.ts
+
+.verification/
+local-data/
+celerybeat-schedule*

@@ -1,21 +1,23 @@
 # TenderPilot
 
-TenderPilot is the foundation for a government tender discovery and procurement
-assistance platform for established businesses and first-time entrepreneurs.
-This phase delivers the runtime, dependency checks, worker, and landing page.
-Tender data, accounts, eligibility workflows, search, and AI processing belong
-to future phases.
+TenderPilot is a free government tender discovery and bid preparation platform
+for Indian businesses and first-time applicants. The public catalog currently
+supports keyword and reference search, filters, and details for GeM notices
+published by NICSI. The [implementation roadmap](docs/IMPLEMENTATION_PLAN.md)
+tracks accounts, document intelligence, eligibility, and bid workflows.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    Browser --> Web["Next.js landing page"]
+    Browser --> Web["Next.js public tender catalog"]
+    Web -->|"Catalog requests"| API
     Browser -->|"Versioned HTTP API"| API["FastAPI modular monolith"]
     API -->|"Async SQLAlchemy"| PG[("PostgreSQL + pgvector")]
     API -->|"Async Redis client"| Cache[("Valkey")]
     BrokerClient["Celery client"] -->|"JSON jobs"| Cache
     Worker["Celery worker"] <-->|"Jobs and results"| Cache
+    Worker -->|"Snapshot imports"| PG
     Migration["Alembic release job"] --> PG
 ```
 
@@ -148,6 +150,8 @@ uv export --locked --only-group dev --no-emit-project --format requirements.txt 
 | `backend/.env` | `CELERY_BROKER_URL`, `CELERY_RESULT_BACKEND`, `CELERY_QUEUE`, `CELERY_WORKER_CONCURRENCY`, `CELERY_TASK_SOFT_TIME_LIMIT`, `CELERY_TASK_TIME_LIMIT`, `CELERY_TASK_MAX_RETRIES`, `CELERY_TASK_RETRY_DELAY` | Worker queue, runtime, retries, and endpoints. Local Valkey uses DB 0 for cache, DB 1 for the broker, and DB 2 for results. |
 | `backend/.env` | `AI_PROVIDER`, `LLM_MODEL`, `EMBEDDING_MODEL`, `AI_API_KEY`, `AI_REQUEST_TIMEOUT`, `AI_MAX_RETRIES` | Reserved AI configuration. Provider, models, and credentials may remain empty. |
 | `backend/.env` | `STORAGE_BACKEND`, `AWS_REGION`, `AWS_S3_BUCKET` | Reserved storage configuration. |
+| `backend/.env` | `GEM_SNAPSHOT_PATH`, `GEM_SYNC_INTERVAL_SECONDS` | Optional operator-supplied NICSI HTML snapshot and Celery Beat interval. Zero disables scheduling. |
+| `frontend/.env.local` | `API_INTERNAL_BASE_URL` | Optional server-only API URL for catalog requests on a private network. |
 | `frontend/.env.local` | `NEXT_PUBLIC_API_BASE_URL` | Browser-visible URL including the API version prefix. Required at production build time. |
 
 Local environment files are Git-ignored. Use deployment secret injection for
@@ -169,7 +173,10 @@ make infra-down
 The first command starts PostgreSQL and Valkey. The profile command also starts
 the API, worker, and web containers. `make infra-down` stops the stack and
 preserves both named volumes. The app containers run as non-root users. The
-frontend uses the browser-visible API URL baked into its build.
+frontend uses the browser-visible API URL baked into its build. Catalog requests
+use `API_INTERNAL_BASE_URL`, which defaults to `http://backend:8000/api/v1`
+in Compose. Override it with a container-reachable address when using the
+web profile with a separately hosted API.
 
 ## API and migrations
 
@@ -177,8 +184,10 @@ frontend uses the browser-visible API URL baked into its build.
 | --- | --- |
 | `GET /api/v1/health` | HTTP 200 and `{"status":"ok"}` |
 | `GET /api/v1/ready` | HTTP 200 and `{"status":"ready"}` when PostgreSQL and Valkey respond, or HTTP 503 and `{"status":"not_ready"}` when either fails |
+| `GET /api/v1/tenders` | Paginated public catalog with keyword, reference, location, financial, date, source, status, and published exemption filters. |
+| `GET /api/v1/tenders/{id}` | Public detail with source, document, and corrigendum links. Returns 404 for unknown IDs. |
 
-Both routes return an `X-Request-ID`. Readiness verifies connectivity.
+API routes return an `X-Request-ID`. Readiness verifies connectivity.
 Run migrations explicitly before releasing code that depends on their schema.
 
 ```sh
@@ -193,6 +202,8 @@ Revision `0001_enable_pgvector` runs `CREATE EXTENSION IF NOT EXISTS vector`.
 Downgrade preserves the extension so other users of the database can continue
 to use it. Future models can use the supplied UUID and timestamp mixins. Check
 constraints should have descriptive names for the SQLAlchemy naming convention.
+Revision `0002_tender_catalog` adds the catalog, full-text index, document
+and corrigendum links, ingestion jobs, and revision history.
 
 With the worker running, submit the probe and wait for its result.
 
@@ -207,6 +218,28 @@ For the Compose stack, run the probe inside the worker container.
 docker compose --profile worker exec worker python -c \
   'from app.workers.celery_app import celery_app; print(celery_app.send_task("tenderpilot.probe").get(timeout=15))'
 ```
+
+## Populate the public catalog
+
+Save the public [NICSI GeM Bids page](https://nicsi.nic.in/nicsi/nicsi-gem-bids/)
+as UTF-8 HTML within `local-data/`. Save each rendered page separately when
+using the issuer's pagination. Apply migrations before importing.
+
+```sh
+make migrate
+cd backend
+uv run --locked python -m app.modules.import_gem ../local-data/nicsi-current.html
+```
+
+Open `/tenders` to browse the catalog. Repeated imports are safe. Preserve
+file modification times when moving captures to retain their observed order.
+See [source provenance and access decisions](docs/architecture/tender-sources.md).
+
+For periodic imports, configure `GEM_SNAPSHOT_PATH` and a positive
+`GEM_SYNC_INTERVAL_SECONDS`. Start the worker with `make worker` and run
+`uv run --locked celery -A app.workers.celery_app:celery_app beat` from
+`backend/` in a separate terminal. In Compose, mount the snapshot read-only
+and set its in-container path. Replace the file atomically before an import.
 
 ## Commands and tests
 
@@ -223,7 +256,8 @@ docker compose --profile worker exec worker python -c \
 | `make build` | Build the API, worker, and frontend images through Compose. |
 
 The backend suite covers settings, health responses, failure handling, CORS,
-and live PostgreSQL/Valkey checks. The frontend suite covers API behavior,
+snapshot imports, catalog requests, and live PostgreSQL/Valkey checks.
+The frontend suite covers API behavior,
 configuration, status rendering, and accessible loading and retry controls.
 GitHub discovers the supplied workflows when TenderPilot is the repository root.
 In a larger checkout, the hosting repository's root workflows need to reference
@@ -253,7 +287,6 @@ See the [deployment guide](docs/architecture/deployment.md) for Vercel, EC2,
 ECS, RDS, Neon, ElastiCache, Valkey, and S3. Architectural decisions are recorded
 in [docs/decisions](docs/decisions).
 
-The next phase is to design the relational tender schema, including source
-provenance, stable identifiers, deduplication, document references, and
-eligibility data. Validate those decisions with representative tender records
-before building ingestion and search.
+The next phase is authentication and personalization, including business
+onboarding, saved tenders, and recommendations. The roadmap also tracks the
+remaining work to verify broader source access and expand public coverage.

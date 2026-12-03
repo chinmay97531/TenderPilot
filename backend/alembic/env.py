@@ -5,6 +5,7 @@ from sqlalchemy.engine import Connection
 from alembic import context
 from app.core.config import Settings
 from app.db.models import Base
+from app.db.models import tender as _tender  # noqa: F401
 from app.db.session import create_database_engine, database_url
 
 

@@ -1,6 +1,10 @@
+import asyncio
+
 from celery import Celery
+from sqlalchemy.exc import InterfaceError, OperationalError
 
 from app.core.config import Settings
+from app.services.tender_ingestion import ingest_gem_snapshot
 
 
 def create_celery(settings: Settings) -> Celery:
@@ -34,9 +38,30 @@ def create_celery(settings: Settings) -> Celery:
         result_expires=3600,
     )
 
-    @app.task(name="tenderpilot.probe")
+    @app.task(name="tenderpilot.probe", shared=False)
     def probe() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.task(
+        name="tenderpilot.ingest_gem_snapshot",
+        shared=False,
+        autoretry_for=(OSError, OperationalError, InterfaceError),
+        retry_backoff=True,
+        rate_limit="1/m",
+    )
+    def ingest_snapshot() -> dict[str, str | int]:
+        if settings.gem_snapshot_path is None:
+            return {"status": "disabled"}
+        result = asyncio.run(ingest_gem_snapshot(settings, settings.gem_snapshot_path))
+        return {"job_id": str(result.job_id), "seen": result.seen, "changed": result.changed}
+
+    if settings.gem_snapshot_path is not None and settings.gem_sync_interval_seconds:
+        app.conf.beat_schedule = {
+            "ingest-gem-snapshot": {
+                "task": "tenderpilot.ingest_gem_snapshot",
+                "schedule": settings.gem_sync_interval_seconds,
+            }
+        }
 
     return app
 

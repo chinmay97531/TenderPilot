@@ -6,7 +6,7 @@ multi-stage build and a non-root runtime.
 
 | Component | Candidate hosting | Configuration |
 | --- | --- | --- |
-| Frontend | Vercel or AWS container hosting | Set the project root to `frontend/` on Vercel, or run the standalone image on ECS or EC2. Set the public API URL at build time and include the corresponding frontend origin in the API CORS allowlist. |
+| Frontend | Vercel or AWS container hosting | Set the project root to `frontend/` on Vercel, or run the standalone image on ECS or EC2. Set the public API URL at build time, configure `API_INTERNAL_BASE_URL` when a private API address is available, and include the frontend origin in the API CORS allowlist. |
 | API | AWS EC2 or ECS | Run the backend image and use `/api/v1/health` for process liveness and `/api/v1/ready` for dependency readiness. Inject service URLs and place the API network close to its dependencies. |
 | Stateless API option | Vercel Functions | Supply an entrypoint exporting `app = create_app()` in the backend project. Validate function lifecycle, connection limits, network reachability, and request duration before selecting it. |
 | Worker | AWS EC2 or ECS | Deploy the Celery command as a separate long-running process. Use a broker and result endpoint reachable by both workers and producers. |

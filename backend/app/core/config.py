@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import Literal, Self
 from urllib.parse import urlsplit
 
@@ -45,6 +46,9 @@ class Settings(BaseSettings):
     celery_task_time_limit: int = Field(30, ge=2)
     celery_task_max_retries: int = Field(3, ge=0)
     celery_task_retry_delay: int = Field(5, ge=1)
+
+    gem_snapshot_path: Path | None = None
+    gem_sync_interval_seconds: int = Field(0, ge=0)
 
     ai_provider: str | None = None
     llm_model: str | None = None

@@ -1,0 +1,98 @@
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Annotated, Literal, Self
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+TenderStatus = Literal["active", "expired", "cancelled", "unknown"]
+Amount = Annotated[Decimal, Field(ge=0, max_digits=18, decimal_places=2)]
+
+
+def reversed_range[T: (date, Decimal)](lower: T | None, upper: T | None) -> bool:
+    return lower is not None and upper is not None and lower > upper
+
+
+class TenderFilters(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    q: str | None = Field(default=None, max_length=180)
+    reference: str | None = Field(default=None, max_length=180)
+    state: str | None = Field(default=None, max_length=120)
+    city: str | None = Field(default=None, max_length=120)
+    department: str | None = Field(default=None, max_length=240)
+    category: str | None = Field(default=None, max_length=180)
+    source: str | None = Field(default=None, max_length=32)
+    status: TenderStatus | None = None
+    min_value: Amount | None = None
+    max_value: Amount | None = None
+    min_emd: Amount | None = None
+    max_emd: Amount | None = None
+    published_from: date | None = None
+    published_to: date | None = None
+    closing_from: date | None = None
+    closing_to: date | None = None
+    msme_exemption: bool | None = None
+    sort: Literal["closing", "recent", "value"] = "closing"
+    page: int = Field(1, ge=1, le=5000)
+    page_size: int = Field(20, ge=1, le=100)
+
+    @model_validator(mode="after")
+    def validate_ranges(self) -> Self:
+        if (
+            reversed_range(self.min_value, self.max_value)
+            or reversed_range(self.min_emd, self.max_emd)
+            or reversed_range(self.published_from, self.published_to)
+            or reversed_range(self.closing_from, self.closing_to)
+        ):
+            raise ValueError("The start of a range must be before or equal to its end")
+        return self
+
+
+class TenderSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    reference_number: str
+    title: str
+    organization: str | None
+    department: str | None
+    state: str | None
+    city: str | None
+    category: str | None
+    estimated_value: Decimal | None
+    emd: Decimal | None
+    published_on: date | None
+    closes_at: datetime | None
+    status: TenderStatus
+    msme_exemption: bool | None
+    source_key: str
+    source_name: str
+
+
+class TenderPage(BaseModel):
+    items: list[TenderSummary]
+    total: int
+    page: int
+    page_size: int
+
+
+class PublicDocument(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    title: str
+    url: str
+
+
+class PublicCorrigendum(PublicDocument):
+    published_on: date | None
+
+
+class TenderDetail(TenderSummary):
+    external_id: str
+    description: str | None
+    official_url: str
+    listing_url: str
+    last_synced_at: datetime
+    documents: list[PublicDocument]
+    corrigenda: list[PublicCorrigendum]

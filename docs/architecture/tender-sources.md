@@ -59,8 +59,8 @@ uses the observed page size of 10 for subsequent offsets. It refreshes a
 confirmed expired session once. A rate-limit response stops the run and
 exposes a structured retry interval or date when valid. Full detail is
 unsupported in the observed contract. The corrigendum call returns two
-flags. Direct HTTP requires explicit approval. Connector ingestion has no
-live scheduler or import command. [GeM access investigation](../GEM_DATA_ACCESS.md)
+flags. Direct HTTP requires explicit approval. Connector ingestion is only
+started through the bounded command. [GeM access investigation](../GEM_DATA_ACCESS.md)
 
 The standalone probe defaults to offline. After written authorization for the
 listing routes, `python -m scripts.test_gem_connection --live-approved` from
@@ -114,3 +114,57 @@ snapshot. Other sources keep their own identities even when titles match.
    Verify access, document rights, and update semantics before enabling any
    live entrypoint or publishing rows. No change to the common ingestion
    transaction or identity rules is required for a new adapter.
+
+
+## Bounded GeM runs and resumption
+
+`python -m app.modules.ingest_gem` reuses the source page ingestion service.
+The command requires explicit confirmation of automated listing access, caps
+each invocation at 10 pages and 100 records, and applies the request delay to
+session and listing requests. The record budget reserves a full page before
+a request. A remainder smaller than ten records is unused. Dry-run validates
+listing records without writing jobs, checkpoints, or tenders. Its duplicate
+counts cover only the fetched sample.
+
+Revision `0004_connector_checkpoint` adds a nullable checkpoint on each
+ingestion job. A page commits its rows, counters, and next-page checkpoint
+together. A failed page rolls back without advancing the checkpoint. A resumed
+run has its own ID and carries the original observation time, so records
+already seen in that scan count as duplicates when they reappear. Repeat
+imports with a new observation report unchanged records separately.
+The previous run ID and listing query are retained in the checkpoint. A
+database advisory lock permits one bounded GeM run at a time per configured
+database. Ctrl-C and SIGTERM finalize the run as interrupted when possible.
+After a hard stop, the last committed checkpoint remains usable once the
+database session releases its lock. A completed listing has no next page.
+
+The command stops on rate limits, access challenges, and persistent
+authorization or transport failures. It reuses the session handler's single
+refresh after confirmed expiry. A saved provider `Retry-After` blocks a new
+or resumed run against the same database until the deadline. A dry-run
+reports the deadline without storing it. Honor any instructions from GeM
+when a response provides no retry deadline. Transient request failures are
+resumed explicitly rather than retried automatically.
+
+The report separates fetched records from committed results. A failed
+page can increase the fetched count without increasing valid, invalid, or
+write counts. Average latency includes the HTTP requests within the run,
+including session requests, and excludes configured waits.
+
+### Start dates and source ordering
+
+The listing requests `Bid-Start-Date-Latest`. Both bids and reverse auctions
+use `final_start_date`, falling back to `b_start_date` if the first value
+is empty or unreadable. Both raw values are retained. A date without an
+offset supplies a calendar day when parseable. It cannot supply a comparable
+instant. The standalone probe reports counts by bid type, selected field, and
+date issue. There was no permitted capture of the reported 20-record sample
+in the repository, so the record-specific cause and any alternative
+reverse-auction field remain unverified. The server's sort key cannot be
+inferred from the sort parameter alone.
+
+Offset-based resume continues from the last committed page. An upstream
+publication or update can shift records across offsets between requests.
+Deduplication handles overlaps, but offsets cannot guarantee coverage when
+the listing changes. The importer never stops early on dates and never
+cancels tenders based on an incomplete scan.

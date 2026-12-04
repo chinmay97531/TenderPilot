@@ -20,7 +20,9 @@ def main() -> None:
         result = asyncio.run(ingest_gem_json(Settings(), args.capture))
     except (ValueError, SQLAlchemyError, OSError) as exc:
         parser.exit(1, f"Import failed ({type(exc).__name__}). Check database and migrations.\n")
-    print(json.dumps(asdict(result), default=str))
+    fields = asdict(result)
+    fields.pop("checkpoint")
+    print(json.dumps(fields, default=str))
     if result.status == "failed":
         raise SystemExit(1)
 

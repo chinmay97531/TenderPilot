@@ -1,8 +1,9 @@
 """GeM listing contract and normalization for permitted captures and mock transports."""
 
 import re
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Mapping
 from contextlib import AsyncExitStack
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 
@@ -14,6 +15,7 @@ from app.integrations.tenders.gem_http import (
     ORIGIN,
     GemSession,
     ProbeError,
+    RequestMetrics,
     check_application_status,
     read_flags,
     read_listing,
@@ -95,15 +97,37 @@ def amount(value: object, places: int) -> Decimal | None:
     return None
 
 
-def source_date(value: object) -> tuple[date | None, datetime | None]:
-    raw = text_value(value, limit=100)
-    if raw:
-        try:
-            parsed = datetime.fromisoformat(raw)
-        except ValueError:
-            return None, None
-        return parsed.date(), parsed.astimezone(UTC) if parsed.tzinfo is not None else None
-    return None, None
+START_FIELDS = ("final_start_date", "b_start_date")
+END_FIELDS = ("final_end_date", "b_end_date")
+
+
+@dataclass(frozen=True)
+class GeMDate:
+    field: str | None = None
+    day: date | None = None
+    instant: datetime | None = None
+    issue: str | None = None
+
+
+def source_date(row: Mapping[str, object], fields: tuple[str, ...]) -> GeMDate:
+    unreadable = None
+    for field in fields:
+        value = row.get(field)
+        if value is None or value == [] or value == [None] or value == [""]:
+            continue
+        if isinstance(value, str) and not value.strip():
+            continue
+        raw = text_value(value, limit=100)
+        if raw is not None:
+            try:
+                parsed = datetime.fromisoformat(raw)
+                if parsed.utcoffset() is None:
+                    return GeMDate(field, parsed.date(), issue="missing_timezone")
+                return GeMDate(field, parsed.date(), parsed.astimezone(UTC))
+            except (ValueError, OverflowError):
+                pass
+        unreadable = unreadable or field
+    return GeMDate(unreadable, issue="unreadable" if unreadable else "missing")
 
 
 def metadata(value: JsonValue, depth: int = 0) -> JsonValue:
@@ -141,10 +165,8 @@ def normalize_gem(record: object) -> NormalizedTender:
     parent = text_value(row.get("parent_bid_number"), limit=180)
     if parent is not None and (not REFERENCE.fullmatch(parent) or parent == reference):
         parent = None
-    start = row.get("final_start_date", row.get("b_start_date"))
-    end = row.get("final_end_date", row.get("b_end_date"))
-    published_on, starts_at = source_date(start)
-    _, closes_at = source_date(end)
+    start = source_date(row, START_FIELDS)
+    end = source_date(row, END_FIELDS)
     status: TenderStatus = "unknown"
     status_value = text_value(row.get("tender_status"), limit=12)
     if status_value == "open":
@@ -168,9 +190,9 @@ def normalize_gem(record: object) -> NormalizedTender:
         category=category,
         quantity=amount(row.get("b_total_quantity"), 3),
         tender_type=tender_type,
-        published_on=published_on,
-        starts_at=starts_at,
-        closes_at=closes_at,
+        published_on=start.day,
+        starts_at=start.instant,
+        closes_at=end.instant,
         estimated_value=amount(row.get("estimated_value"), 2),
         emd=amount(row.get("emd"), 2),
         status=status,
@@ -204,8 +226,11 @@ class GemConnector:
         transport: httpx.MockTransport | None = None,
         timeout: float = 15,
         connect_timeout: float = 5,
+        request_delay: float = 0,
     ) -> None:
         self.authorized = authorized
+        self.request_delay = request_delay
+        self.request_metrics = RequestMetrics()
         self.transport = transport
         self.timeout = httpx.Timeout(timeout, connect=connect_timeout)
         self.stack = AsyncExitStack()
@@ -238,7 +263,12 @@ class GemConnector:
                     trust_env=False,
                 )
             )
-            self.session = GemSession(client, diagnostics=False)
+            self.session = GemSession(
+                client,
+                diagnostics=False,
+                request_delay=self.request_delay,
+                metrics=self.request_metrics,
+            )
             await request(self.session.initialize())
         except BaseException:
             await self.__aexit__()
@@ -256,8 +286,13 @@ class GemConnector:
         return self.session
 
     async def fetch_page(self, page_number: int) -> SourcePage:
-        body = await request(read_listing(self.initialized_session(), page_number))
-        return parse_listing(body, page_number)
+        return await request(
+            read_listing(
+                self.initialized_session(),
+                page_number,
+                lambda body: parse_listing(body, page_number),
+            )
+        )
 
     async def fetch_detail(self, external_id: str) -> NormalizedTender:
         raise NotImplementedError("The observed GeM contract does not provide full tender detail.")

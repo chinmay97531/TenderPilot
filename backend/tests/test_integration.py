@@ -1,5 +1,5 @@
 import os
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -133,9 +133,17 @@ async def test_import_and_public_catalog(isolated_settings, tmp_path):
         assert reference.json()["total"] == 1
 
         async with app.state.sessions() as session:
-            assert await session.scalar(select(func.count()).select_from(TenderRevision)) == 1
+            count = await session.scalar(
+                select(func.count())
+                .select_from(TenderRevision)
+                .where(TenderRevision.tender_id == UUID(item["id"]))
+            )
+            assert count == 1
             failed = await session.scalar(
-                select(IngestionJob).where(IngestionJob.status == "failed")
+                select(IngestionJob).where(
+                    IngestionJob.status == "failed",
+                    IngestionJob.error_code == "SnapshotFormatError",
+                )
             )
             assert failed is not None
             assert failed.error_code == "SnapshotFormatError"

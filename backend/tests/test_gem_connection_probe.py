@@ -349,12 +349,12 @@ async def test_listing_only_cookie_1200_lifetime_and_unchanged_token_renewal(
             assert "page" not in payload
             assert current.expires == started + 1200
             now += elapsed
-            body = listing(0, 101, "2026-12-03", count=10)
+            body = listing(0, 101, "2026-12-03T00:00:00Z", count=10)
         else:
             assert payload["page"] == 2
             assert current.expires == started + elapsed + 1200
             now += elapsed
-            body = listing(10, 91, "2026-12-02")
+            body = listing(10, 91, "2026-12-02T00:00:00Z")
         return httpx.Response(200, json=body, headers=[csrf_header("unchanged-fixture-csrf")])
 
     async with client(handler) as session:
@@ -447,7 +447,7 @@ async def test_rate_limit_with_html_challenge_keeps_retry_after_without_retry() 
 
 
 def test_short_listing_validates_empty_second_page() -> None:
-    first = probe.parse_page(listing(0, 101, "2026-12-03", total=1))
+    first = probe.parse_page(listing(0, 101, "2026-12-03T00:00:00Z", total=1))
     second = probe.parse_page(listing(10, 91, "2026-12-02", count=0, total=1))
     assert probe.compare_pages(first, second) == []
 
@@ -458,3 +458,131 @@ def test_missing_required_listing_metadata_is_rejected(field: str) -> None:
     del body[field]
     with pytest.raises(probe.ProbeError, match="Unexpected GeM listing metadata"):
         probe.parse_page({"response": {"response": body}})
+
+
+@pytest.mark.parametrize("mime", ["application/json", "text/html; charset=UTF-8"])
+async def test_two_page_probe_accepts_gem_json_regardless_of_header(
+    mime: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    methods = []
+    byte_counts = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        methods.append(request.method)
+        if request.method == "GET":
+            return session_page("fixture+a/=")
+        assert request.url.path == "/all-bids-data"
+        assert request.headers["content-type"] == "application/x-www-form-urlencoded; charset=UTF-8"
+        assert f"{probe.COOKIE}=fixture+a/=" in request.headers["cookie"]
+        fields = form(request)
+        assert set(fields) == {"payload", probe.FORM_FIELD}
+        assert fields[probe.FORM_FIELD] == ["fixture+a/="]
+        assert b"csrf_bd_gem_nk=fixture%2Ba%2F%3D" in request.content
+        payload = json.loads(fields["payload"][0])
+        if len(methods) == 2:
+            assert "page" not in payload
+            response = listing(0, 101, "2026-12-03T00:00:00Z", count=10)
+        else:
+            assert payload["page"] == 2
+            response = listing(10, 91, "2026-12-02T00:00:00Z")
+        result = httpx.Response(200, json=response, headers={"Content-Type": mime})
+        byte_counts.append(len(result.content))
+        return result
+
+    async with client(handler) as session:
+        first, issues = await probe.run_listing(probe.GemSession(session))
+    assert methods == ["GET", "POST", "POST"]
+    assert not issues and first.total == 11
+    output = capsys.readouterr().out
+    assert output.count("json=yes, classification=valid_json") == 2
+    assert f"Content-Type={mime.lower()}" in output
+    for count in byte_counts:
+        assert f"body_bytes={count}" in output
+    assert f"url={probe.ORIGIN}/all-bids-data" in output
+    assert all(secret not in output for secret in ("fixture+a/=", "fixture%2B", "FIXTURE-BID"))
+
+
+@pytest.mark.parametrize(
+    ("mime", "body", "classification", "title", "error", "preview"),
+    [
+        (
+            "text/html",
+            "<html><title>Error</title><p>private-body</p></html>",
+            "html",
+            "error",
+            "returned HTML",
+            "<html>[redacted]",
+        ),
+        (
+            "text/html; charset=UTF-8",
+            '<html data-secret="private-attr"><title>private-title</title>'
+            "<p>private-body</p></html>",
+            "html",
+            "[redacted]",
+            "returned HTML",
+            "<html>[redacted]",
+        ),
+        (
+            "application/json",
+            "<html><title>Just a moment</title><p>private-body</p></html>",
+            "security_challenge",
+            "just a moment",
+            "access restriction",
+            "<html>[redacted]",
+        ),
+        (
+            "text/html",
+            '{"csrf_token":"private-body"',
+            "malformed_json",
+            "-",
+            "Invalid JSON",
+            "{[redacted]",
+        ),
+        (
+            "text/html",
+            '{"response":{"response":{"docs":[],"private":"private-body"}}}',
+            "unexpected_json",
+            "-",
+            "Unexpected GeM listing metadata",
+            None,
+        ),
+        ("application/json", "null", "unexpected_json", "-", "Expected an object", None),
+    ],
+)
+async def test_response_classification_and_redacted_diagnostics(
+    mime: str,
+    body: str,
+    classification: str,
+    title: str,
+    error: str,
+    preview: str | None,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    methods = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        methods.append(request.method)
+        if request.method == "GET":
+            return session_page("private-cookie")
+        request.url = request.url.copy_merge_params({"session": "private-query"})
+        return httpx.Response(
+            200,
+            text=body,
+            headers={"Content-Type": mime, "Set-Cookie": "private-header=private-cookie"},
+        )
+
+    async with client(handler) as session:
+        gem = probe.GemSession(session)
+        await gem.initialize()
+        with pytest.raises(probe.ProbeError, match=error):
+            await probe.fetch_page(gem, 1)
+    assert methods == ["GET", "POST"]
+    output = capsys.readouterr().out
+    assert f"Content-Type={mime.lower()}, body_bytes={len(body.encode())}" in output
+    assert f"url={probe.ORIGIN}/all-bids-data," in output
+    assert f"classification={classification}, html_title={title}" in output
+    if preview:
+        assert "json=no" in output and f"preview={preview}" in output
+    else:
+        assert "json=yes" in output and "preview=" not in output
+    assert "private-" not in output

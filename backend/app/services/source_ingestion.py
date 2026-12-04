@@ -11,7 +11,7 @@ from hashlib import sha256
 from pathlib import Path
 from uuid import UUID
 
-from pydantic import ValidationError
+from pydantic import AwareDatetime, BaseModel, Field, ValidationError
 from sqlalchemy import or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -27,7 +27,7 @@ from app.db.models.tender import (
 )
 from app.db.session import create_database_engine
 from app.integrations.tenders.gem_connector import GEM, normalize_gem, parse_listing
-from app.integrations.tenders.gem_http import ProbeError
+from app.integrations.tenders.gem_http import ProbeError, retry_deadline
 from app.integrations.tenders.source import (
     NormalizedTender,
     ObservedPage,
@@ -37,6 +37,17 @@ from app.integrations.tenders.source import (
 
 MAX_CAPTURE_BYTES = 4_000_000
 Normalize = Callable[[object], NormalizedTender]
+
+
+class ConnectorCheckpoint(BaseModel):
+    query: str
+    observed_at: AwareDatetime
+    next_page: int | None = Field(ge=1)
+    last_successful_page: int | None = Field(default=None, ge=1)
+    retry_not_before: AwareDatetime | None = None
+    resumed_from: UUID | None = None
+    duplicates: int = Field(default=0, ge=0)
+    stale: int = Field(default=0, ge=0)
 
 
 @dataclass(frozen=True)
@@ -50,6 +61,7 @@ class RunResult:
     skipped: int
     failed: int
     error: str | None
+    checkpoint: ConnectorCheckpoint | None = None
 
 
 def content_hash(tender: NormalizedTender) -> str:
@@ -116,7 +128,7 @@ async def upsert_record(
             raise ProbeError("Conflicting source identity.", code="identity_conflict")
         if row.connector_observed_at is not None and row.connector_observed_at >= observed:
             row.connector_seen_at = synced
-            return "skipped"
+            return "duplicate" if row.connector_observed_at == observed else "stale"
         if row.connector_fingerprint == fingerprint:
             row.connector_observed_at = observed
             row.connector_seen_at = synced
@@ -192,6 +204,15 @@ async def apply_page(
     synced = datetime.now(UTC)
     if observed_page.observed_at.utcoffset() is None:
         raise ProbeError("Page observation requires a timezone.", code="invalid_observation")
+    checkpoint = (
+        ConnectorCheckpoint.model_validate(job.connector_checkpoint)
+        if job.connector_checkpoint is not None
+        else None
+    )
+    if checkpoint is not None and (
+        checkpoint.next_page is None or checkpoint.next_page != observed_page.page_number
+    ):
+        raise ProbeError("Page does not match the saved checkpoint.", code="invalid_checkpoint")
     for obj in observed_page.page.records:
         try:
             record = normalize(obj)
@@ -209,6 +230,13 @@ async def apply_page(
             job.records_updated += 1
         else:
             job.records_skipped += 1
+            if checkpoint is not None:
+                checkpoint.duplicates += int(outcome == "duplicate")
+                checkpoint.stale += int(outcome == "stale")
+    if checkpoint is not None:
+        checkpoint.last_successful_page = observed_page.page_number
+        checkpoint.next_page = observed_page.page.next_page
+        job.connector_checkpoint = checkpoint.model_dump(mode="json")
     job.pages_processed += 1
     job.records_seen += len(observed_page.page.records)
     job.records_changed = job.records_inserted + job.records_updated
@@ -219,6 +247,8 @@ async def ingest(
     info: SourceInfo,
     pages: AsyncGenerator[ObservedPage, None],
     normalize: Normalize,
+    *,
+    checkpoint: ConnectorCheckpoint | None = None,
 ) -> RunResult:
     engine = create_database_engine(settings)
     sessions = async_sessionmaker(engine, expire_on_commit=False)
@@ -233,10 +263,15 @@ async def ingest(
                 )
                 .on_conflict_do_nothing()
             )
-            job = IngestionJob(source_key=info.code, status="running")
+            job = IngestionJob(
+                source_key=info.code,
+                status="running",
+                connector_checkpoint=checkpoint.model_dump(mode="json") if checkpoint else None,
+            )
             session.add(job)
         job_id = job.id
         error = None
+        retry_at = None
         try:
             async with aclosing(pages):
                 async with sessions() as session:
@@ -251,11 +286,16 @@ async def ingest(
                         assert current is not None
                         await apply_page(session, current, info, page, normalize)
         except asyncio.CancelledError:
-            await finish(sessions, job_id, "cancelled")
+            result = await finish(sessions, job_id, "cancelled")
+            if checkpoint is not None:
+                return result
             raise
+        except ProbeError as exc:
+            error = exc.code
+            retry_at = retry_deadline(exc.retry_after)
         except Exception as exc:
-            error = exc.code if isinstance(exc, ProbeError) else type(exc).__name__
-        return await finish(sessions, job_id, error)
+            error = type(exc).__name__
+        return await finish(sessions, job_id, error, retry_at)
     finally:
         await engine.dispose()
 
@@ -264,6 +304,7 @@ async def finish(
     sessions: async_sessionmaker[AsyncSession],
     job_id: UUID,
     error: str | None,
+    retry_at: datetime | None = None,
 ) -> RunResult:
     async with sessions.begin() as session:
         job = await session.get(IngestionJob, job_id)
@@ -271,6 +312,14 @@ async def finish(
         job.status = "failed" if error else "succeeded"
         job.finished_at = datetime.now(UTC)
         job.error_code = error or ("invalid_records" if job.records_failed else None)
+        checkpoint = (
+            ConnectorCheckpoint.model_validate(job.connector_checkpoint)
+            if job.connector_checkpoint is not None
+            else None
+        )
+        if checkpoint is not None and retry_at is not None:
+            checkpoint.retry_not_before = retry_at
+            job.connector_checkpoint = checkpoint.model_dump(mode="json")
         return RunResult(
             job_id,
             job.status,
@@ -281,6 +330,7 @@ async def finish(
             job.records_skipped,
             job.records_failed,
             job.error_code,
+            checkpoint,
         )
 
 
@@ -306,20 +356,33 @@ async def ingest_gem_json(settings: Settings, path: Path) -> RunResult:
 
 
 async def connector_pages(
-    connector: TenderSourceConnector, max_pages: int
+    connector: TenderSourceConnector,
+    max_pages: int,
+    *,
+    start_page: int = 1,
+    observed_at: datetime | None = None,
+    max_records: int | None = None,
+    page_size: int | None = None,
 ) -> AsyncGenerator[ObservedPage, None]:
-    if max_pages < 1:
-        raise ProbeError("The page limit must be positive.", code="invalid_page_limit")
+    if max_pages < 1 or start_page < 1:
+        raise ProbeError("Page limits must be positive.", code="invalid_page_limit")
+    if max_records is not None and (page_size is None or not 1 <= page_size <= max_records):
+        raise ProbeError("The record limit must allow one full page.", code="invalid_record_limit")
     async with connector:
-        page_number = 1
-        observed = datetime.now(UTC)
+        page_number = start_page
+        observed = observed_at or datetime.now(UTC)
+        remaining = max_records
         for _ in range(max_pages):
+            if remaining is not None and page_size is not None and remaining < page_size:
+                break
             page = await connector.fetch_page(page_number)
-            yield ObservedPage(page, observed)
+            if page.next_page is not None and page.next_page <= page_number:
+                raise ProbeError("Pagination did not advance.", code="invalid_page")
+            yield ObservedPage(page, observed, page_number)
             if page.next_page is None:
                 break
-            if page.next_page <= page_number:
-                raise ProbeError("Pagination did not advance.", code="invalid_page")
+            if remaining is not None:
+                remaining -= len(page.records)
             page_number = page.next_page
 
 

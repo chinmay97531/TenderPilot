@@ -3,12 +3,11 @@
 import argparse
 import asyncio
 import sys
+from collections import Counter
 from dataclasses import dataclass
-from datetime import datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from time import perf_counter
-from zoneinfo import ZoneInfo
 
 import httpx
 
@@ -16,7 +15,13 @@ import httpx
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.integrations.tenders.gem_connector import PAGE_SIZE, parse_listing  # noqa: E402
+from app.integrations.tenders.gem_connector import (  # noqa: E402
+    PAGE_SIZE,
+    START_FIELDS,
+    GeMDate,
+    parse_listing,
+    source_date,
+)
 from app.integrations.tenders.gem_http import (  # noqa: E402
     COOKIE as COOKIE,
 )
@@ -61,7 +66,7 @@ class Tender:
     ministry: str | int | None
     department: str | int | None
     quantity: str | int | None
-    starts_at: str | int | None
+    start_date: GeMDate
     ends_at: str | int | None
 
 
@@ -74,7 +79,7 @@ class Page:
     tenders: list[Tender]
 
 
-def parse_page(body: dict[str, object]) -> Page:
+def parse_page(body: object) -> Page:
     source_page = parse_listing(body)
     total, offset, exact, rows = (
         source_page.total,
@@ -103,7 +108,7 @@ def parse_page(body: dict[str, object]) -> Page:
                 scalar(row.get("b_ministry_name")),
                 scalar(row.get("b_department_name")),
                 scalar(row.get("b_total_quantity")),
-                scalar(row.get("final_start_date", row.get("b_start_date"))),
+                source_date(row, START_FIELDS),
                 scalar(row.get("final_end_date", row.get("b_end_date"))),
             )
         )
@@ -111,8 +116,7 @@ def parse_page(body: dict[str, object]) -> Page:
 
 
 async def fetch_page(session: GemSession, page_number: int) -> Page:
-    body = await read_listing(session, page_number)
-    page = parse_page(body)
+    page = await read_listing(session, page_number, parse_page)
     print(
         f"Page {page_number}: total={page.total}, exact={page.exact}, fetched={page.fetched}, "
         f"offset={page.offset}, usable={len(page.tenders)}"
@@ -131,16 +135,6 @@ async def fetch_page(session: GemSession, page_number: int) -> Page:
 
 def observed(value: bool | None) -> str:
     return {True: "yes", False: "no", None: "unknown"}[value]
-
-
-def start_time(value: str | int | None) -> datetime | None:
-    if isinstance(value, str):
-        try:
-            parsed = datetime.fromisoformat(value)
-        except ValueError:
-            return None
-        return parsed if parsed.tzinfo else parsed.replace(tzinfo=ZoneInfo("Asia/Kolkata"))
-    return None
 
 
 def compare_pages(first: Page, second: Page) -> list[str]:
@@ -165,9 +159,28 @@ def compare_pages(first: Page, second: Page) -> list[str]:
     ids = [row.external_id for row in first.tenders + second.tenders]
     if len(ids) != len(set(ids)):
         issues.append("Duplicate tender IDs within or across pages.")
-    times = [start_time(row.starts_at) for row in first.tenders + second.tenders]
+    tenders = first.tenders + second.tenders
+    times = [row.start_date.instant for row in tenders]
     if times and None in times:
-        issues.append("Indeterminate sort order because a start date is missing or unreadable.")
+        problems = Counter(
+            (
+                "reverse_auction"
+                if "/R/" in row.bid_number
+                else "bid"
+                if "/B/" in row.bid_number
+                else "unknown",
+                row.start_date.field or "no_field",
+                row.start_date.issue,
+            )
+            for row in tenders
+            if row.start_date.issue
+        )
+        details = ", ".join(
+            f"{kind}/{field}/{issue}={count}" for (kind, field, issue), count in problems.items()
+        )
+        issues.append(
+            f"Indeterminate sort order. Start dates by type, field and issue ({details})."
+        )
     else:
         parsed_times = [value for value in times if value is not None]
         if parsed_times != sorted(parsed_times, reverse=True):

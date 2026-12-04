@@ -1,11 +1,13 @@
 """Shared GeM browser request contract for mocks and explicitly authorized use."""
 
+import asyncio
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
+from html import unescape
 from html.parser import HTMLParser
 from http.cookies import SimpleCookie
 from time import perf_counter
@@ -15,12 +17,39 @@ import httpx
 ORIGIN = "https://bidplus.gem.gov.in"
 COOKIE = "csrf_gem_cookie"
 FORM_FIELD = "csrf_bd_gem_nk"
+LISTING_PARAMS = {"searchBid": "", "searchType": "fullText"}
+LISTING_FILTER = {
+    "bidStatusType": "ongoing_bids",
+    "byType": "all",
+    "highBidValue": "",
+    "byEndDate": {"from": "", "to": ""},
+    "sort": "Bid-Start-Date-Latest",
+}
+LISTING_QUERY = json.dumps(
+    {"url": f"{ORIGIN}/all-bids-data", "param": LISTING_PARAMS, "filter": LISTING_FILTER},
+    sort_keys=True,
+    separators=(",", ":"),
+)
 HEADERS = {
     "Accept": "application/json, text/javascript, */*; q=0.01",
     "Origin": ORIGIN,
     "Referer": f"{ORIGIN}/all-bids",
     "X-Requested-With": "XMLHttpRequest",
     "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+}
+HTML_TITLE = re.compile(r"<title\b[^>]*>([^<]{0,180})</title\s*>", re.IGNORECASE)
+SAFE_TITLES = {
+    "access denied",
+    "bad request",
+    "error",
+    "forbidden",
+    "internal server error",
+    "just a moment",
+    "login",
+    "request blocked",
+    "service unavailable",
+    "sign in",
+    "too many requests",
 }
 SESSION_ERRORS = {
     "csrf token mismatch",
@@ -75,10 +104,42 @@ def mime_type(response: httpx.Response) -> str:
     return str(response.headers.get("content-type", "")).partition(";")[0].strip().lower()
 
 
-def note_response(label: str, response: httpx.Response, started: float) -> None:
+def safe_content_type(response: httpx.Response) -> str:
     mime = mime_type(response)
-    safe_mime = mime if re.fullmatch(r"[a-z0-9.+-]+/[a-z0-9.+-]+", mime) else "unknown"
-    print(f"{label}: HTTP {response.status_code}, {safe_mime}, {perf_counter() - started:.3f}s")
+    if mime not in {
+        "text/html",
+        "text/plain",
+        "application/json",
+        "application/octet-stream",
+        "application/pdf",
+    }:
+        mime = (
+            "application/*+json"
+            if mime.startswith("application/") and mime.endswith("+json")
+            else "[unknown]"
+        )
+    if re.search(
+        r'(?:^|;)\s*charset\s*=\s*"?utf-8"?\s*(?:;|$)',
+        response.headers.get("content-type", ""),
+        re.IGNORECASE,
+    ):
+        mime += "; charset=utf-8"
+    return mime
+
+
+def note_response(label: str, response: httpx.Response, started: float) -> None:
+    print(
+        f"{label}: HTTP {response.status_code}, "
+        f"{safe_content_type(response)}, {perf_counter() - started:.3f}s"
+    )
+
+
+def retry_deadline(value: int | datetime | None) -> datetime | None:
+    if isinstance(value, int):
+        return datetime.now(UTC) + timedelta(seconds=value)
+    if isinstance(value, datetime):
+        return value.replace(tzinfo=UTC) if value.tzinfo is None else value
+    return None
 
 
 def check_status(response: httpx.Response) -> None:
@@ -114,15 +175,60 @@ def check_status(response: httpx.Response) -> None:
     raise ProbeError(f"Unexpected HTTP {code}.", status=code)
 
 
-def reject_challenge(response: httpx.Response) -> None:
-    if mime_type(response) == "text/html":
-        if re.search(
+def is_challenge(markup: str) -> bool:
+    return bool(
+        re.search(
             r"captcha required|verify (?:that )?you are human|"
-            r"<title>\s*(?:access denied|request blocked|just a moment)",
-            response.text,
+            r"<title\b[^>]*>\s*(?:access denied|request blocked|just a moment)",
+            markup,
             re.IGNORECASE,
-        ):
-            raise ProbeError("Interactive challenge or access restriction. Stopped.")
+        )
+    )
+
+
+def note_json_response(
+    label: str,
+    response: httpx.Response,
+    started: float,
+    classification: str,
+    *,
+    decoded: bool,
+    markup: str | None,
+) -> None:
+    url = response.url
+    safe_url = "[redacted]"
+    if url.scheme == "https" and url.netloc == httpx.URL(ORIGIN).netloc:
+        path = (
+            url.path if url.path in {"/all-bids", "/all-bids/", "/all-bids-data"} else "[redacted]"
+        )
+        if re.fullmatch(r"/public-bid-other-details/[0-9]+", url.path):
+            path = "/public-bid-other-details/[id]"
+        safe_url = f"{ORIGIN}/{path.lstrip('/')}"
+
+    title = "-"
+    if markup is not None:
+        match = HTML_TITLE.search(markup[:8192])
+        if match:
+            candidate = " ".join(unescape(match[1]).casefold().split()).rstrip(".")
+            title = candidate if candidate in SAFE_TITLES else "[redacted]"
+        elif re.search(r"<title\b", markup[:8192], re.IGNORECASE):
+            title = "[redacted]"
+    details = (
+        f"{label}: HTTP {response.status_code}, Content-Type={safe_content_type(response)}, "
+        f"body_bytes={len(response.content)}, url={safe_url}, "
+        f"json={'yes' if decoded else 'no'}, classification={classification}, "
+        f"html_title={title}, {perf_counter() - started:.3f}s"
+    )
+    if not decoded:
+        # Only fixed structural markers are included. Server text and attributes can hold secrets.
+        if markup is not None:
+            prefix = re.match(r"<(html|head|title|body|h1|p|div)\b", markup, re.IGNORECASE)
+            marker = f"<{prefix[1].lower()}>" if prefix else "<markup>"
+        else:
+            leading = response.content.lstrip()[:1]
+            marker = {b"{": "{", b"[": "[", b"": "(empty)"}.get(leading, "(non-JSON text)")
+        details += f", preview={marker}[redacted]"
+    print(details)
 
 
 def read_object(value: object, label: str) -> dict[str, object]:
@@ -166,32 +272,88 @@ class CsrfObservation:
     cookie_reissued: bool | None
 
 
+@dataclass
+class RequestMetrics:
+    requests: int = 0
+    failures: int = 0
+    seconds: float = 0
+
+
 class GemSession:
-    def __init__(self, client: httpx.AsyncClient, *, diagnostics: bool = True) -> None:
+    def __init__(
+        self,
+        client: httpx.AsyncClient,
+        *,
+        diagnostics: bool = True,
+        request_delay: float = 0,
+        metrics: RequestMetrics | None = None,
+    ) -> None:
         self.client = client
         self.diagnostics = diagnostics
+        self.request_delay = request_delay
+        self.metrics = metrics if metrics is not None else RequestMetrics()
+        self._last_response_at: float | None = None
         self.markup_token: str | None = None
         self.refreshed = False
         self._cookie_previously_available = False
         self._previous_request_cookie: _CsrfCookie | None = None
         self.csrf_observation: CsrfObservation | None = None
 
+    async def _pace(self) -> None:
+        if self._last_response_at is not None and self.request_delay > 0:
+            await asyncio.sleep(
+                max(0, self._last_response_at + self.request_delay - perf_counter())
+            )
+
+    async def _send(
+        self,
+        method: str,
+        url: str | httpx.URL,
+        *,
+        form: Mapping[str, str] | None = None,
+    ) -> tuple[httpx.Response, float]:
+        started = perf_counter()
+        self.metrics.requests += 1
+        try:
+            response = await self.client.request(
+                method,
+                url,
+                headers=HEADERS if form is not None else None,
+                data=form,
+                follow_redirects=False,
+            )
+            if not response.is_success and not response.is_redirect:
+                self.metrics.failures += 1
+            return response, started
+        except (httpx.RequestError, asyncio.CancelledError):
+            self.metrics.failures += 1
+            raise
+        finally:
+            self._last_response_at = perf_counter()
+            self.metrics.seconds += self._last_response_at - started
+
     async def initialize(self) -> None:
         url = httpx.URL(f"{ORIGIN}/all-bids")
         received_names: set[str] = set()
         html = None
         for _redirect_count in range(4):
-            started = perf_counter()
-            response = await self.client.get(url, follow_redirects=False)
+            await self._pace()
+            response, started = await self._send("GET", url)
             if self.diagnostics:
                 note_response("Session GET", response, started)
             received_names.update(response.cookies.keys())
             if response.status_code == 429:
                 check_status(response)
-            reject_challenge(response)
+            if mime_type(response) == "text/html" and is_challenge(response.text):
+                self.metrics.failures += int(response.is_success or response.is_redirect)
+                raise ProbeError(
+                    "Interactive challenge or access restriction. Stopped.",
+                    code="access_restricted",
+                )
             if not response.is_redirect:
                 check_status(response)
                 if mime_type(response) != "text/html":
+                    self.metrics.failures += 1
                     raise ProbeError("Expected an HTML session page.")
                 html = response
                 break
@@ -203,19 +365,27 @@ class GemSession:
                 or destination.url.userinfo
                 or destination.url.path not in {"/all-bids", "/all-bids/"}
             ):
-                raise ProbeError("Session redirect leaves the allowed public flow. Stopped.")
+                self.metrics.failures += 1
+                raise ProbeError(
+                    "Session redirect leaves the allowed public flow. Stopped.",
+                    code="access_restricted",
+                )
             url = destination.url
         if html is None:
-            raise ProbeError("Too many session redirects. Stopped.")
+            self.metrics.failures += 1
+            raise ProbeError("Too many session redirects. Stopped.", code="access_restricted")
         if self.diagnostics:
-            print(f"Session redirects: {_redirect_count}. Cookie names: {sorted(received_names)}")
+            print(f"Session redirects: {_redirect_count}. Cookies received: {len(received_names)}")
         self.markup_token = None
         if not self.listing_cookie_available():
             markup = CsrfMarkup()
             markup.feed(html.text)
             self.markup_token = markup.token
             if not self.markup_token:
-                raise ProbeError("No CSRF cookie or recognized CSRF field was returned.")
+                self.metrics.failures += 1
+                raise ProbeError(
+                    "No CSRF cookie or recognized CSRF field was returned.", code="missing_csrf"
+                )
             if self.diagnostics:
                 print("CSRF source: HTML metadata or hidden field")
         else:
@@ -276,9 +446,15 @@ class GemSession:
         )
         self._previous_request_cookie = before
 
-    async def post_json(self, label: str, path: str, form: Mapping[str, str]) -> dict[str, object]:
+    async def post_json[T](
+        self,
+        label: str,
+        path: str,
+        form: Mapping[str, str],
+        validate: Callable[[object], T],
+    ) -> T:
         try:
-            return await self._post_json(label, path, form)
+            return await self._post_json(label, path, form, validate)
         except SessionExpired:
             if self.refreshed:
                 raise
@@ -287,9 +463,16 @@ class GemSession:
             if self.diagnostics:
                 print("Session or CSRF cookie expired or was cleared. Reinitializing once.")
             await self.initialize()
-            return await self._post_json(label, path, form)
+            return await self._post_json(label, path, form, validate)
 
-    async def _post_json(self, label: str, path: str, form: Mapping[str, str]) -> dict[str, object]:
+    async def _post_json[T](
+        self,
+        label: str,
+        path: str,
+        form: Mapping[str, str],
+        validate: Callable[[object], T],
+    ) -> T:
+        await self._pace()
         cookie = self._csrf_cookie(path)
         if cookie:
             self._cookie_previously_available = True
@@ -299,29 +482,50 @@ class GemSession:
             if self._cookie_previously_available:
                 raise SessionExpired("The GeM CSRF cookie expired or was cleared.")
             raise ProbeError("No current CSRF token for the requested endpoint.")
-        started = perf_counter()
-        response = await self.client.post(
-            path, headers=HEADERS, data={**form, FORM_FIELD: token}, follow_redirects=False
-        )
-        if self.diagnostics:
-            note_response(label, response, started)
+        response, started = await self._send("POST", path, form={**form, FORM_FIELD: token})
+        try:
+            body = response.json()
+            decoded = True
+        except (ValueError, RecursionError):
+            body = None
+            decoded = False
+        text = response.text.lstrip("\ufeff \t\r\n") if not decoded else ""
+        markup = text if text.startswith("<") else None
+
+        def report(classification: str) -> None:
+            if classification != "valid_json" and (response.is_success or response.is_redirect):
+                self.metrics.failures += 1
+            if self.diagnostics:
+                note_json_response(
+                    label, response, started, classification, decoded=decoded, markup=markup
+                )
+
         if response.status_code == 429:
+            report("rate_limited")
             check_status(response)
-        reject_challenge(response)
-        body = None
-        mime = mime_type(response)
-        if mime == "application/json" or mime.endswith("+json"):
-            try:
-                body = response.json()
-            except ValueError:
-                check_status(response)
-                raise ProbeError("Invalid JSON from GeM.") from None
+        if markup is not None and is_challenge(markup):
+            report("security_challenge")
+            raise ProbeError(
+                "Interactive challenge or access restriction. Stopped.", code="access_restricted"
+            )
         if confirmed_expiration(response, body):
+            report("session_expired")
             raise SessionExpired("GeM explicitly rejected the CSRF token or session.")
-        check_status(response)
-        if mime == "text/html":
-            raise ProbeError("GeM returned HTML where JSON was expected. Stopped.")
-        result = read_object(body, label)
+        if not response.is_success:
+            report("http_error")
+            check_status(response)
+        if not decoded:
+            if markup is not None:
+                report("html")
+                raise ProbeError("GeM returned HTML where JSON was expected. Stopped.")
+            report("malformed_json")
+            raise ProbeError("Invalid JSON from GeM.")
+        try:
+            result = validate(body)
+        except ProbeError:
+            report("unexpected_json")
+            raise
+        report("valid_json")
         self._observe_csrf(cookie, self._csrf_cookie(path), response)
         return result
 
@@ -331,23 +535,21 @@ def require_external_id(value: str) -> None:
         raise ProbeError("GeM external ID must contain ASCII digits.", code="invalid_id")
 
 
-async def read_listing(session: GemSession, page_number: int) -> dict[str, object]:
+async def read_listing[T](
+    session: GemSession,
+    page_number: int,
+    validate: Callable[[object], T],
+) -> T:
     if page_number < 1:
         raise ProbeError("Page numbers start at one.", code="invalid_page")
     payload: dict[str, object] = {
-        "param": {"searchBid": "", "searchType": "fullText"},
-        "filter": {
-            "bidStatusType": "ongoing_bids",
-            "byType": "all",
-            "highBidValue": "",
-            "byEndDate": {"from": "", "to": ""},
-            "sort": "Bid-Start-Date-Latest",
-        },
+        "param": LISTING_PARAMS,
+        "filter": LISTING_FILTER,
     }
     if page_number > 1:
         payload["page"] = page_number
     return await session.post_json(
-        f"Listing page {page_number}", "/all-bids-data", {"payload": json.dumps(payload)}
+        f"Listing page {page_number}", "/all-bids-data", {"payload": json.dumps(payload)}, validate
     )
 
 
@@ -379,9 +581,13 @@ async def read_pdf(
 
 async def read_flags(session: GemSession, external_id: str) -> tuple[bool, bool]:
     require_external_id(external_id)
-    body = await session.post_json(
-        "Corrigendum flags", f"/public-bid-other-details/{external_id}", {}
+    return await session.post_json(
+        "Corrigendum flags", f"/public-bid-other-details/{external_id}", {}, parse_flags
     )
+
+
+def parse_flags(value: object) -> tuple[bool, bool]:
+    body = read_object(value, "corrigendum")
     check_application_status(body)
     flags = read_object(body.get("response"), "corrigendum response")
     if (

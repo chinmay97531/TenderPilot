@@ -84,3 +84,4 @@ class TenderSourceConnector(Protocol):
 class ObservedPage:
     page: SourcePage
     observed_at: datetime
+    page_number: int | None = None

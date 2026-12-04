@@ -262,6 +262,25 @@ counts and exits with status 1. The import uses the file's modification time
 as the observation timestamp. Preserve the capture timestamp when copying a
 file. [Connector contract and storage details](docs/architecture/tender-sources.md)
 
+### Bounded GeM connector ingestion
+
+After GeM confirms automated listing access and the applicable limits, apply
+migrations and run this command from `backend/`. Set the delay to at least the
+interval permitted by GeM. The example uses two seconds.
+
+```sh
+uv run --locked python -m app.modules.ingest_gem --live-approved \
+  --max-pages 10 --max-records 100 --request-delay 2
+```
+
+Add `--dry-run` for a no-write validation run. This still requests live
+listings and requires approval. Use `--start-page N` to start a new run from a
+specific page or `--resume RUN_ID` to continue an earlier run against the same
+database. The command reserves room for a full ten-record page before fetching
+it. It prints a JSON report with the run ID, committed checkpoint, counts, and
+request timing. Records and candidate documents remain private.
+[GeM checkpoint and date behavior](docs/architecture/tender-sources.md)
+
 ## Commands and tests
 
 | Command | Purpose |

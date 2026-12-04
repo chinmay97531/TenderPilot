@@ -146,6 +146,7 @@ class IngestionJob(UUIDPrimaryKey, CreatedAt, Base):
 
     source_key: Mapped[str] = mapped_column(ForeignKey("tender_sources.key"))
     status: Mapped[str] = mapped_column(String(12))
+    connector_checkpoint: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     pages_processed: Mapped[int] = mapped_column(server_default="0")
     records_inserted: Mapped[int] = mapped_column(server_default="0")
     records_updated: Mapped[int] = mapped_column(server_default="0")

@@ -25,6 +25,7 @@ from app.integrations.tenders.gem_connector import (
     gem_id,
     normalize_gem,
     source_date,
+    source_flag,
     text_value,
 )
 from app.integrations.tenders.gem_http import ProbeError
@@ -41,6 +42,11 @@ CORRECTABLE = (
     "quantity",
     "tender_type",
     "parent_reference",
+    "parent_provider_id",
+    "is_boq",
+    "is_custom",
+    "is_global",
+    "is_high_value",
 )
 COVERAGE_COLUMNS = (
     *CORRECTABLE,
@@ -52,13 +58,9 @@ COVERAGE_COLUMNS = (
 )
 METADATA_ONLY = (
     "b_bid_type",
-    "b_id_parent",
     "b_status",
     "ra_b_status",
     "b_is_inactive",
-    "b_is_custom_item",
-    "is_high_value",
-    "ba_is_global_tendering",
     "ba_is_limited_tendering",
     "ba_is_single_packet",
     "bid_schedule",
@@ -95,6 +97,11 @@ def source_columns() -> dict[str, str | None]:
         "ba_official_details_deptName": "department",
         "b_department_name": "department (fallback)",
         "b_organization_name": "organization",
+        "b_id_parent": "parent_provider_id",
+        "bd_details_is_boq": "is_boq",
+        "b_is_custom_item": "is_custom",
+        "ba_is_global_tendering": "is_global",
+        "is_high_value": "is_high_value",
         "b_bid_number_parent": "parent_reference",
         "parent_bid_number": "parent_reference (fallback)",
         **dict.fromkeys(START_FIELDS, "starts_at, published_on"),
@@ -104,6 +111,8 @@ def source_columns() -> dict[str, str | None]:
 
 
 def valid_source_field(key: str, value: object) -> bool:
+    if key in {"bd_details_is_boq", "b_is_custom_item", "ba_is_global_tendering", "is_high_value"}:
+        return source_flag(value) is not None
     if key in {"id", "b_id", "b_id_parent"}:
         return gem_id(value) is not None
     if key in {"b_bid_number", "b_bid_number_parent", "parent_bid_number"}:
@@ -118,8 +127,6 @@ def valid_source_field(key: str, value: object) -> bool:
         return isinstance(value, list) and all(isinstance(item, dict) for item in value)
     if key in METADATA_ONLY:
         item = value[0] if isinstance(value, list) and len(value) == 1 else value
-        if key == "is_high_value":
-            return isinstance(item, bool)
         # Numeric status/type/flag fields are checked only for shape.
         return gem_id(item) is not None
     if key in source_columns():
@@ -242,7 +249,14 @@ async def apply_fields(
             setattr(row, key, changes[key])
     if "category_id" in changes:
         row.category_id = await resolve_category(session, record.category)
-    fingerprint = content_hash(record.model_copy(update={"parent_reference": row.parent_reference}))
+    fingerprint = content_hash(
+        record.model_copy(
+            update={
+                "parent_reference": row.parent_reference,
+                "parent_provider_id": row.parent_provider_id,
+            }
+        )
+    )
     if row.connector_fingerprint and row.connector_fingerprint != fingerprint:
         session.add(
             TenderRevision(
@@ -307,6 +321,7 @@ async def process_row(
                 }:
                     # Retain existing values for review. Do not write a known conflicting link.
                     updates["parent_reference"] = None
+                    updates["parent_provider_id"] = None
                 updates["category_id"] = record.category
                 changes = {
                     key: val

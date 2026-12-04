@@ -53,6 +53,7 @@ class Tender(UUIDPrimaryKey, CreatedAt, Base):
             name="valid_source_status",
         ),
         Index("ix_tenders_search_vector", "search_vector", postgresql_using="gin"),
+        Index("ix_tenders_source_parent", "source_key", "parent_provider_id"),
         Index("ix_tenders_closing_id", "closes_at", "id"),
         Index("ix_tenders_published_id", "published_on", "id"),
     )
@@ -67,6 +68,11 @@ class Tender(UUIDPrimaryKey, CreatedAt, Base):
     tender_type: Mapped[str | None] = mapped_column(String(20))
     starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     parent_reference: Mapped[str | None] = mapped_column(String(180))
+    parent_provider_id: Mapped[str | None] = mapped_column(String(180))
+    is_boq: Mapped[bool | None] = mapped_column(Boolean)
+    is_custom: Mapped[bool | None] = mapped_column(Boolean)
+    is_global: Mapped[bool | None] = mapped_column(Boolean)
+    is_high_value: Mapped[bool | None] = mapped_column(Boolean)
     raw_metadata: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
     connector_fingerprint: Mapped[str | None] = mapped_column(String(64))
     connector_observed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -32,6 +32,11 @@ class NormalizedTender(BaseModel):
     emd: Decimal | None = Field(None, ge=0, max_digits=18, decimal_places=2)
     status: TenderStatus = "unknown"
     parent_reference: str | None = Field(None, max_length=180)
+    parent_provider_id: str | None = Field(None, max_length=180)
+    is_boq: bool | None = None
+    is_custom: bool | None = None
+    is_global: bool | None = None
+    is_high_value: bool | None = None
     document_url: str | None = None
     corrigendum: bool | None = None
     representation: bool | None = None

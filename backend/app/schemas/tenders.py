@@ -23,6 +23,8 @@ class TenderFilters(BaseModel):
     city: str | None = Field(default=None, max_length=120)
     ministry: str | None = Field(default=None, max_length=240)
     tender_type: TenderType | None = None
+    is_boq: bool | None = None
+    is_custom: bool | None = None
     department: str | None = Field(default=None, max_length=240)
     category: str | None = Field(default=None, max_length=180)
     source: str | None = Field(default=None, max_length=32)
@@ -64,6 +66,10 @@ class TenderSummary(BaseModel):
     quantity: Decimal | None
     parent_reference: str | None
     starts_at: datetime | None
+    is_boq: bool | None
+    is_custom: bool | None
+    is_global: bool | None
+    is_high_value: bool | None
     starts_on: date | None
     official_url: str
     department: str | None
@@ -102,7 +108,15 @@ class PublicCorrigendum(PublicDocument):
     published_on: date | None
 
 
+class TenderRelation(BaseModel):
+    id: UUID
+    reference_number: str
+
+
 class TenderDetail(TenderSummary):
+    parent_provider_id: str | None = None
+    parent: TenderRelation | None = None
+    reverse_auctions: list[TenderRelation] = Field(default_factory=list)
     external_id: str
     description: str | None
     listing_url: str
@@ -121,6 +135,8 @@ class CatalogOverview(BaseModel):
     bids: int
     reverse_auctions: int
     upcoming_deadlines: int
+    boq: int
+    custom: int
     sources: list[CatalogCount]
     ministries: list[CatalogCount]
     departments: list[CatalogCount]

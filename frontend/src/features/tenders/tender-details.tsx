@@ -13,6 +13,8 @@ import {
 import { disclosed, remainingTime, TenderStatus } from '@/features/tenders/tender-entry';
 import { ApiError, apiFailure } from '@/lib/api-client';
 import { readDevelopmentTender, readTender } from '@/features/tenders/catalog-api';
+import { DocumentSection } from './document-section';
+import { Suspense } from 'react';
 import { ErrorState } from '@/components/ui/error-state';
 
 const sections = [
@@ -60,7 +62,17 @@ export async function TenderDetails({
 
   const kind = tenderKind(tender);
   const remaining = remainingTime(tender);
+  const flagLabel = (flag: boolean | null) =>
+    flag === null ? 'Not disclosed' : flag ? 'Yes' : 'No';
   const summary = [
+    ...(development
+      ? [
+          ['BOQ indicator', flagLabel(tender.is_boq)],
+          ['Custom bid indicator', flagLabel(tender.is_custom)],
+          ['Global tender indicator', flagLabel(tender.is_global)],
+          ['High-value indicator', flagLabel(tender.is_high_value)],
+        ]
+      : []),
     ['Ministry', disclosed(tender.ministry)],
     ['Quantity', tender.quantity === null ? 'Not disclosed' : formatQuantity(tender.quantity)],
     ['Parent bid reference', disclosed(tender.parent_reference)],
@@ -188,6 +200,16 @@ export async function TenderDetails({
               </p>
             )}
             <dl className="grid gap-4 sm:grid-cols-2">
+              {tender.parent && (
+                <div>
+                  <dt className="text-muted-foreground">Resolved parent bid</dt>
+                  <dd>
+                    <Link className={linkStyle} href={base + '/' + tender.parent.id}>
+                      {tender.parent.reference_number}
+                    </Link>
+                  </dd>
+                </div>
+              )}
               {summary.map(([label, value]) => (
                 <div key={label}>
                   <dt className="text-sm text-muted-foreground">{label}</dt>
@@ -196,6 +218,20 @@ export async function TenderDetails({
               ))}
             </dl>
           </section>
+          {tender.reverse_auctions.length > 0 && (
+            <section className={sectionClass}>
+              <h2 className="text-xl font-semibold">Related reverse auctions</h2>
+              <ul>
+                {tender.reverse_auctions.map((relation) => (
+                  <li key={relation.id}>
+                    <Link href={base + '/' + relation.id} className={linkStyle}>
+                      {relation.reference_number}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <section id="eligibility" className={sectionClass} aria-labelledby="eligibility-heading">
             <h2 id="eligibility-heading" className="text-xl font-semibold">
               Eligibility and bid requirements
@@ -226,10 +262,21 @@ export async function TenderDetails({
               </ul>
             ) : (
               <p className="text-muted-foreground">
-                No document links were available in the imported notice.
+                No verified source links are available for this notice.
               </p>
             )}
           </section>
+          {development && (
+            <Suspense
+              fallback={
+                <p className="surface p-5" role="status">
+                  Loading local documents…
+                </p>
+              }
+            >
+              <DocumentSection tenderId={id.data} />
+            </Suspense>
+          )}
           <section id="corrigenda" className={sectionClass} aria-labelledby="corrigenda-heading">
             <h2 id="corrigenda-heading" className="text-xl font-semibold">
               Corrigenda and amendments

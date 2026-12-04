@@ -12,7 +12,9 @@ from pydantic import JsonValue
 
 from app.integrations.tenders.gem import SOURCE_HOME, SOURCE_KEY, SOURCE_NAME
 from app.integrations.tenders.gem_http import (
+    DEFAULT_FILTERS,
     ORIGIN,
+    GemListingFilters,
     GemSession,
     ProbeError,
     RequestMetrics,
@@ -185,6 +187,16 @@ def gem_parent_reference(row: Mapping[str, object], reference: str, external_id:
     return None
 
 
+def source_flag(value: object) -> bool | None:
+    if isinstance(value, list):
+        value = value[0] if len(value) == 1 else None
+    if isinstance(value, bool):
+        return value
+    if type(value) is int and value in (0, 1):
+        return bool(value)
+    return None
+
+
 def normalize_gem(record: object) -> NormalizedTender:
     row = read_object(record, "GeM tender")
     primary_id = gem_id(row.get("b_id"))
@@ -200,6 +212,16 @@ def normalize_gem(record: object) -> NormalizedTender:
         )
     tender_type: TenderType = "bid" if match[1] == "B" else "reverse_auction"
     parent = gem_parent_reference(row, reference, external_id)
+    parent_id = gem_id(row.get("b_id_parent"))
+    ref_supplied = any(
+        not field_missing(row.get(key)) for key in ("b_bid_number_parent", "parent_bid_number")
+    )
+    if (
+        tender_type != "reverse_auction"
+        or parent_id == external_id
+        or (ref_supplied and not parent)
+    ):
+        parent_id = None
     start = source_date(row, START_FIELDS)
     end = source_date(row, END_FIELDS)
     status: TenderStatus = "unknown"
@@ -232,6 +254,11 @@ def normalize_gem(record: object) -> NormalizedTender:
         emd=amount(row.get("emd"), 2),
         status=status,
         parent_reference=parent,
+        parent_provider_id=parent_id,
+        is_boq=source_flag(row.get("bd_details_is_boq")),
+        is_custom=source_flag(row.get("b_is_custom_item")),
+        is_global=source_flag(row.get("ba_is_global_tendering")),
+        is_high_value=source_flag(row.get("is_high_value")),
         document_url=f"{ORIGIN}/showbidDocument/{external_id}",
         corrigendum=row["corrigendum"] if isinstance(row.get("corrigendum"), bool) else None,
         representation=row["representation"]
@@ -262,8 +289,10 @@ class GemConnector:
         timeout: float = 15,
         connect_timeout: float = 5,
         request_delay: float = 0,
+        filters: GemListingFilters = DEFAULT_FILTERS,
     ) -> None:
         self.authorized = authorized
+        self.filters = filters
         self.request_delay = request_delay
         self.request_metrics = RequestMetrics()
         self.transport = transport
@@ -326,6 +355,7 @@ class GemConnector:
                 self.initialized_session(),
                 page_number,
                 lambda body: parse_listing(body, page_number),
+                self.filters,
             )
         )
 

@@ -8,6 +8,11 @@ const tender = z.object({
   title: z.string(),
   organization: z.string().nullable(),
   ministry: z.string().nullable(),
+  is_boq: z.boolean().nullable(),
+  is_custom: z.boolean().nullable(),
+  is_global: z.boolean().nullable(),
+  is_high_value: z.boolean().nullable(),
+
   tender_type: z.enum(['bid', 'reverse_auction']).nullable(),
   quantity: z.string().nullable(),
   parent_reference: z.string().nullable(),
@@ -36,7 +41,11 @@ export const tenderPage = z.object({
 });
 
 const document = z.object({ title: z.string(), url: httpsUrl });
+const relation = z.object({ id: z.uuid(), reference_number: z.string() });
 export const tenderDetail = tender.extend({
+  parent_provider_id: z.string().nullable(),
+  parent: relation.nullable(),
+  reverse_auctions: z.array(relation),
   external_id: z.string(),
   listing_url: httpsUrl,
   official_url: httpsUrl,
@@ -56,6 +65,8 @@ const params = [
   'department',
   'ministry',
   'tender_type',
+  'is_boq',
+  'is_custom',
   'category',
   'source',
   'status',
@@ -132,6 +143,8 @@ export const overview = z.object({
   total: z.number().int().nonnegative(),
   bids: z.number().int().nonnegative(),
   reverse_auctions: z.number().int().nonnegative(),
+  boq: z.number().int().nonnegative(),
+  custom: z.number().int().nonnegative(),
   upcoming_deadlines: z.number().int().nonnegative(),
   sources: counts,
   ministries: counts,

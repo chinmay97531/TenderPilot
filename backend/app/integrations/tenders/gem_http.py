@@ -11,25 +11,47 @@ from html import unescape
 from html.parser import HTMLParser
 from http.cookies import SimpleCookie
 from time import perf_counter
+from typing import Literal
 
 import httpx
+from pydantic import BaseModel, ConfigDict
 
 ORIGIN = "https://bidplus.gem.gov.in"
 COOKIE = "csrf_gem_cookie"
 FORM_FIELD = "csrf_bd_gem_nk"
-LISTING_PARAMS = {"searchBid": "", "searchType": "fullText"}
-LISTING_FILTER = {
-    "bidStatusType": "ongoing_bids",
-    "byType": "all",
-    "highBidValue": "",
-    "byEndDate": {"from": "", "to": ""},
-    "sort": "Bid-Start-Date-Latest",
-}
-LISTING_QUERY = json.dumps(
-    {"url": f"{ORIGIN}/all-bids-data", "param": LISTING_PARAMS, "filter": LISTING_FILTER},
-    sort_keys=True,
-    separators=(",", ":"),
-)
+
+
+class GemListingFilters(BaseModel):
+    """Only values verified in recorded requests are accepted."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    bid_status: Literal["ongoing_bids"] = "ongoing_bids"
+    bid_type: Literal["all"] = "all"
+    sort: Literal["Bid-Start-Date-Latest"] = "Bid-Start-Date-Latest"
+
+    def payload(self) -> dict[str, object]:
+        return {
+            "param": {"searchBid": "", "searchType": "fullText"},
+            "filter": {
+                "bidStatusType": self.bid_status,
+                "byType": self.bid_type,
+                "highBidValue": "",
+                "byEndDate": {"from": "", "to": ""},
+                "sort": self.sort,
+            },
+        }
+
+    def checkpoint_key(self) -> str:
+        return json.dumps(
+            {"url": f"{ORIGIN}/all-bids-data", **self.payload()},
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+
+
+DEFAULT_FILTERS = GemListingFilters()
+LISTING_QUERY = DEFAULT_FILTERS.checkpoint_key()
 HEADERS = {
     "Accept": "application/json, text/javascript, */*; q=0.01",
     "Origin": ORIGIN,
@@ -539,13 +561,11 @@ async def read_listing[T](
     session: GemSession,
     page_number: int,
     validate: Callable[[object], T],
+    filters: GemListingFilters = DEFAULT_FILTERS,
 ) -> T:
     if page_number < 1:
         raise ProbeError("Page numbers start at one.", code="invalid_page")
-    payload: dict[str, object] = {
-        "param": LISTING_PARAMS,
-        "filter": LISTING_FILTER,
-    }
+    payload = filters.payload()
     if page_number > 1:
         payload["page"] = page_number
     return await session.post_json(

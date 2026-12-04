@@ -1,0 +1,85 @@
+import { z } from 'zod';
+
+const date = z.iso.datetime({ offset: true });
+const count = z.number().int().nonnegative();
+export const version = z.object({
+  id: z.uuid(),
+  version_number: count,
+  original_filename: z.string(),
+  status: z.enum(['queued', 'processing', 'completed', 'partial', 'ocr_required', 'failed']),
+  size_bytes: count,
+  page_count: count.nullable(),
+  created_at: date,
+  finished_at: date.nullable(),
+  available_at: date,
+  attempts: count,
+  max_attempts: count,
+  error_code: z.string().nullable(),
+  extractor: z.string().nullable(),
+});
+
+const page = { total: count, page: count, page_size: count };
+export const documents = z.object({
+  ...page,
+  items: z.array(
+    z.object({
+      id: z.uuid(),
+      title: z.string(),
+      document_type: z.string(),
+      reference_state: z.enum(['discovered', 'verified', 'acquired']),
+      latest: version.nullable(),
+    }),
+  ),
+});
+export const versions = z.object({ ...page, items: z.array(version) });
+export const extractedPages = z.object({
+  ...page,
+  items: z.array(
+    z.object({
+      page_number: count,
+      original_text: z.string(),
+      normalized_text: z.string(),
+      method: z.enum(['native', 'ocr_required', 'blank', 'failed']),
+      warnings: z.array(z.string()),
+      tables: z.array(
+        z.object({
+          method: z.literal('pdfplumber_lines'),
+          rows: z.array(z.array(z.string().nullable())),
+          warnings: z.array(z.string()),
+        }),
+      ),
+    }),
+  ),
+});
+export const metrics = z.object({
+  discovered: count,
+  acquired: count,
+  queued: count,
+  processing: count,
+  completed: count,
+  partial: count,
+  failed: count,
+  ocr_required: count,
+  extracted_pages: count,
+  average_processing_seconds: z.number().nullable(),
+  next_retry_at: date.nullable(),
+});
+
+export type DocumentVersion = z.output<typeof version>;
+
+export const documentState: Record<DocumentVersion['status'], string> = {
+  queued: 'Queued',
+  processing: 'Processing',
+  completed: 'Extracted',
+  partial: 'Partially extracted',
+  ocr_required: 'OCR required',
+  failed: 'Processing failed',
+};
+
+export function canOpen(version: DocumentVersion) {
+  return ['completed', 'partial', 'ocr_required'].includes(version.status);
+}
+
+export function pageNumber(raw: string | string[] | undefined) {
+  return typeof raw === 'string' && /^\d{1,4}$/.test(raw) ? Math.min(5000, Number(raw) || 1) : 1;
+}

@@ -2,8 +2,11 @@ import asyncio
 
 from celery import Celery
 from sqlalchemy.exc import InterfaceError, OperationalError
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.core.config import Settings
+from app.db.session import create_database_engine
+from app.services.document_jobs import process_one
 from app.services.tender_ingestion import ingest_gem_snapshot
 
 
@@ -54,6 +57,23 @@ def create_celery(settings: Settings) -> Celery:
             return {"status": "disabled"}
         result = asyncio.run(ingest_gem_snapshot(settings, settings.gem_snapshot_path))
         return {"job_id": str(result.job_id), "seen": result.seen, "changed": result.changed}
+
+    @app.task(
+        name="tenderpilot.process_document",
+        shared=False,
+        ignore_result=True,
+        soft_time_limit=settings.document_timeout_seconds + 10,
+        time_limit=settings.document_timeout_seconds + 20,
+    )
+    def process_document() -> None:
+        async def execute() -> None:
+            engine = create_database_engine(settings)
+            try:
+                await process_one(async_sessionmaker(engine, expire_on_commit=False), settings)
+            finally:
+                await engine.dispose()
+
+        asyncio.run(execute())
 
     if settings.gem_snapshot_path is not None and settings.gem_sync_interval_seconds:
         app.conf.beat_schedule = {

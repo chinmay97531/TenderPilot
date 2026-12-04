@@ -87,6 +87,8 @@ export function TenderEntry({
                 {kind === 'R' ? 'Reverse auction' : 'Bid'}
               </span>
             )}
+            {tender.is_boq && <span className="text-xs">BOQ</span>}
+            {tender.is_custom && <span className="text-xs">Custom</span>}
           </div>
           <h2 className="text-lg leading-snug font-semibold break-words">
             <Link href={base + '/' + tender.id} className="hover:text-primary hover:underline">

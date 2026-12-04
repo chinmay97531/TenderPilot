@@ -72,7 +72,7 @@ class GemReport:
 
 
 async def prepare_checkpoint(
-    connection: AsyncConnection, options: GemRunOptions
+    connection: AsyncConnection, options: GemRunOptions, query: str = LISTING_QUERY
 ) -> ConnectorCheckpoint:
     now = datetime.now(UTC)
     cooldown = await connection.scalar(
@@ -98,7 +98,7 @@ async def prepare_checkpoint(
         raise ProbeError("Ingestion is disabled for this source.", code="source_disabled")
     if options.resume is None:
         return ConnectorCheckpoint(
-            query=LISTING_QUERY,
+            query=query,
             observed_at=now,
             next_page=options.start_page,
         )
@@ -115,7 +115,7 @@ async def prepare_checkpoint(
         checkpoint = ConnectorCheckpoint.model_validate(saved)
     except ValidationError:
         raise ProbeError("The GeM checkpoint is invalid.", code="invalid_checkpoint") from None
-    if checkpoint.query != LISTING_QUERY:
+    if checkpoint.query != query:
         raise ProbeError("The saved listing query has changed.", code="checkpoint_query_changed")
     if checkpoint.next_page is None:
         raise ProbeError("The saved listing reached its last page.", code="checkpoint_complete")
@@ -166,7 +166,9 @@ async def run_gem(
             if not await connection.scalar(text(f"SELECT pg_try_advisory_lock({LOCK})")):
                 raise ProbeError("Another bounded GeM run is active.", code="run_in_progress")
             try:
-                checkpoint = await prepare_checkpoint(connection, options)
+                checkpoint = await prepare_checkpoint(
+                    connection, options, connector.filters.checkpoint_key()
+                )
                 await connection.commit()
                 assert checkpoint.next_page is not None
                 report.last_successful_page = checkpoint.last_successful_page

@@ -61,6 +61,14 @@ class Settings(BaseSettings):
     ai_request_timeout: float = Field(30, gt=0)
     ai_max_retries: int = Field(2, ge=0)
 
+    document_storage_path: Path | None = None
+    document_max_bytes: int = Field(20 * 1024 * 1024, ge=1024, le=100 * 1024 * 1024)
+    document_max_pages: int = Field(150, ge=1, le=1000)
+    document_timeout_seconds: int = Field(60, ge=5, le=600)
+    document_memory_mb: int = Field(512, ge=128, le=4096)
+    document_max_attempts: int = Field(3, ge=1, le=8)
+    document_worker_concurrency: int = Field(2, ge=1, le=8)
+
     storage_backend: Literal["local", "s3"] = "local"
     aws_region: str | None = None
     aws_s3_bucket: str | None = None

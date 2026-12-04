@@ -376,6 +376,38 @@ development mechanism is intended for direct loopback connections. Production
 builds and the Compose web profile use the public catalog.
 [Full integration audit](docs/architecture/full-integration-audit.md)
 
+## Tender coverage and local documents
+
+Start PostgreSQL and Valkey using the current Compose mapping, then apply the
+database migrations from the backend virtual environment.
+
+```sh
+docker compose up -d --wait postgres valkey
+cd backend
+.venv/bin/python -m alembic upgrade head
+.venv/bin/python -m app.modules.backfill_gem --dry-run
+```
+
+Follow the [local preview startup commands](#local-preview-for-private-tender-records)
+for FastAPI and Next.js. Import only PDFs you already have authorization to use
+and keep them in the ignored `local-data/` directory. In the backend terminal:
+
+```sh
+.venv/bin/python -m app.modules.tender_documents import --tender TENDER_UUID --path ../local-data/input.pdf --kind bid
+.venv/bin/python -m app.modules.tender_documents worker
+```
+
+The same module offers bounded processing, status, retry and reprocessing
+commands. The preview shows document versions, extracted pages and tables,
+and provides a protected PDF view. Live GeM access requires authorization.
+Regular-bid-only source ingestion is pending verification of its filter.
+
+- [GeM filter investigation](docs/architecture/gem-filter-investigation.md)
+- [Tender data coverage and backfill](docs/architecture/tender-data-coverage.md)
+- [Document worker commands and APIs](docs/architecture/document-processing.md)
+- [Document storage and acquisition](docs/architecture/document-storage.md)
+- [Phase 5 and 6 verification](docs/architecture/phase-5-6-verification.md)
+
 ## Commands and tests
 
 | Command | Purpose |

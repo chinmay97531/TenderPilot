@@ -3,7 +3,19 @@ from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import Select, and_, case, func, literal_column, null, or_, select
+from sqlalchemy import (
+    Boolean,
+    Select,
+    and_,
+    case,
+    cast,
+    false,
+    func,
+    literal_column,
+    null,
+    or_,
+    select,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.tender import (
@@ -21,6 +33,7 @@ from app.schemas.tenders import (
     TenderDetail,
     TenderFilters,
     TenderPage,
+    TenderRelation,
     TenderSummary,
 )
 
@@ -59,6 +72,12 @@ def tender_rows(*, include_private: bool = False) -> Select[Any]:
             (Tender.ministry if include_private else null()).label("ministry"),
             (Tender.quantity if include_private else null()).label("quantity"),
             tender_type,
+            (Tender.is_boq if include_private else cast(null(), Boolean)).label("is_boq"),
+            (Tender.is_custom if include_private else cast(null(), Boolean)).label("is_custom"),
+            (Tender.is_global if include_private else cast(null(), Boolean)).label("is_global"),
+            (Tender.is_high_value if include_private else cast(null(), Boolean)).label(
+                "is_high_value"
+            ),
             (Tender.starts_at if include_private else null()).label("starts_at"),
             (Tender.parent_reference if include_private else null()).label("parent_reference"),
             Tender.official_url,
@@ -128,6 +147,8 @@ async def search_tenders(
     selected = select(rows)
     count = select(func.count()).select_from(rows)
     for condition in (
+        rows.c.is_boq == filters.is_boq if filters.is_boq is not None else None,
+        rows.c.is_custom == filters.is_custom if filters.is_custom is not None else None,
         rows.c.status == filters.status if filters.status else None,
         func.lower(rows.c.ministry) == filters.ministry.lower() if filters.ministry else None,
         rows.c.tender_type == filters.tender_type if filters.tender_type else None,
@@ -154,10 +175,74 @@ async def search_tenders(
     return TenderPage(items=items, total=total or 0, page=filters.page, page_size=filters.page_size)
 
 
+async def tender_relations(
+    session: AsyncSession, tender_id: UUID, kind: str | None
+) -> tuple[TenderRelation | None, list[TenderRelation]]:
+    tender = await session.get(Tender, tender_id)
+    if tender is None or tender.source_key != "gem":
+        return None, []
+    scope = (Tender.source_key == tender.source_key, Tender.id != tender.id)
+    references = select(Tender.id, Tender.reference_number).where(*scope)
+    if kind == "reverse_auction" and (tender.parent_provider_id or tender.parent_reference):
+        query = references.where(Tender.reference_number.regexp_match(r"^GEM/[0-9]{4}/B/[0-9]+$"))
+        if tender.parent_provider_id:
+            query = query.where(Tender.provider_external_id == tender.parent_provider_id)
+        if tender.parent_reference:
+            query = query.where(Tender.reference_number == tender.parent_reference)
+        matches = (await session.execute(query.limit(2))).mappings().all()
+        return TenderRelation.model_validate(matches[0]) if len(matches) == 1 else None, []
+    if kind != "bid":
+        return None, []
+    compatible_id = (
+        or_(
+            Tender.parent_provider_id.is_(None),
+            Tender.parent_provider_id == tender.provider_external_id,
+        )
+        if tender.provider_external_id
+        else Tender.parent_provider_id.is_(None)
+    )
+    matching_id = (
+        Tender.parent_provider_id == tender.provider_external_id
+        if tender.provider_external_id
+        else Tender.id.is_(None)
+    )
+    # Require a matching ID for links without a reference. For a reference-only
+    # link, require the reference to be unique across this source.
+    unique_reference = (
+        await session.scalar(
+            select(func.count())
+            .select_from(Tender)
+            .where(
+                Tender.source_key == tender.source_key,
+                Tender.reference_number == tender.reference_number,
+            )
+        )
+        == 1
+    )
+    children = await session.execute(
+        references.where(
+            Tender.reference_number.regexp_match(r"^GEM/[0-9]{4}/R/[0-9]+$"),
+            compatible_id,
+            or_(
+                Tender.parent_reference.is_(None),
+                Tender.parent_reference == tender.reference_number,
+            ),
+            or_(
+                matching_id,
+                Tender.parent_reference == tender.reference_number if unique_reference else false(),
+            ),
+        )
+        .order_by(Tender.id)
+        .limit(20)
+    )
+    return None, [TenderRelation.model_validate(row) for row in children.mappings()]
+
+
 async def get_tender(
     session: AsyncSession, tender_id: UUID, *, include_private: bool = False
 ) -> TenderDetail | None:
     query = tender_rows(include_private=include_private).add_columns(
+        (Tender.parent_provider_id if include_private else null()).label("parent_provider_id"),
         Tender.external_id,
         Tender.description,
         Tender.listing_url,
@@ -178,9 +263,16 @@ async def get_tender(
         .where(TenderCorrigendum.tender_id == tender_id)
         .order_by(TenderCorrigendum.published_on.desc().nulls_last(), TenderCorrigendum.id)
     )
+    parent, children = (
+        await tender_relations(session, tender_id, row["tender_type"])
+        if include_private
+        else (None, [])
+    )
     return TenderDetail.model_validate(
         {
             **row,
+            "parent": parent,
+            "reverse_auctions": children,
             "documents": [LinkedDocument.model_validate(document) for document in documents],
             "corrigenda": [PublicCorrigendum.model_validate(item) for item in corrigenda],
         }
@@ -196,6 +288,8 @@ async def catalog_overview(
             await session.execute(
                 select(
                     func.count().label("total"),
+                    func.count().filter(rows.c.is_boq.is_(True)).label("boq"),
+                    func.count().filter(rows.c.is_custom.is_(True)).label("custom"),
                     func.count().filter(rows.c.tender_type == "bid").label("bids"),
                     func.count()
                     .filter(rows.c.tender_type == "reverse_auction")

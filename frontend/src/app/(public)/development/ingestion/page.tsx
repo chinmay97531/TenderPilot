@@ -3,6 +3,8 @@ import { buttonClass } from '@/components/ui/button';
 import { developmentClient } from '@/features/tenders/catalog-api';
 import { closingDate } from '@/features/tenders/catalog';
 import { ingestionMonitor } from '@/features/tenders/ingestion-monitor';
+import { metrics } from '@/features/tenders/documents';
+import { Suspense } from 'react';
 import { apiFailure } from '@/lib/api-client';
 
 const issueLabels = {
@@ -10,6 +12,47 @@ const issueLabels = {
   invalid_records: 'Invalid records',
   run_error: 'Run failed',
 };
+
+async function ProcessingMetrics() {
+  const get = await developmentClient();
+  let data;
+  try {
+    data = await get('development/document-metrics', metrics);
+  } catch (error) {
+    return <p role="alert">{apiFailure(error, 'Document metrics are temporarily unavailable.')}</p>;
+  }
+  const counts = [
+    ['Discovered references', data.discovered],
+    ['Acquired documents', data.acquired],
+    ['Queued versions', data.queued],
+    ['Processing', data.processing],
+    ['Extracted', data.completed],
+    ['Partial', data.partial],
+    ['Failed', data.failed],
+    ['OCR required', data.ocr_required],
+    ['Extracted pages', data.extracted_pages],
+    [
+      'Average processing',
+      data.average_processing_seconds === null
+        ? 'Unavailable'
+        : data.average_processing_seconds.toFixed(2) + ' s',
+    ],
+    ['Next scheduled retry', data.next_retry_at ? closingDate(data.next_retry_at) : 'None'],
+  ];
+  return (
+    <section className="glass space-y-3 p-5">
+      <h2 className="text-xl font-semibold">Document processing</h2>
+      <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        {counts.map(([label, value]) => (
+          <div key={label}>
+            <dt className="text-sm text-muted-foreground">{label}</dt>
+            <dd className="font-semibold">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
 
 export default async function Ingestion({ searchParams }: PageProps<'/development/ingestion'>) {
   const raw = (await searchParams).page;
@@ -28,6 +71,9 @@ export default async function Ingestion({ searchParams }: PageProps<'/developmen
   return (
     <main id="main-content" className="shell space-y-6 py-8">
       <h1 className="text-3xl font-semibold">Ingestion history</h1>
+      <Suspense fallback={<p role="status">Loading document metrics…</p>}>
+        <ProcessingMetrics />
+      </Suspense>
       {error && (
         <div className="surface p-5">
           <p role="alert">{error}</p>

@@ -29,13 +29,18 @@ export function readTender(id: string) {
   return catalogClient()('tenders/' + encodeURIComponent(id), tenderDetail);
 }
 
-export const developmentClient = cache(async () => {
+export const developmentConnection = cache(async () => {
   const token = localCatalogToken();
   if (checkDevelopmentAccess(await headers(), token) !== 200 || !token) notFound();
   const address = parseApiBaseUrl(process.env.API_INTERNAL_BASE_URL ?? publicEnv.apiBaseUrl);
   if (!['127.0.0.1', '[::1]'].includes(new URL(address).hostname)) {
     throw new Error('The development catalog requires an explicit loopback API address.');
   }
+  return { address, token };
+});
+
+export const developmentClient = cache(async () => {
+  const { address, token } = await developmentConnection();
   return createApiClient(address, token);
 });
 

@@ -164,6 +164,11 @@ async def upsert_record(
     row.tender_type = record.tender_type
     row.starts_at = record.starts_at
     row.parent_reference = record.parent_reference
+    row.parent_provider_id = record.parent_provider_id
+    row.is_boq = record.is_boq
+    row.is_custom = record.is_custom
+    row.is_global = record.is_global
+    row.is_high_value = record.is_high_value
     row.has_corrigendum = record.corrigendum
     row.has_representation = record.representation
     row.raw_metadata = record.raw_metadata

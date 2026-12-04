@@ -25,6 +25,24 @@ export const fields = [
 
 export const selects = [
   {
+    name: 'is_boq',
+    label: 'BOQ indicator',
+    options: [
+      ['', 'Any'],
+      ['true', 'BOQ indicated'],
+      ['false', 'Explicitly no BOQ'],
+    ],
+  },
+  {
+    name: 'is_custom',
+    label: 'Custom bid indicator',
+    options: [
+      ['', 'Any'],
+      ['true', 'Custom indicated'],
+      ['false', 'Explicitly no custom flag'],
+    ],
+  },
+  {
     name: 'tender_type',
     label: 'Tender type',
     options: [
@@ -90,22 +108,24 @@ function FilterForm({
       )}
       {view === 'cards' && <input type="hidden" name="view" value="cards" />}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-1">
-        {selects.map(({ name, label, options }) => (
-          <label key={name} className="space-y-1 text-sm font-medium">
-            <span>{label}</span>
-            <select
-              name={name}
-              defaultValue={values.get(name) ?? options[0][0]}
-              className={inputStyle}
-            >
-              {options.map(([value, text]) => (
-                <option key={value} value={value}>
-                  {text}
-                </option>
-              ))}
-            </select>
-          </label>
-        ))}
+        {selects
+          .filter(({ name }) => base !== '/tenders' || !['is_boq', 'is_custom'].includes(name))
+          .map(({ name, label, options }) => (
+            <label key={name} className="space-y-1 text-sm font-medium">
+              <span>{label}</span>
+              <select
+                name={name}
+                defaultValue={values.get(name) ?? options[0][0]}
+                className={inputStyle}
+              >
+                {options.map(([value, text]) => (
+                  <option key={value} value={value}>
+                    {text}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
         {fields
           .filter(({ name }) => name !== 'ministry' || base !== '/tenders')
           .map(({ name, label, type }) => (

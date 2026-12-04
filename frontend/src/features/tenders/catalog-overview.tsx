@@ -26,6 +26,12 @@ export async function CatalogOverview({ development = false }: { development?: b
     ['Regular bids', result.bids],
     ['Reverse auctions', result.reverse_auctions],
     ['Upcoming deadlines', result.upcoming_deadlines],
+    ...(development
+      ? ([
+          ['BOQ indicated', result.boq],
+          ['Custom indicated', result.custom],
+        ] as const)
+      : []),
   ] as const;
   const distributions = [
     ['Sources', result.sources],

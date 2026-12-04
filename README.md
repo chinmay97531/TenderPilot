@@ -443,6 +443,49 @@ document-processing authorization before starting a paid analysis.
 [Evaluation](docs/architecture/ai-evaluation.md) ·
 [Verification](docs/architecture/phase-7-verification.md)
 
+## Accounts and eligibility
+
+Phase 8 adds account registration, cookie sessions, a resumable business
+profile and deterministic assessment of reviewed public tender clauses.
+The existing private GeM preview retains its separate local credentials.
+
+Set a random `AUTH_SIGNING_KEY` in `backend/.env` using
+`openssl rand -hex 32`. Set `CORS_ORIGINS` to the frontend browser origin
+and use that same hostname throughout. Start the existing PostgreSQL and
+Valkey services, migrate, and run the backend and frontend:
+
+```sh
+docker compose up -d --wait postgres valkey
+cd backend
+.venv/bin/python -m alembic upgrade head
+.venv/bin/uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000 --no-proxy-headers
+```
+
+In a second terminal, run `npm run dev` in `frontend/`. Create a development
+user through `/account/register` using synthetic account details. Use
+`AUTH_DEV_OUTBOX=true` in development only if you need to exercise local
+verification or password reset. The configured operator reads and removes
+delivery codes from ignored `local-data/account-outbox/`. There is no
+external email provider configured.
+
+Use **Check personal eligibility** from a public tender to assess, review
+gaps, manage checklist progress or save the tender. The trusted operator
+release step requires a completed current Phase 7 analysis, reviewed rules
+and permission to republish cited excerpts from linked public documents:
+
+```sh
+cd backend
+.venv/bin/python -m app.modules.release_eligibility --tender TENDER_UUID --analysis ANALYSIS_UUID --rules ../local-data/reviewed-rules.json --confirm-release
+.venv/bin/python -m app.modules.evaluate_eligibility
+```
+
+[Authentication](docs/architecture/authentication.md) ·
+[Business profiles](docs/architecture/business-profiles.md) ·
+[Eligibility engine](docs/architecture/eligibility-engine.md) ·
+[Reviewed rules](docs/architecture/eligibility-rule-model.md) ·
+[Evaluation](docs/architecture/eligibility-evaluation.md) ·
+[Verification](docs/architecture/phase-8-verification.md)
+
 ## Commands and tests
 
 | Command | Purpose |

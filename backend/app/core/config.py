@@ -53,6 +53,11 @@ class Settings(BaseSettings):
     celery_task_max_retries: int = Field(3, ge=0)
     celery_task_retry_delay: int = Field(5, ge=1)
 
+    auth_signing_key: SecretStr | None = None
+    auth_dev_outbox: bool = False
+    auth_access_seconds: int = Field(900, ge=60, le=1800)
+    auth_session_days: int = Field(30, ge=1, le=90)
+
     dev_catalog_enabled: bool = False
     dev_catalog_token: SecretStr | None = None
 

@@ -236,6 +236,11 @@ export async function TenderDetails({
             <h2 id="eligibility-heading" className="text-xl font-semibold">
               Eligibility and bid requirements
             </h2>
+            {!development && (
+              <Link className={linkStyle} href={'/tenders/' + tender.id + '/eligibility'}>
+                Check personal eligibility
+              </Link>
+            )}
             <p className="leading-relaxed text-muted-foreground">
               Review eligibility, required documents, technical specifications, and bid terms in the
               official notice and its amendments. A personalized assessment is unavailable.

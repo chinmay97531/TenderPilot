@@ -9,6 +9,7 @@ const links = [
   { href: '/#features', label: 'Features' },
   { href: '/#how-it-works', label: 'How it works' },
   { href: '/#resources', label: 'Resources' },
+  { href: '/account/dashboard', label: 'Workspace' },
 ];
 
 export function SiteHeader() {

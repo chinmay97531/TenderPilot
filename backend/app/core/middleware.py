@@ -32,7 +32,10 @@ class RequestContextMiddleware:
             nonlocal status
             if message["type"] == "http.response.start":
                 status = message["status"]
-                MutableHeaders(scope=message)["x-request-id"] = request_id
+                response_headers = MutableHeaders(scope=message)
+                response_headers["x-request-id"] = request_id
+                if scope["state"].get("private_response"):
+                    response_headers["cache-control"] = "private, no-store"
             await send(message)
 
         try:

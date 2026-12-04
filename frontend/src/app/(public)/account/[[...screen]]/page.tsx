@@ -1,0 +1,30 @@
+import { notFound } from 'next/navigation';
+import { AccountPages } from '@/features/account/account-pages';
+import { safeReturn } from '@/features/account/client';
+
+export default async function AccountPage({
+  params,
+  searchParams,
+}: PageProps<'/account/[[...screen]]'>) {
+  const parts = (await params).screen ?? [];
+  const screen = parts[0] ?? 'dashboard';
+  if (
+    parts.length > 1 ||
+    ![
+      'dashboard',
+      'login',
+      'register',
+      'onboarding',
+      'settings',
+      'verify',
+      'forgot',
+      'reset',
+    ].includes(screen)
+  )
+    notFound();
+  return (
+    <main id="main-content" className="shell py-8">
+      <AccountPages key={screen} screen={screen} next={safeReturn((await searchParams).next)} />
+    </main>
+  );
+}

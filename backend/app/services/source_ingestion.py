@@ -81,14 +81,15 @@ async def set_private_fields(session: AsyncSession, row: Tender, record: Normali
     row.estimated_value = record.estimated_value
     row.emd = record.emd
     row.source_status = record.status
-    row.category_id = None
-    if record.category:
-        await session.execute(
-            insert(TenderCategory).values(name=record.category).on_conflict_do_nothing()
-        )
-        row.category_id = await session.scalar(
-            select(TenderCategory.id).where(TenderCategory.name == record.category)
-        )
+    row.category_id = await resolve_category(session, record.category)
+
+
+async def resolve_category(session: AsyncSession, category: str | None) -> UUID | None:
+    if category is None:
+        return None
+    await session.execute(insert(TenderCategory).values(name=category).on_conflict_do_nothing())
+    result = await session.scalars(select(TenderCategory.id).where(TenderCategory.name == category))
+    return result.one()
 
 
 async def upsert_record(

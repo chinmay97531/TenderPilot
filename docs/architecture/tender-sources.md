@@ -154,13 +154,15 @@ including session requests, and excludes configured waits.
 ### Start dates and source ordering
 
 The listing requests `Bid-Start-Date-Latest`. Both bids and reverse auctions
-use `final_start_date`, falling back to `b_start_date` if the first value
-is empty or unreadable. Both raw values are retained. A date without an
+prefer `final_start_date_sort`, then `final_start_date` and `b_start_date`
+when an earlier field is empty or unreadable. End dates use the corresponding
+aliases in the same order. All raw values are retained. A date without an
 offset supplies a calendar day when parseable. It cannot supply a comparable
 instant. The standalone probe reports counts by bid type, selected field, and
-date issue. There was no permitted capture of the reported 20-record sample
-in the repository, so the record-specific cause and any alternative
-reverse-auction field remain unverified. The server's sort key cannot be
+date issue. There was no permitted capture of the original 20-record probe in the repository.
+The subsequent PostgreSQL audit confirmed that all 100 reverse auctions in
+that local batch supplied offset-aware `_sort` dates. Regular bids were
+outside that batch. The server's sort key cannot be
 inferred from the sort parameter alone.
 
 Offset-based resume continues from the last committed page. An upstream

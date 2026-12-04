@@ -1,0 +1,59 @@
+{
+  "response": {
+    "response": {
+      "numFound": 3,
+      "start": 0,
+      "numFoundExact": true,
+      "docs": [
+        {
+          "id": "81001001",
+          "b_id": [81001001],
+          "b_bid_number": ["GEM/2099/R/81001001"],
+          "b_bid_type": [2],
+          "b_category_name": ["Synthetic equipment"],
+          "bd_category_name": ["Synthetic equipment (configuration 1)"],
+          "b_total_quantity": [3],
+          "final_start_date_sort": ["2099-03-01T04:30:00Z"],
+          "final_end_date_sort": ["2099-03-10T07:00:00Z"],
+          "ba_official_details_minName": ["Synthetic Ministry"],
+          "ba_official_details_deptName": ["Synthetic Department"],
+          "b_id_parent": [81001003],
+          "b_bid_number_parent": ["GEM/2099/B/81001003"],
+          "b_status": [1],
+          "ra_b_status": [1],
+          "b_is_inactive": [0],
+          "b_is_custom_item": [0],
+          "is_high_value": [false],
+          "ba_is_global_tendering": [0],
+          "ba_is_limited_tendering": [0],
+          "ba_is_single_packet": [1],
+          "bid_schedule": [],
+          "parent_bid_schedule": []
+        },
+        {
+          "id": "81001002",
+          "b_id": [81001002],
+          "b_bid_number": ["GEM/2099/R/81001002"],
+          "b_category_name": ["Synthetic services"],
+          "b_total_quantity": [1],
+          "final_start_date_sort": ["2099-03-02T04:30:00Z"],
+          "final_end_date_sort": ["2099-03-11T07:00:00Z"],
+          "ba_official_details_deptName": ["NA"],
+          "b_id_parent": [81001003],
+          "b_bid_number_parent": ["GEM/2099/B/81001090"]
+        },
+        {
+          "id": "81001003",
+          "b_id": [81001003],
+          "b_bid_number": ["GEM/2099/B/81001003"],
+          "b_category_name": ["Synthetic equipment"],
+          "b_total_quantity": [3],
+          "final_start_date_sort": ["2099-02-25T04:30:00Z"],
+          "final_end_date_sort": ["2099-02-28T07:00:00Z"],
+          "ba_official_details_minName": ["Synthetic Ministry"],
+          "ba_official_details_deptName": ["Synthetic Department"]
+        }
+      ]
+    }
+  }
+}

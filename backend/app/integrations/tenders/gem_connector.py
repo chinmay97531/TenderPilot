@@ -21,7 +21,6 @@ from app.integrations.tenders.gem_http import (
     read_listing,
     read_object,
     read_pdf,
-    require_external_id,
 )
 from app.integrations.tenders.source import (
     CorrigendumFlags,
@@ -97,8 +96,8 @@ def amount(value: object, places: int) -> Decimal | None:
     return None
 
 
-START_FIELDS = ("final_start_date", "b_start_date")
-END_FIELDS = ("final_end_date", "b_end_date")
+START_FIELDS = ("final_start_date_sort", "final_start_date", "b_start_date")
+END_FIELDS = ("final_end_date_sort", "final_end_date", "b_end_date")
 
 
 @dataclass(frozen=True)
@@ -113,9 +112,7 @@ def source_date(row: Mapping[str, object], fields: tuple[str, ...]) -> GeMDate:
     unreadable = None
     for field in fields:
         value = row.get(field)
-        if value is None or value == [] or value == [None] or value == [""]:
-            continue
-        if isinstance(value, str) and not value.strip():
+        if field_missing(value):
             continue
         raw = text_value(value, limit=100)
         if raw is not None:
@@ -151,20 +148,58 @@ def metadata(value: JsonValue, depth: int = 0) -> JsonValue:
     return value
 
 
+def field_missing(value: object) -> bool:
+    if isinstance(value, list):
+        return not value or all(field_missing(item) for item in value)
+    return value is None or (
+        isinstance(value, str)
+        and value.strip().casefold() in {"", "na", "n/a", "none", "null", "-"}
+    )
+
+
+def gem_id(value: object) -> str | None:
+    candidate = text_value(value, limit=180)
+    return candidate if candidate and re.fullmatch(r"[0-9]{1,180}", candidate) else None
+
+
+def first_name(row: Mapping[str, object], *fields: str, limit: int) -> str | None:
+    for field in fields:
+        value = row.get(field)
+        if isinstance(value, list):
+            value = [item for item in value if not field_missing(item)]
+        if isinstance(value, (list, str)) and not field_missing(value):
+            candidate = text_value(value, limit=limit, multiple=True)
+            if candidate is not None:
+                return candidate
+    return None
+
+
+def gem_parent_reference(row: Mapping[str, object], reference: str, external_id: str) -> str | None:
+    parent_id = gem_id(row.get("b_id_parent"))
+    if parent_id == external_id:
+        return None
+    for field in ("b_bid_number_parent", "parent_bid_number"):
+        parent = text_value(row.get(field), limit=180)
+        if parent and REFERENCE.fullmatch(parent) and parent != reference:
+            return parent
+    return None
+
+
 def normalize_gem(record: object) -> NormalizedTender:
     row = read_object(record, "GeM tender")
-    external_id = text_value(row.get("b_id"), limit=180)
+    primary_id = gem_id(row.get("b_id"))
+    listing_id = gem_id(row.get("id"))
+    external_id = listing_id if field_missing(row.get("b_id")) else primary_id
+    if primary_id is not None and listing_id is not None and primary_id != listing_id:
+        raise ProbeError("Conflicting GeM listing and tender identifiers.", code="invalid_record")
     reference = text_value(row.get("b_bid_number"), limit=180)
     match = REFERENCE.fullmatch(reference or "")
     if external_id is None or reference is None or match is None:
         raise ProbeError(
             "GeM record is missing a valid ID or bid reference.", code="invalid_record"
         )
-    require_external_id(external_id)
     tender_type: TenderType = "bid" if match[1] == "B" else "reverse_auction"
-    parent = text_value(row.get("parent_bid_number"), limit=180)
-    if parent is not None and (not REFERENCE.fullmatch(parent) or parent == reference):
-        parent = None
+    parent = gem_parent_reference(row, reference, external_id)
     start = source_date(row, START_FIELDS)
     end = source_date(row, END_FIELDS)
     status: TenderStatus = "unknown"
@@ -175,7 +210,7 @@ def normalize_gem(record: object) -> NormalizedTender:
         status = "closed"
     elif status_value == "cancelled":
         status = "cancelled"
-    category = text_value(row.get("b_category_name"), limit=180, multiple=True)
+    category = first_name(row, "b_category_name", "bd_category_name", limit=180)
     original = metadata(row)  # type: ignore[arg-type]
     assert isinstance(original, dict)
     return NormalizedTender(
@@ -184,8 +219,8 @@ def normalize_gem(record: object) -> NormalizedTender:
         reference_number=reference,
         title=text_value(row.get("b_title"), limit=5000) or category,
         description=text_value(row.get("b_description"), limit=5000),
-        ministry=text_value(row.get("b_ministry_name"), limit=240, multiple=True),
-        department=text_value(row.get("b_department_name"), limit=240, multiple=True),
+        ministry=first_name(row, "ba_official_details_minName", "b_ministry_name", limit=240),
+        department=first_name(row, "ba_official_details_deptName", "b_department_name", limit=240),
         organization=text_value(row.get("b_organization_name"), limit=240, multiple=True),
         category=category,
         quantity=amount(row.get("b_total_quantity"), 3),

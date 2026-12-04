@@ -281,6 +281,23 @@ it. It prints a JSON report with the run ID, committed checkpoint, counts, and
 request timing. Records and candidate documents remain private.
 [GeM checkpoint and date behavior](docs/architecture/tender-sources.md)
 
+### Audit or backfill stored GeM normalization
+
+With the local TenderPilot PostgreSQL database configured, run from
+`backend/`:
+
+```sh
+uv run --locked python -m app.modules.backfill_gem --dry-run
+uv run --locked python -m app.modules.backfill_gem --apply
+```
+
+The dry run reports current and projected coverage. Apply updates private
+normalized fields and records changed fingerprints. It uses only stored raw
+metadata and preserves existing public rows, identities, and document
+visibility. Run the dry run again to verify the stored coverage and check
+that no further changes are pending.
+[Live normalization audit](docs/GEM_NORMALIZATION_AUDIT.md)
+
 ## Commands and tests
 
 | Command | Purpose |

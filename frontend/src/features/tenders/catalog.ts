@@ -1,6 +1,4 @@
 import { z } from 'zod';
-import { createApiClient } from '@/lib/api-client';
-import { parseApiBaseUrl, publicEnv } from '@/lib/env';
 
 const status = z.enum(['active', 'expired', 'cancelled', 'unknown']);
 const httpsUrl = z.url({ protocol: /^https$/ });
@@ -9,6 +7,13 @@ const tender = z.object({
   reference_number: z.string(),
   title: z.string(),
   organization: z.string().nullable(),
+  ministry: z.string().nullable(),
+  tender_type: z.enum(['bid', 'reverse_auction']).nullable(),
+  quantity: z.string().nullable(),
+  parent_reference: z.string().nullable(),
+  starts_at: z.iso.datetime({ offset: true }).nullable(),
+  starts_on: z.iso.date().nullable(),
+  official_url: httpsUrl,
   department: z.string().nullable(),
   state: z.string().nullable(),
   city: z.string().nullable(),
@@ -23,7 +28,7 @@ const tender = z.object({
   source_name: z.string(),
 });
 
-const tenderPage = z.object({
+export const tenderPage = z.object({
   items: z.array(tender),
   total: z.number().int().nonnegative(),
   page: z.number().int().positive(),
@@ -31,13 +36,13 @@ const tenderPage = z.object({
 });
 
 const document = z.object({ title: z.string(), url: httpsUrl });
-const detail = tender.extend({
+export const tenderDetail = tender.extend({
   external_id: z.string(),
   listing_url: httpsUrl,
   official_url: httpsUrl,
   description: z.string().nullable(),
   last_synced_at: z.iso.datetime({ offset: true }),
-  documents: z.array(document),
+  documents: z.array(document.extend({ processing_status: z.literal('linked') })),
   corrigenda: z.array(document.extend({ published_on: z.iso.date().nullable() })),
 });
 
@@ -49,6 +54,8 @@ const params = [
   'state',
   'city',
   'department',
+  'ministry',
+  'tender_type',
   'category',
   'source',
   'status',
@@ -63,6 +70,7 @@ const params = [
   'msme_exemption',
   'sort',
   'page',
+  'page_size',
 ] as const;
 
 export function catalogParams(raw: Record<string, string | string[] | undefined>) {
@@ -75,17 +83,13 @@ export function catalogParams(raw: Record<string, string | string[] | undefined>
   return result;
 }
 
-function catalogClient() {
-  const configured = process.env.API_INTERNAL_BASE_URL;
-  return createApiClient(configured ? parseApiBaseUrl(configured) : publicEnv.apiBaseUrl);
-}
-
-export function listTenders(search: URLSearchParams) {
-  return catalogClient()('tenders?' + search.toString(), tenderPage);
-}
-
-export function readTender(id: string) {
-  return catalogClient()('tenders/' + encodeURIComponent(id), detail);
+export function tenderKind(
+  tender: Pick<Tender, 'source_key' | 'reference_number'> & Partial<Pick<Tender, 'tender_type'>>,
+) {
+  if (tender.tender_type === 'bid') return 'B';
+  if (tender.tender_type === 'reverse_auction') return 'R';
+  if (tender.source_key !== 'gem') return null;
+  return /^GEM\/\d{4}\/([BR])\/\d+$/.exec(tender.reference_number)?.[1] ?? null;
 }
 
 export const statusLabels: Record<Tender['status'], string> = {
@@ -121,4 +125,21 @@ export function money(value: string | null) {
         currency: 'INR',
         minimumFractionDigits: 0,
       }).format(Number(value));
+}
+
+const counts = z.array(z.object({ label: z.string(), count: z.number().int().nonnegative() }));
+export const overview = z.object({
+  total: z.number().int().nonnegative(),
+  bids: z.number().int().nonnegative(),
+  reverse_auctions: z.number().int().nonnegative(),
+  upcoming_deadlines: z.number().int().nonnegative(),
+  sources: counts,
+  ministries: counts,
+  departments: counts,
+  categories: counts,
+  recent: z.array(tender),
+});
+
+export function formatQuantity(value: string) {
+  return new Intl.NumberFormat('en-IN', { maximumFractionDigits: 3 }).format(Number(value));
 }

@@ -1,16 +1,12 @@
 import Link from 'next/link';
-import {
-  CalendarClock,
-  ClipboardCheck,
-  FolderKanban,
-  Search,
-  ShieldCheck,
-  Sparkles,
-} from 'lucide-react';
+import { ShieldCheck, Sparkles } from 'lucide-react';
 import { Button, buttonClass } from '@/components/ui/button';
 import { ThemeToggle } from '@/components/layout/theme-toggle';
 import { ChecklistPreview, OnboardingPreview, VaultPreview } from './preview-interactions';
 import type { PreviewScreen } from './preview-routes';
+import { Suspense } from 'react';
+import { LatestLoading, LatestTenders } from '@/features/tenders/latest-tenders';
+import { CatalogOverview } from '@/features/tenders/catalog-overview';
 
 const opportunities = [
   [
@@ -45,53 +41,6 @@ function OpportunityList({ saved = false }: { saved?: boolean }) {
         </li>
       ))}
     </ul>
-  );
-}
-
-function Overview() {
-  const metrics = [
-    ['Example opportunities', '3', Search],
-    ['Saved examples', '1', ClipboardCheck],
-    ['Active workspaces', '1', FolderKanban],
-    ['Upcoming deadlines', '2', CalendarClock],
-  ] as const;
-  return (
-    <div className="space-y-5">
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        {metrics.map(([label, value, Icon]) => (
-          <div key={label} className="glass p-4">
-            <Icon size={18} className="text-primary" aria-hidden="true" />
-            <p className="mt-3 text-2xl font-semibold">{value}</p>
-            <p className="mt-1 text-sm text-muted-foreground">{label}</p>
-          </div>
-        ))}
-      </div>
-      <div className="grid items-start gap-4 xl:grid-cols-[1.4fr_1fr]">
-        <section className="space-y-3">
-          <h2 className="text-xl font-semibold">Recommended opportunities</h2>
-          <OpportunityList />
-        </section>
-        <div className="space-y-4">
-          <section className="glass space-y-3 p-5">
-            <h2 className="text-lg font-semibold">Upcoming deadlines</h2>
-            <p className="border-b border-border pb-3 text-sm">18 Sep · Solar equipment supply</p>
-            <p className="text-sm">24 Sep · Water quality testing</p>
-          </section>
-          <section className="glass space-y-2 p-5">
-            <h2 className="text-lg font-semibold">Example workspace</h2>
-            <p className="text-sm text-muted-foreground">
-              Solar equipment supply · One of three preparation tasks complete.
-            </p>
-            <Link
-              href="/preview/bids"
-              className="inline-flex min-h-11 items-center text-sm font-semibold text-primary"
-            >
-              Open sample workspace
-            </Link>
-          </section>
-        </div>
-      </div>
-    </div>
   );
 }
 
@@ -194,8 +143,22 @@ function AuthPreview({ registration }: { registration: boolean }) {
 export function PreviewContent({ screen }: { screen: PreviewScreen }) {
   switch (screen) {
     case 'overview':
-      return <Overview />;
+      return (
+        <Suspense fallback={<LatestLoading />}>
+          <CatalogOverview />
+        </Suspense>
+      );
     case 'explore':
+      return (
+        <div className="space-y-4">
+          <Link href="/tenders" className={buttonClass('primary')}>
+            Search the full public catalog
+          </Link>
+          <Suspense fallback={<LatestLoading />}>
+            <LatestTenders />
+          </Suspense>
+        </div>
+      );
     case 'recommended':
       return <OpportunityList />;
     case 'saved':

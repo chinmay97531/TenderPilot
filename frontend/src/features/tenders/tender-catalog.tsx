@@ -1,74 +1,60 @@
-import type { Metadata } from 'next';
 import Link from 'next/link';
 import { LayoutGrid, List, Search, X } from 'lucide-react';
-import { Button, buttonClass } from '@/components/ui/button';
+import { buttonClass } from '@/components/ui/button';
 import { TenderFilters, fields, selects } from '@/features/tenders/filters';
 import { catalogHref, catalogLocation } from '@/features/tenders/catalog-navigation';
-import { listTenders } from '@/features/tenders/catalog';
+import { listDevelopmentTenders, listTenders } from '@/features/tenders/catalog-api';
+import { CatalogSearch } from '@/features/tenders/catalog-search';
 import { TenderEntry } from '@/features/tenders/tender-entry';
-import { ApiError } from '@/lib/api-client';
+import { apiFailure } from '@/lib/api-client';
 
-export const metadata: Metadata = { title: 'Explore tenders | TenderPilot' };
-
-export default async function ExploreTenders({ searchParams }: PageProps<'/tenders'>) {
+export async function TenderCatalog({
+  searchParams,
+  development = false,
+}: {
+  searchParams: PageProps<'/tenders'>['searchParams'];
+  development?: boolean;
+}) {
+  const base = development ? '/development/tenders' : '/tenders';
   const { filters, view } = catalogLocation(await searchParams);
+  const href = (params: URLSearchParams, mode = view, changes = {}) =>
+    catalogHref(params, mode, changes, base);
   let result;
   let error;
   try {
-    result = await listTenders(filters);
+    result = await (development ? listDevelopmentTenders : listTenders)(filters);
   } catch (issue) {
-    error =
-      issue instanceof ApiError && issue.status === 422
-        ? 'Check the filter values and make sure each range starts before it ends.'
-        : 'The tender catalog is temporarily unavailable.';
+    error = apiFailure(issue, 'The tender catalog is temporarily unavailable.');
   }
 
   const active = [...filters].filter(
-    ([key, value]) => key !== 'page' && (key !== 'sort' || value !== 'closing'),
+    ([key, value]) =>
+      key !== 'page' && key !== 'page_size' && (key !== 'sort' || value !== 'closing'),
   );
-  const clear = catalogHref(new URLSearchParams(), view);
-  const removable = (key: string) => catalogHref(filters, view, { [key]: null, page: null });
+  const clear = href(new URLSearchParams(), view);
+  const removable = (key: string) => href(filters, view, { [key]: null, page: null });
 
   return (
     <main id="main-content" className="shell space-y-6 pt-10 pb-14">
       <header>
         <h1 className="text-[clamp(2rem,5vw,2.5rem)] font-semibold tracking-tight">
-          Explore tenders
+          {development ? 'Development tender catalog' : 'Explore tenders'}
         </h1>
         <p className="mt-1.5 max-w-2xl text-muted-foreground">
-          Search Indian procurement notices. The current catalog covers GeM bids published by NICSI.
+          {development
+            ? 'Search stored procurement notices by keyword, reference, or deadline.'
+            : 'Search published Indian procurement notices by keyword, reference, or deadline.'}
         </p>
       </header>
-      <form action="/tenders" method="get" className="glass flex flex-wrap items-center gap-2 p-2">
-        {[...filters]
-          .filter(([key]) => key !== 'q' && key !== 'page')
-          .map(([key, value]) => (
-            <input key={key} type="hidden" name={key} value={value} />
-          ))}
-        {view === 'cards' && <input type="hidden" name="view" value="cards" />}
-        <label className="flex min-w-44 flex-1 items-center gap-2 pl-2">
-          <Search size={19} className="shrink-0 text-primary" aria-hidden="true" />
-          <span className="sr-only">Keyword or tender reference</span>
-          <input
-            className="min-h-11 min-w-0 flex-1 rounded-md bg-transparent px-1 text-sm placeholder:text-muted-foreground"
-            name="q"
-            maxLength={180}
-            defaultValue={filters.get('q') ?? ''}
-            placeholder="Keyword or reference"
-          />
-        </label>
-        {filters.has('q') && (
-          <Link href={removable('q')} className={buttonClass('ghost', 'px-2')}>
-            Clear search
-          </Link>
-        )}
-        <Button type="submit" variant="primary">
-          Search tenders
-        </Button>
-      </form>
+      <CatalogSearch
+        filters={filters.toString()}
+        view={view}
+        base={base}
+        key={href(filters, view, { q: null, page: null })}
+      />
 
       <div className="grid gap-5 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-7">
-        <TenderFilters key={filters.toString()} values={filters} view={view} />
+        <TenderFilters key={filters.toString()} values={filters} view={view} base={base} />
         <section aria-label="Search results" className="min-w-0 space-y-4">
           {active.length > 0 && (
             <div className="flex flex-wrap items-center gap-2" aria-label="Applied filters">
@@ -114,7 +100,7 @@ export default async function ExploreTenders({ searchParams }: PageProps<'/tende
               ).map(({ mode, label, Icon }) => (
                 <Link
                   key={mode}
-                  href={catalogHref(filters, mode)}
+                  href={href(filters, mode)}
                   aria-current={view === mode ? 'true' : undefined}
                   className={buttonClass('ghost', view === mode ? 'bg-muted text-primary' : '')}
                 >
@@ -129,7 +115,7 @@ export default async function ExploreTenders({ searchParams }: PageProps<'/tende
                 {error}
               </p>
               <a
-                href={catalogHref(filters, view)}
+                href={href(filters, view)}
                 className="mt-2 inline-flex min-h-11 items-center font-medium text-primary hover:underline"
               >
                 Reload results
@@ -144,7 +130,7 @@ export default async function ExploreTenders({ searchParams }: PageProps<'/tende
                 }
               >
                 {result.items.map((item) => (
-                  <TenderEntry key={item.id} tender={item} card={view === 'cards'} />
+                  <TenderEntry key={item.id} tender={item} card={view === 'cards'} base={base} />
                 ))}
               </ul>
             ) : (
@@ -154,11 +140,13 @@ export default async function ExploreTenders({ searchParams }: PageProps<'/tende
                   {result.total ? 'No tenders on this page' : 'No tenders found'}
                 </h2>
                 <p className="mt-1 text-muted-foreground">
-                  {filters.size
+                  {active.length
                     ? 'Clear filters or try a different search.'
-                    : 'Published tenders will appear here once a source has been imported.'}
+                    : development
+                      ? 'There are no stored tenders.'
+                      : 'There are no publicly available tenders in the catalog.'}
                 </p>
-                {filters.size > 0 && (
+                {active.length > 0 && (
                   <Link href={clear} className={buttonClass('secondary', 'mt-4')}>
                     View all tenders
                   </Link>
@@ -175,7 +163,7 @@ export default async function ExploreTenders({ searchParams }: PageProps<'/tende
                 {result.page > 1 && (
                   <Link
                     className={buttonClass()}
-                    href={catalogHref(filters, view, { page: String(result.page - 1) })}
+                    href={href(filters, view, { page: String(result.page - 1) })}
                   >
                     Previous page
                   </Link>
@@ -184,7 +172,7 @@ export default async function ExploreTenders({ searchParams }: PageProps<'/tende
                 {result.page < 5000 && result.page * result.page_size < result.total && (
                   <Link
                     className={buttonClass()}
-                    href={catalogHref(filters, view, { page: String(result.page + 1) })}
+                    href={href(filters, view, { page: String(result.page + 1) })}
                   >
                     Next page
                   </Link>

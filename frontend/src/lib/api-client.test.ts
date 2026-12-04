@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { createApiClient } from '@/lib/api-client';
+import { ApiError, apiFailure, createApiClient } from '@/lib/api-client';
 
 const client = createApiClient('https://example.test/api/v1');
 const ready = z.object({ status: z.literal('ready') });
@@ -52,4 +52,34 @@ describe('API client', () => {
       status: null,
     });
   });
+});
+
+it('passes cancellation through to the public request', async () => {
+  const abort = new AbortController();
+  const fetch = vi.fn(
+    (_url: URL, options: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        options.signal?.addEventListener('abort', () => reject(options.signal?.reason), {
+          once: true,
+        });
+      }),
+  );
+  vi.stubGlobal('fetch', fetch);
+  const request = client('ready', ready, abort.signal);
+  const rejection = expect(request).rejects.toMatchObject({ name: 'AbortError' });
+  abort.abort();
+  await rejection;
+  expect(fetch.mock.calls[0][1]).toMatchObject({ cache: 'no-store', credentials: 'omit' });
+});
+
+it('provides distinct, safe messages for access, timeout, and contract errors', () => {
+  const fallback = 'Catalog unavailable';
+  expect(apiFailure(new ApiError('private response', 401), fallback)).toContain('Sign-in');
+  expect(apiFailure(new ApiError('private response', 403), fallback)).toContain('permission');
+  expect(apiFailure(new ApiError('socket detail', null, null, 'timeout'), fallback)).toContain(
+    'too long',
+  );
+  expect(
+    apiFailure(new ApiError('invalid payload', 200, null, 'invalid-response'), fallback),
+  ).toContain('unexpected response');
 });

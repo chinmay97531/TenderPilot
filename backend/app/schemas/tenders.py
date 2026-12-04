@@ -5,6 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+TenderType = Literal["bid", "reverse_auction"]
 TenderStatus = Literal["active", "expired", "cancelled", "unknown"]
 Amount = Annotated[Decimal, Field(ge=0, max_digits=18, decimal_places=2)]
 
@@ -20,6 +21,8 @@ class TenderFilters(BaseModel):
     reference: str | None = Field(default=None, max_length=180)
     state: str | None = Field(default=None, max_length=120)
     city: str | None = Field(default=None, max_length=120)
+    ministry: str | None = Field(default=None, max_length=240)
+    tender_type: TenderType | None = None
     department: str | None = Field(default=None, max_length=240)
     category: str | None = Field(default=None, max_length=180)
     source: str | None = Field(default=None, max_length=32)
@@ -33,7 +36,7 @@ class TenderFilters(BaseModel):
     closing_from: date | None = None
     closing_to: date | None = None
     msme_exemption: bool | None = None
-    sort: Literal["closing", "recent", "value"] = "closing"
+    sort: Literal["closing", "recent", "observed", "value"] = "closing"
     page: int = Field(1, ge=1, le=5000)
     page_size: int = Field(20, ge=1, le=100)
 
@@ -56,6 +59,13 @@ class TenderSummary(BaseModel):
     reference_number: str
     title: str
     organization: str | None
+    ministry: str | None
+    tender_type: TenderType | None
+    quantity: Decimal | None
+    parent_reference: str | None
+    starts_at: datetime | None
+    starts_on: date | None
+    official_url: str
     department: str | None
     state: str | None
     city: str | None
@@ -84,6 +94,10 @@ class PublicDocument(BaseModel):
     url: str
 
 
+class LinkedDocument(PublicDocument):
+    processing_status: Literal["linked"]
+
+
 class PublicCorrigendum(PublicDocument):
     published_on: date | None
 
@@ -91,8 +105,24 @@ class PublicCorrigendum(PublicDocument):
 class TenderDetail(TenderSummary):
     external_id: str
     description: str | None
-    official_url: str
     listing_url: str
     last_synced_at: datetime
-    documents: list[PublicDocument]
+    documents: list[LinkedDocument]
     corrigenda: list[PublicCorrigendum]
+
+
+class CatalogCount(BaseModel):
+    label: str
+    count: int
+
+
+class CatalogOverview(BaseModel):
+    total: int
+    bids: int
+    reverse_auctions: int
+    upcoming_deadlines: int
+    sources: list[CatalogCount]
+    ministries: list[CatalogCount]
+    departments: list[CatalogCount]
+    categories: list[CatalogCount]
+    recent: list[TenderSummary]

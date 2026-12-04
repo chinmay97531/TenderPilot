@@ -1,7 +1,16 @@
 import Link from 'next/link';
+import { DetailPending } from './detail-pending';
 import { CalendarClock, CircleCheck, CircleHelp, CircleOff, MapPin } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { closingDate, money, publishedDate, statusLabels, type Tender } from './catalog';
+import {
+  closingDate,
+  formatQuantity,
+  money,
+  publishedDate,
+  statusLabels,
+  tenderKind,
+  type Tender,
+} from './catalog';
 
 const statusStyles = {
   active: { icon: CircleCheck, className: 'text-success' },
@@ -20,8 +29,21 @@ export function TenderStatus({ status }: { status: Tender['status'] }) {
   );
 }
 
-export function remainingTime(tender: Pick<Tender, 'status' | 'closes_at'>, now = Date.now()) {
-  if (tender.status !== 'active' || !tender.closes_at) return null;
+export function remainingTime(
+  tender: Pick<Tender, 'status' | 'closes_at'> &
+    Partial<Pick<Tender, 'source_key' | 'reference_number' | 'tender_type'>>,
+  now = Date.now(),
+) {
+  if (
+    tender.status !== 'active' ||
+    !tender.closes_at ||
+    (tender.source_key === 'gem' &&
+      tender.reference_number &&
+      tenderKind({ source_key: tender.source_key, reference_number: tender.reference_number }) ===
+        'R') ||
+    tender.tender_type === 'reverse_auction'
+  )
+    return null;
   const remaining = Date.parse(tender.closes_at) - now;
   if (!Number.isFinite(remaining)) return null;
   if (remaining <= 0) return 'Deadline passed';
@@ -38,12 +60,15 @@ export function TenderEntry({
   tender,
   card = false,
   compact = false,
+  base = '/tenders',
 }: {
   tender: Tender;
   card?: boolean;
   compact?: boolean;
+  base?: string;
 }) {
   const remaining = remainingTime(tender);
+  const kind = tenderKind(tender);
   return (
     <li className={cn('min-w-0 p-5 sm:p-6', card && 'surface interactive')}>
       <div
@@ -57,16 +82,23 @@ export function TenderEntry({
             <span className="break-all font-mono text-xs text-muted-foreground">
               {tender.reference_number}
             </span>
+            {kind && (
+              <span className="text-xs text-muted-foreground">
+                {kind === 'R' ? 'Reverse auction' : 'Bid'}
+              </span>
+            )}
           </div>
           <h2 className="text-lg leading-snug font-semibold break-words">
-            <Link href={'/tenders/' + tender.id} className="hover:text-primary hover:underline">
+            <Link href={base + '/' + tender.id} className="hover:text-primary hover:underline">
               {tender.title}
+              <DetailPending />
             </Link>
           </h2>
           <p className="text-sm text-muted-foreground break-words">
             {disclosed(
               [
-                tender.organization,
+                tender.ministry,
+                tender.organization !== tender.ministry ? tender.organization : null,
                 tender.department && tender.department !== tender.organization
                   ? tender.department
                   : null,
@@ -112,16 +144,29 @@ export function TenderEntry({
       {!compact && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-sm">
           <p className="text-muted-foreground">
-            Published{' '}
-            {tender.published_on ? publishedDate(tender.published_on) : 'date not disclosed'}
-            {tender.category && ' · ' + tender.category}
+            {tender.starts_at || tender.starts_on
+              ? 'Starts ' +
+                (tender.starts_at ? closingDate(tender.starts_at) : publishedDate(tender.starts_on))
+              : tender.published_on
+                ? 'Published ' + publishedDate(tender.published_on)
+                : null}
+            {tender.category && <span className="block">{tender.category}</span>}
+            {tender.quantity !== null && (
+              <span className="block">Quantity {formatQuantity(tender.quantity)}</span>
+            )}
+            {tender.parent_reference && (
+              <span className="block">Parent {tender.parent_reference}</span>
+            )}
+            <a href={tender.official_url} className="block text-primary hover:underline">
+              Official source
+            </a>
           </p>
           <Link
-            href={'/tenders/' + tender.id}
+            href={base + '/' + tender.id}
             aria-label={'View details for ' + tender.title}
             className="inline-flex min-h-11 items-center font-semibold text-primary hover:underline"
           >
-            View details
+            View details <DetailPending />
           </Link>
         </div>
       )}

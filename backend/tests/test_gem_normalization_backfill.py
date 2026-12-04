@@ -3,6 +3,8 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
+from httpx import ASGITransport, AsyncClient
+from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from test_integration import isolated_settings as isolated_settings
@@ -11,6 +13,7 @@ from app.db.models.tender import Tender, TenderDocument, TenderRevision
 from app.db.session import create_database_engine
 from app.integrations.tenders.gem_connector import normalize_gem, parse_listing
 from app.integrations.tenders.gem_http import ProbeError
+from app.main import create_app
 from app.repositories.tenders import get_tender
 from app.services.gem_backfill import audit_gem_backfill
 from app.services.source_ingestion import ingest_gem_json
@@ -139,5 +142,45 @@ async def test_backfill_preserves_visibility_and_raw_metadata(isolated_settings)
                     select(TenderRevision).where(TenderRevision.tender_id == private_id)
                 )
             ).one().previous_fingerprint == "0" * 64
+
+        token = "a" * 64
+        settings = isolated_settings.model_copy(
+            update={
+                "app_env": "development",
+                "dev_catalog_enabled": True,
+                "dev_catalog_token": SecretStr(token),
+            }
+        )
+        app = create_app(settings)
+        prefix = "/api/v1"
+        async with (
+            app.router.lifespan_context(app),
+            AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1") as client,
+        ):
+            public_detail = (await client.get(f"{prefix}/tenders/{public_id}")).json()
+            assert public_detail["quantity"] is None
+            assert public_detail["ministry"] is None
+            assert (await client.get(f"{prefix}/tenders/{private_id}")).status_code == 404
+            headers = {"Authorization": "Bearer " + token}
+            private_detail = await client.get(
+                f"{prefix}/development/tenders/{private_id}", headers=headers
+            )
+            assert private_detail.status_code == 200
+            assert private_detail.headers["Cache-Control"] == "private, no-store"
+            detail = private_detail.json()
+            assert detail["quantity"] == "3.000" and detail["ministry"] == "Synthetic Ministry"
+            assert detail["published_on"] is None and detail["starts_on"] == "2099-03-01"
+            assert detail["documents"] == [] and "raw_metadata" not in detail
+            filtered = await client.get(
+                f"{prefix}/development/tenders",
+                headers=headers,
+                params={"reference": "GEM/2099/R/81001001", "tender_type": "reverse_auction"},
+            )
+            assert filtered.json()["total"] == 1
+            development = await client.get(f"{prefix}/development/overview", headers=headers)
+            public = await client.get(f"{prefix}/tenders/overview")
+            assert development.json()["total"] > public.json()["total"]
+            monitoring = await client.get(f"{prefix}/development/ingestion", headers=headers)
+            assert monitoring.status_code == 200 and monitoring.json()["total"] >= 1
     finally:
         await engine.dispose()

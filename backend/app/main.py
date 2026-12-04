@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from starlette.exceptions import HTTPException
 
+from app.api.v1.endpoints import development
 from app.api.v1.router import api_router
 from app.core.cache import create_cache
 from app.core.config import Settings
@@ -45,6 +46,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         expose_headers=["X-Request-ID"],
     )
     app.include_router(api_router, prefix=settings.api_v1_prefix)
+    if settings.dev_catalog_enabled:
+        app.include_router(development.router, prefix=settings.api_v1_prefix)
     return app
 
 

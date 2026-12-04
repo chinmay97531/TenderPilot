@@ -11,6 +11,7 @@ export function catalogHref(
   filters: URLSearchParams,
   view: string,
   changes: Record<string, string | null> = {},
+  base = '/tenders',
 ) {
   const next = new URLSearchParams(filters);
   for (const [key, value] of Object.entries(changes)) {
@@ -18,5 +19,5 @@ export function catalogHref(
     else next.set(key, value);
   }
   if (view === 'cards') next.set('view', 'cards');
-  return next.size ? '/tenders?' + next.toString() : '/tenders';
+  return next.size ? base + '?' + next.toString() : base;
 }

@@ -26,7 +26,10 @@ export function BackendStatus() {
       {query.isPending ? (
         <LoadingState label="Checking API…" />
       ) : query.isError ? (
-        <ErrorState message="API check failed" onRetry={() => void query.refetch()} />
+        <ErrorState
+          message="Backend unavailable or health could not be confirmed."
+          onRetry={() => void query.refetch()}
+        />
       ) : query.data === 'degraded' ? (
         <p className="flex items-center gap-2 font-medium" role="status">
           <CircleMinus aria-hidden="true" className="size-5 text-warning" />

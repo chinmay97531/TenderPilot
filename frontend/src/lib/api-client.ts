@@ -5,13 +5,14 @@ export class ApiError extends Error {
     message: string,
     readonly status: number | null = null,
     readonly requestId: string | null = null,
+    readonly kind: 'http' | 'timeout' | 'network' | 'invalid-response' = 'http',
   ) {
     super(message);
     this.name = 'ApiError';
   }
 }
 
-export function createApiClient(baseUrl: string) {
+export function createApiClient(baseUrl: string, bearer?: string) {
   return async function get<T>(path: string, schema: ZodType<T>, signal?: AbortSignal): Promise<T> {
     const requestTimeout = AbortSignal.timeout(5000);
     const requestSignal = signal ? AbortSignal.any([signal, requestTimeout]) : requestTimeout;
@@ -20,7 +21,11 @@ export function createApiClient(baseUrl: string) {
     let requestId: string | null = null;
     try {
       const response = await fetch(new URL(path, baseUrl + '/'), {
-        headers: { Accept: 'application/json' },
+        headers: bearer
+          ? { Accept: 'application/json', Authorization: 'Bearer ' + bearer }
+          : { Accept: 'application/json' },
+        redirect: 'error',
+        credentials: 'omit',
         cache: 'no-store',
         signal: requestSignal,
       });
@@ -33,7 +38,12 @@ export function createApiClient(baseUrl: string) {
 
       const result = schema.safeParse(await response.json());
       if (!result.success) {
-        throw new ApiError('The API returned an invalid response.', status, requestId);
+        throw new ApiError(
+          'The API returned an invalid response.',
+          status,
+          requestId,
+          'invalid-response',
+        );
       }
       return result.data;
     } catch (error) {
@@ -44,7 +54,23 @@ export function createApiClient(baseUrl: string) {
         : status === null
           ? 'Could not reach the API.'
           : 'The API returned an invalid response.';
-      throw new ApiError(message, status, requestId);
+      const kind = requestTimeout.aborted
+        ? 'timeout'
+        : status === null
+          ? 'network'
+          : 'invalid-response';
+      throw new ApiError(message, status, requestId, kind);
     }
   };
+}
+
+export function apiFailure(error: unknown, fallback: string) {
+  if (!(error instanceof ApiError)) return fallback;
+  if (error.kind === 'timeout') return 'The backend took too long to respond. Try again.';
+  if (error.kind === 'invalid-response') return 'The backend returned an unexpected response.';
+  if (error.status === 401) return 'Sign-in is required to access this information.';
+  if (error.status === 403) return 'You do not have permission to access this information.';
+  if (error.status === 400 || error.status === 422)
+    return 'Check the filter values and make sure each range starts before it ends.';
+  return fallback;
 }

@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { connection } from 'next/server';
 import { LoadingState } from '@/components/ui/loading-state';
-import { listTenders } from './catalog';
+import { latestObserved } from './catalog-api';
+import { apiFailure } from '@/lib/api-client';
 import { TenderEntry } from './tender-entry';
 
 export function LatestLoading() {
@@ -16,11 +17,11 @@ export async function LatestTenders() {
   await connection();
   let result;
   try {
-    result = await listTenders(new URLSearchParams({ sort: 'recent', page_size: '3' }));
-  } catch {
+    result = await latestObserved();
+  } catch (error) {
     return (
       <div className="surface p-6">
-        <p role="status">Latest tenders are temporarily unavailable.</p>
+        <p role="alert">{apiFailure(error, 'Latest tenders are temporarily unavailable.')}</p>
         <Link
           href="/tenders"
           className="mt-3 inline-flex min-h-11 items-center font-medium text-primary hover:underline"

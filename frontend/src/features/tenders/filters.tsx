@@ -8,6 +8,7 @@ const inputStyle = 'control';
 
 export const fields = [
   { name: 'reference', label: 'Tender reference', type: 'text' },
+  { name: 'ministry', label: 'Ministry', type: 'text' },
   { name: 'department', label: 'Department', type: 'text' },
   { name: 'category', label: 'Category', type: 'text' },
   { name: 'state', label: 'State', type: 'text' },
@@ -23,6 +24,15 @@ export const fields = [
 ] as const;
 
 export const selects = [
+  {
+    name: 'tender_type',
+    label: 'Tender type',
+    options: [
+      ['', 'All types'],
+      ['bid', 'Regular bid'],
+      ['reverse_auction', 'Reverse auction'],
+    ],
+  },
   {
     name: 'status',
     label: 'Tender status',
@@ -57,15 +67,27 @@ export const selects = [
     options: [
       ['closing', 'Closing earliest'],
       ['recent', 'Recently published'],
+      ['observed', 'Recently observed'],
       ['value', 'Highest estimated value'],
     ],
   },
 ] as const;
 
-function FilterForm({ values, view }: { values: URLSearchParams; view: string }) {
+function FilterForm({
+  values,
+  view,
+  base,
+}: {
+  values: URLSearchParams;
+  view: string;
+  base: string;
+}) {
   return (
-    <form action="/tenders" className="space-y-4">
+    <form action={base} className="space-y-4">
       {values.has('q') && <input type="hidden" name="q" value={values.get('q') ?? ''} />}
+      {values.has('page_size') && (
+        <input name="page_size" type="hidden" value={values.get('page_size') ?? ''} />
+      )}
       {view === 'cards' && <input type="hidden" name="view" value="cards" />}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-1">
         {selects.map(({ name, label, options }) => (
@@ -84,35 +106,37 @@ function FilterForm({ values, view }: { values: URLSearchParams; view: string })
             </select>
           </label>
         ))}
-        {fields.map(({ name, label, type }) => (
-          <label key={name} className="space-y-1 text-sm font-medium">
-            <span>{label}</span>
-            <input
-              name={name}
-              type={type}
-              defaultValue={values.get(name) ?? ''}
-              min={type === 'number' ? 0 : undefined}
-              step={type === 'number' ? '0.01' : undefined}
-              maxLength={
-                type === 'text'
-                  ? name === 'department'
-                    ? 240
-                    : name === 'reference' || name === 'category'
-                      ? 180
-                      : 120
-                  : undefined
-              }
-              className={inputStyle}
-            />
-          </label>
-        ))}
+        {fields
+          .filter(({ name }) => name !== 'ministry' || base !== '/tenders')
+          .map(({ name, label, type }) => (
+            <label key={name} className="space-y-1 text-sm font-medium">
+              <span>{label}</span>
+              <input
+                name={name}
+                type={type}
+                defaultValue={values.get(name) ?? ''}
+                min={type === 'number' ? 0 : undefined}
+                step={type === 'number' ? '0.01' : undefined}
+                maxLength={
+                  type === 'text'
+                    ? name === 'department' || name === 'ministry'
+                      ? 240
+                      : name === 'reference' || name === 'category'
+                        ? 180
+                        : 120
+                    : undefined
+                }
+                className={inputStyle}
+              />
+            </label>
+          ))}
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" variant="primary">
           Apply filters
         </Button>
         <Link
-          href={catalogHref(new URLSearchParams(), view)}
+          href={catalogHref(new URLSearchParams(), view, {}, base)}
           data-dialog-close
           className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline"
         >
@@ -123,7 +147,15 @@ function FilterForm({ values, view }: { values: URLSearchParams; view: string })
   );
 }
 
-export function TenderFilters({ values, view }: { values: URLSearchParams; view: string }) {
+export function TenderFilters({
+  values,
+  view,
+  base = '/tenders',
+}: {
+  values: URLSearchParams;
+  view: string;
+  base?: string;
+}) {
   return (
     <>
       <aside className="glass hidden min-w-0 self-start p-4 lg:block" aria-label="Catalog filters">
@@ -131,7 +163,7 @@ export function TenderFilters({ values, view }: { values: URLSearchParams; view:
           <summary className="mb-3 cursor-pointer text-sm font-semibold">
             Filters and sorting
           </summary>
-          <FilterForm values={values} view={view} />
+          <FilterForm values={values} view={view} base={base} />
         </details>
       </aside>
       <div className="lg:hidden">
@@ -143,7 +175,7 @@ export function TenderFilters({ values, view }: { values: URLSearchParams; view:
             </>
           }
         >
-          <FilterForm values={values} view={view} />
+          <FilterForm values={values} view={view} base={base} />
         </Dialog>
       </div>
     </>

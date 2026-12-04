@@ -3,7 +3,6 @@ import { Suspense } from 'react';
 import {
   CalendarClock,
   ClipboardCheck,
-  FileCheck,
   Files,
   Layers,
   ListFilter,
@@ -14,6 +13,10 @@ import {
 import { Button, buttonClass } from '@/components/ui/button';
 import { BackendStatus } from '@/features/status/backend-status';
 import { LatestLoading, LatestTenders } from '@/features/tenders/latest-tenders';
+import { latestObserved } from '@/features/tenders/catalog-api';
+import { closingDate, tenderKind } from '@/features/tenders/catalog';
+import { apiFailure } from '@/lib/api-client';
+import { connection } from 'next/server';
 
 const capabilities = [
   {
@@ -70,57 +73,55 @@ const steps = [
   ],
 ];
 
-function ProductPreview() {
+async function ProductPreview() {
+  await connection();
+  let result;
+  let error;
+  try {
+    result = await latestObserved();
+  } catch (issue) {
+    error = apiFailure(issue, 'The tender catalog is temporarily unavailable.');
+  }
+  const tender = result?.items[0];
+
   return (
-    <aside
-      aria-label="Illustrative product preview"
-      className="relative isolate min-w-0 px-3 pt-5 pb-4 sm:px-7 lg:px-7"
-    >
-      <div
-        aria-hidden="true"
-        className="absolute inset-x-0 top-0 bottom-9 -z-10 rounded-[2rem] border border-white/40 bg-[linear-gradient(145deg,var(--glow-blue),var(--glow-indigo))]"
-      />
-      <div className="glass overflow-hidden">
-        <div className="flex items-center justify-between gap-2 border-b border-border/70 px-4 py-3 sm:px-5">
-          <span className="inline-flex items-center gap-2 text-sm font-semibold">
-            <Layers size={16} className="text-primary" aria-hidden="true" /> Bid overview
-          </span>
-          <span className="rounded-md bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">
-            Product preview
-          </span>
-        </div>
-        <div className="space-y-4 p-4 sm:p-5">
-          <div>
-            <p className="font-mono text-xs tracking-wide text-primary">ILLUSTRATIVE TENDER</p>
-            <h2 className="mt-1.5 text-lg font-semibold">Solar equipment supply</h2>
-            <p className="mt-1 text-sm text-muted-foreground">Example procurement office</p>
-          </div>
-          <div className="grid gap-2.5 sm:grid-cols-2">
-            <div className="surface space-y-1 p-3">
-              <p className="flex items-center gap-2 text-sm font-medium">
-                <CalendarClock size={16} className="text-primary" aria-hidden="true" /> Submission
-              </p>
-              <p className="text-sm text-muted-foreground">Deadline review</p>
-            </div>
-            <div className="surface space-y-1 p-3">
-              <p className="flex items-center gap-2 text-sm font-medium">
-                <ShieldCheck size={16} className="text-primary" aria-hidden="true" /> Eligibility
-              </p>
-              <p className="text-sm text-warning">Manual check needed</p>
-            </div>
-          </div>
-          <div className="rounded-xl border border-border bg-muted/70 p-3.5">
-            <p className="flex items-center gap-2 text-sm font-semibold">
-              <Sparkles size={16} className="text-primary" aria-hidden="true" /> Example insight
-            </p>
-            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-              Review technical certificates and confirm the deposit rules in the official notice.
-            </p>
-          </div>
-        </div>
+    <aside aria-label="Latest public notice" className="glass overflow-hidden">
+      <div className="border-b border-border px-5 py-3 text-sm font-semibold">
+        Latest public notice
       </div>
-      <div className="relative -mt-1 ml-auto flex w-fit items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-sm font-medium shadow-sm sm:mr-[-0.5rem]">
-        <FileCheck size={16} className="text-primary" aria-hidden="true" /> Required documents
+      <div className="space-y-3 p-5 sm:p-6">
+        {tender ? (
+          <>
+            <p className="break-all font-mono text-xs tracking-wide text-primary">
+              {tender.reference_number}
+            </p>
+            <h2 className="text-lg font-semibold">
+              <Link href={`/tenders/${tender.id}`} className="hover:underline">
+                {tender.title}
+              </Link>
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              {[
+                tender.source_name,
+                tenderKind(tender) === 'R' ? 'Reverse auction' : null,
+                tender.organization ?? tender.department,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+            <div className="surface flex items-center gap-2 p-3 text-sm">
+              <CalendarClock size={16} aria-hidden="true" className="text-primary" />
+              {tender.closes_at ? closingDate(tender.closes_at) : 'Deadline not disclosed'}
+            </div>
+          </>
+        ) : (
+          <p role={error ? 'alert' : undefined} className="text-sm text-muted-foreground">
+            {error ?? 'There are no publicly available tenders in the catalog.'}
+          </p>
+        )}
+        <Link href="/tenders" className={buttonClass('ghost', 'px-0 text-primary')}>
+          Browse the catalog
+        </Link>
       </div>
     </aside>
   );
@@ -164,7 +165,9 @@ export default function Home() {
             Review eligibility requirements
           </Link>
         </div>
-        <ProductPreview />
+        <Suspense fallback={<LatestLoading />}>
+          <ProductPreview />
+        </Suspense>
       </section>
 
       <section
@@ -178,7 +181,7 @@ export default function Home() {
               Latest tenders
             </h2>
             <p className="mt-1 text-muted-foreground">
-              Recently published notices in the TenderPilot catalog.
+              Recently observed notices in the TenderPilot catalog.
             </p>
           </div>
           <Link href="/tenders" className={buttonClass()}>

@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 from typing import Literal, Self
 from urllib.parse import urlsplit
@@ -47,6 +48,9 @@ class Settings(BaseSettings):
     celery_task_max_retries: int = Field(3, ge=0)
     celery_task_retry_delay: int = Field(5, ge=1)
 
+    dev_catalog_enabled: bool = False
+    dev_catalog_token: SecretStr | None = None
+
     gem_snapshot_path: Path | None = None
     gem_sync_interval_seconds: int = Field(0, ge=0)
 
@@ -83,6 +87,18 @@ class Settings(BaseSettings):
             ):
                 raise ValueError("CORS_ORIGINS must contain HTTP(S) origins without paths")
         return values
+
+    @model_validator(mode="after")
+    def validate_development_catalog(self) -> Self:
+        if self.dev_catalog_enabled:
+            if self.app_env != "development":
+                raise ValueError("DEV_CATALOG_ENABLED requires APP_ENV=development")
+            token = self.dev_catalog_token
+            if token is None or not re.fullmatch(r"[a-f0-9]{64}", token.get_secret_value()):
+                raise ValueError(
+                    "DEV_CATALOG_TOKEN must be 32 random bytes encoded as lowercase hex"
+                )
+        return self
 
     @model_validator(mode="after")
     def validate_task_limits(self) -> Self:

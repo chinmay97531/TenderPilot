@@ -298,6 +298,84 @@ visibility. Run the dry run again to verify the stored coverage and check
 that no further changes are pending.
 [Live normalization audit](docs/GEM_NORMALIZATION_AUDIT.md)
 
+## Frontend and API integration
+
+To run the app locally from the repository root:
+
+```sh
+make setup
+make infra-up
+make migrate
+```
+
+Start `make backend` and `make frontend` in separate terminals. Visit
+`http://localhost:3000`. FastAPI listens on `http://localhost:8000` and the
+default API prefix is `/api/v1`. Set `NEXT_PUBLIC_API_BASE_URL` to the versioned
+browser-visible URL and keep the exact frontend origin in backend
+`CORS_ORIGINS`. Set `API_INTERNAL_BASE_URL` when Next.js should use a different
+server-to-server URL. The included Compose frontend defaults to
+`http://backend:8000/api/v1` for those requests.
+
+Public pages use only published catalog records. An empty catalog is
+expected when the local database contains only private captures. Enable
+`ENABLE_UI_PREVIEWS=1` to see the optional overview with the real public
+catalog total. Other account and workflow screens are illustrative.
+[Endpoint mapping and integration boundaries](docs/architecture/frontend-backend-integration.md)
+
+### Local preview for private tender records
+
+The public catalog only shows published records. To inspect private records
+already in your local database, run the backend and frontend on loopback and
+enable the development catalog explicitly. The frontend uses the same secret
+as FastAPI. Generate a new one in the ignored local data directory.
+
+From the repository root, confirm the existing PostgreSQL mapping:
+
+```sh
+docker compose port postgres 5432
+docker compose up -d --wait postgres valkey
+mkdir -p local-data
+(umask 077; openssl rand -hex 32 > local-data/dev-catalog-token)
+```
+
+Set the root `.env` `POSTGRES_PORT` and the host in `backend/.env`
+`DATABASE_URL` to match the existing database. This workspace uses
+`127.0.0.1:15432` for PostgreSQL. Ensure `backend/.env` allows exactly
+`http://127.0.0.1:3000` in `CORS_ORIGINS` for these commands. If either
+application port is already in use, substitute a free loopback port and update
+the frontend URLs and backend CORS origin to match.
+
+In the backend terminal:
+
+```sh
+cd backend
+APP_ENV=development .venv/bin/python -m alembic current
+# Run the following only if the local schema needs upgrading.
+APP_ENV=development .venv/bin/python -m alembic upgrade head
+APP_ENV=development DEV_CATALOG_ENABLED=true \
+  DEV_CATALOG_TOKEN="$(cat ../local-data/dev-catalog-token)" \
+  .venv/bin/python -m uvicorn app.main:create_app --factory \
+  --host 127.0.0.1 --port 8000 --no-proxy-headers --no-access-log
+```
+
+In the frontend terminal:
+
+```sh
+cd frontend
+DEV_CATALOG_TOKEN="$(cat ../local-data/dev-catalog-token)" \
+  API_INTERNAL_BASE_URL=http://127.0.0.1:8000/api/v1 \
+  NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000/api/v1 \
+  npm run dev -- --hostname 127.0.0.1
+```
+
+Open `http://127.0.0.1:3000/development` in a private browser window. Sign in
+as `tenderpilot` using the contents of `local-data/dev-catalog-token` as the
+password. The preview lets you browse records, view counts, and inspect stored
+ingestion history. Close the private browser window when finished. The
+development mechanism is intended for direct loopback connections. Production
+builds and the Compose web profile use the public catalog.
+[Full integration audit](docs/architecture/full-integration-audit.md)
+
 ## Commands and tests
 
 | Command | Purpose |

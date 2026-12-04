@@ -185,7 +185,10 @@ export function PreviewShell({
         </header>
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted px-4 py-2 text-sm">
           <p>
-            <strong>Illustrative prototype.</strong> Example data and local interactions only.
+            <strong>Illustrative prototype.</strong>{' '}
+            {current === 'overview' || current === 'explore'
+              ? 'Public tender data from the catalog.'
+              : 'Example data and local interactions only.'}
           </p>
           <Link
             href="/"

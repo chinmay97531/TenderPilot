@@ -1,0 +1,115 @@
+import Link from 'next/link';
+import { buttonClass } from '@/components/ui/button';
+import { developmentClient } from '@/features/tenders/catalog-api';
+import { closingDate } from '@/features/tenders/catalog';
+import { ingestionMonitor } from '@/features/tenders/ingestion-monitor';
+import { apiFailure } from '@/lib/api-client';
+
+const issueLabels = {
+  rate_limited: 'Rate limited',
+  invalid_records: 'Invalid records',
+  run_error: 'Run failed',
+};
+
+export default async function Ingestion({ searchParams }: PageProps<'/development/ingestion'>) {
+  const raw = (await searchParams).page;
+  const page =
+    typeof raw === 'string' && /^\d{1,4}$/.test(raw) ? Math.min(5000, Number(raw) || 1) : 1;
+  const get = await developmentClient();
+  let monitor;
+  let error;
+  try {
+    monitor = await get('development/ingestion?page=' + page, ingestionMonitor);
+  } catch (issue) {
+    error = apiFailure(issue, 'Ingestion history is temporarily unavailable.');
+  }
+  const pageHref = (number: number) => '/development/ingestion?page=' + number;
+
+  return (
+    <main id="main-content" className="shell space-y-6 py-8">
+      <h1 className="text-3xl font-semibold">Ingestion history</h1>
+      {error && (
+        <div className="surface p-5">
+          <p role="alert">{error}</p>
+          <a href={pageHref(page)} className={buttonClass()}>
+            Reload history
+          </a>
+        </div>
+      )}
+      {monitor && (
+        <>
+          <section aria-label="Configured sources" className="grid gap-3 sm:grid-cols-2">
+            {monitor.sources.map((source) => (
+              <article key={source.key} className="glass p-5">
+                <h2 className="text-lg font-semibold">
+                  {source.name} · {source.enabled ? 'Enabled' : 'Disabled'}
+                </h2>
+                <p>Last attempt · {closingDate(source.last_attempt)}</p>
+                <p>Last success · {closingDate(source.last_success)}</p>
+              </article>
+            ))}
+            {!monitor.sources.length && <p>No sources configured.</p>}
+          </section>
+          <h2 className="text-xl font-semibold">Recorded runs ({monitor.total})</h2>
+          {!monitor.runs.length && <p className="surface p-5">No runs on this page.</p>}
+          <ul className="grid gap-3 lg:grid-cols-2">
+            {monitor.runs.map((run) => (
+              <li key={run.id} className="surface p-5">
+                <h3 className="font-semibold">
+                  {run.source_key} · {run.status}
+                </h3>
+                <p className="text-sm text-muted-foreground">{closingDate(run.created_at)}</p>
+                <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {[
+                    ['Fetched', run.records_seen],
+                    ['Inserted', run.records_inserted],
+                    ['Updated', run.records_updated],
+                    ['Skipped', run.records_skipped],
+                    ['Unchanged', run.unchanged],
+                    ['Duplicates', run.duplicates],
+                    ['Invalid', run.records_failed],
+                    ['Pages processed', run.pages_processed],
+                    ['Last successful page', run.last_successful_page],
+                    ['Checkpoint next page', run.next_page],
+                    [
+                      'Duration',
+                      run.duration_seconds === null ? null : run.duration_seconds.toFixed(1) + ' s',
+                    ],
+                    [
+                      'Retry after',
+                      run.retry_not_before ? closingDate(run.retry_not_before) : null,
+                    ],
+                  ].map(([label, value]) => (
+                    <div key={label}>
+                      <dt className="text-sm text-muted-foreground">{label}</dt>
+                      <dd>{value ?? 'Unavailable'}</dd>
+                    </div>
+                  ))}
+                </dl>
+                {run.issue && <p className="mt-3">{issueLabels[run.issue]}</p>}
+              </li>
+            ))}
+          </ul>
+          {(page > 1 || page * monitor.page_size < monitor.total) && (
+            <nav aria-label="Ingestion pages" className="flex items-center gap-3">
+              {page > 1 && (
+                <Link href={pageHref(page - 1)} className={buttonClass()}>
+                  Previous page
+                </Link>
+              )}
+              <span>Page {page}</span>
+              {page < 5000 && page * monitor.page_size < monitor.total && (
+                <Link href={pageHref(page + 1)} className={buttonClass()}>
+                  Next page
+                </Link>
+              )}
+            </nav>
+          )}
+          <p className="text-sm text-muted-foreground">
+            Individual request failures and latency are unavailable in stored run history.
+          </p>
+        </>
+      )}
+    </main>
+  );
+}

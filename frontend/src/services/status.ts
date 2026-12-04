@@ -3,14 +3,16 @@ import { ApiError, createApiClient } from '@/lib/api-client';
 import { publicEnv } from '@/lib/env';
 
 const get = createApiClient(publicEnv.apiBaseUrl);
+const healthSchema = z.object({ status: z.literal('ok') });
 const readySchema = z.object({ status: z.literal('ready') });
 
 export async function getBackendStatus(signal?: AbortSignal): Promise<'ready' | 'degraded'> {
-  try {
-    await get('ready', readySchema, signal);
-    return 'ready';
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 503) return 'degraded';
-    throw error;
-  }
+  const [, readiness] = await Promise.all([
+    get('health', healthSchema, signal),
+    get('ready', readySchema, signal).catch((error: unknown) => {
+      if (error instanceof ApiError && error.status === 503) return 'degraded' as const;
+      throw error;
+    }),
+  ]);
+  return readiness === 'degraded' ? readiness : 'ready';
 }

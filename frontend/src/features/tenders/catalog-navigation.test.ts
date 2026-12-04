@@ -28,3 +28,13 @@ it('uses published deadlines only for open tenders', () => {
   expect(remainingTime({ status: 'active', closes_at: null }, now)).toBeNull();
   expect(remainingTime({ status: 'cancelled', closes_at: '2026-12-03T04:00:00Z' }, now)).toBeNull();
 });
+
+it('does not advertise a countdown for a GeM reverse auction', () => {
+  const tender = {
+    source_key: 'gem',
+    reference_number: 'GEM/2099/R/66',
+    status: 'active' as const,
+    closes_at: '2099-12-03T04:00:00Z',
+  };
+  expect(remainingTime(tender, Date.parse('2099-12-03T00:00:00Z'))).toBeNull();
+});

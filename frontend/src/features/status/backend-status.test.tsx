@@ -7,7 +7,14 @@ it.each([
   [200, 'Connected · ready'],
   [503, 'Connected · dependencies unavailable'],
 ])('renders API readiness from HTTP %i', async (status, label) => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ status: 'ready' }, { status })));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: URL) =>
+      url.pathname.endsWith('/health')
+        ? Response.json({ status: 'ok' })
+        : Response.json({ status: 'ready' }, { status }),
+    ),
+  );
   const queryClient = new QueryClient();
   render(
     <QueryClientProvider client={queryClient}>

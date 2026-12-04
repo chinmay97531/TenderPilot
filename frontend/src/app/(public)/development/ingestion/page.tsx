@@ -3,6 +3,7 @@ import { buttonClass } from '@/components/ui/button';
 import { developmentClient } from '@/features/tenders/catalog-api';
 import { closingDate } from '@/features/tenders/catalog';
 import { ingestionMonitor } from '@/features/tenders/ingestion-monitor';
+import { analysisMetrics } from '@/features/tenders/analysis';
 import { metrics } from '@/features/tenders/documents';
 import { Suspense } from 'react';
 import { apiFailure } from '@/lib/api-client';
@@ -54,6 +55,55 @@ async function ProcessingMetrics() {
   );
 }
 
+async function IntelligenceMetrics() {
+  const get = await developmentClient();
+  let data;
+  try {
+    data = await get('development/analysis-metrics', analysisMetrics);
+  } catch {
+    return <p role="alert">Analysis metrics are temporarily unavailable.</p>;
+  }
+  const numbers = [
+    ['Total jobs', data.total],
+    ['Queued', data.queued],
+    ['Processing', data.processing],
+    ['Completed', data.completed],
+    ['Partial', data.partial],
+    ['Failed', data.failed],
+    ['Stale', data.stale],
+    ['Reused analyses', data.reuse_count],
+    ['Input tokens', data.input_tokens],
+    ['Output tokens', data.output_tokens],
+    ['Cached input tokens', data.cached_tokens],
+    ['Requests', data.requests],
+    ['Rejected findings', data.citation_failures],
+    ['Estimated USD', data.estimated_cost ?? 'Unavailable'],
+    [
+      'Mean completed attempt duration',
+      data.average_seconds === null ? 'Unavailable' : data.average_seconds.toFixed(2) + ' s',
+    ],
+  ];
+  return (
+    <section className="glass space-y-3 p-5">
+      <h2 className="text-xl font-semibold">AI analysis monitoring</h2>
+      <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        {numbers.map(([label, value]) => (
+          <div key={label}>
+            <dt className="text-sm text-muted-foreground">{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+        {Object.entries(data.models).map(([name, count]) => (
+          <div key={name}>
+            <dt className="text-sm text-muted-foreground">{name}</dt>
+            <dd>{count}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
 export default async function Ingestion({ searchParams }: PageProps<'/development/ingestion'>) {
   const raw = (await searchParams).page;
   const page =
@@ -73,6 +123,9 @@ export default async function Ingestion({ searchParams }: PageProps<'/developmen
       <h1 className="text-3xl font-semibold">Ingestion history</h1>
       <Suspense fallback={<p role="status">Loading document metrics…</p>}>
         <ProcessingMetrics />
+      </Suspense>
+      <Suspense fallback={<p role="status">Loading analysis metrics…</p>}>
+        <IntelligenceMetrics />
       </Suspense>
       {error && (
         <div className="surface p-5">

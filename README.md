@@ -408,6 +408,41 @@ Regular-bid-only source ingestion is pending verification of its filter.
 - [Document storage and acquisition](docs/architecture/document-storage.md)
 - [Phase 5 and 6 verification](docs/architecture/phase-5-6-verification.md)
 
+## AI tender intelligence
+
+Phase 7 adds protected, evidence-backed analysis of processed tender PDFs.
+Use the existing [local preview setup](#local-preview-for-private-tender-records)
+and apply `alembic upgrade head` before starting the API. For verification with
+a clearly synthetic tender under the reserved synthetic source, set
+`AI_ENABLED=true` and `AI_PROVIDER=mock` for the API and worker. This uses
+PydanticAI’s deterministic FunctionModel and incurs no external calls.
+
+From `backend/`:
+
+```sh
+.venv/bin/python -m alembic upgrade head
+.venv/bin/python -m app.modules.analyze_tender config
+.venv/bin/python -m app.modules.analyze_tender worker
+# Use a separate terminal for administrative commands.
+.venv/bin/python -m app.modules.analyze_tender queue --tender TENDER_UUID
+.venv/bin/python -m app.modules.analyze_tender status --tender TENDER_UUID
+.venv/bin/python -m app.modules.analyze_tender process --limit 1
+.venv/bin/python -m app.modules.analyze_tender retry --tender TENDER_UUID
+.venv/bin/python -m app.modules.analyze_tender stats
+PYDANTIC_AI_NO_BANNER=1 .venv/bin/python -m app.modules.evaluate_ai
+```
+
+Use **Open AI tender intelligence** from the authorized tender detail to request,
+view and reuse analysis. Document links open the corresponding protected
+page. OpenAI requires the configured API key and explicit external and private
+document-processing authorization before starting a paid analysis.
+[Architecture and provider setup](docs/architecture/ai-intelligence.md)
+
+[Context and citations](docs/architecture/ai-context-preparation.md) ·
+[Analysis schemas](docs/architecture/ai-analysis-schemas.md) ·
+[Evaluation](docs/architecture/ai-evaluation.md) ·
+[Verification](docs/architecture/phase-7-verification.md)
+
 ## Commands and tests
 
 | Command | Purpose |

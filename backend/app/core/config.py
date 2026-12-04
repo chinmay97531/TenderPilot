@@ -1,9 +1,10 @@
 import re
+from decimal import Decimal
 from pathlib import Path
 from typing import Literal, Self
 from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 SslMode = Literal["disable", "allow", "prefer", "require", "verify-ca", "verify-full"]
@@ -11,7 +12,11 @@ SslMode = Literal["disable", "allow", "prefer", "require", "verify-ca", "verify-
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env", env_ignore_empty=True, extra="ignore", hide_input_in_errors=True
+        env_file=".env",
+        env_ignore_empty=True,
+        extra="ignore",
+        hide_input_in_errors=True,
+        populate_by_name=True,
     )
 
     app_env: Literal["development", "testing", "production"] = "development"
@@ -54,12 +59,25 @@ class Settings(BaseSettings):
     gem_snapshot_path: Path | None = None
     gem_sync_interval_seconds: int = Field(0, ge=0)
 
+    ai_enabled: bool = False
+    ai_allow_external: bool = False
+    ai_allow_private_documents: bool = False
+    ai_max_concurrent_jobs: int = Field(2, ge=1, le=8)
+    ai_max_input_tokens: int = Field(48_000, ge=3000, le=300_000)
+    ai_batch_tokens: int = Field(12_000, ge=3000, le=64_000)
+    ai_max_output_tokens: int = Field(6000, ge=256, le=32_000)
+    ai_max_requests: int = Field(8, ge=1, le=30)
+    ai_input_price_per_million: Decimal | None = Field(None, ge=0)
+    ai_output_price_per_million: Decimal | None = Field(None, ge=0)
+    ai_max_cost_per_analysis: Decimal | None = Field(None, gt=0)
     ai_provider: str | None = None
     llm_model: str | None = None
     embedding_model: str | None = None
-    ai_api_key: SecretStr | None = None
-    ai_request_timeout: float = Field(30, gt=0)
-    ai_max_retries: int = Field(2, ge=0)
+    ai_api_key: SecretStr | None = Field(
+        None, validation_alias=AliasChoices("AI_API_KEY", "OPENAI_API_KEY")
+    )
+    ai_request_timeout: float = Field(30, gt=0, le=120)
+    ai_max_retries: int = Field(2, ge=0, le=5)
 
     document_storage_path: Path | None = None
     document_max_bytes: int = Field(20 * 1024 * 1024, ge=1024, le=100 * 1024 * 1024)

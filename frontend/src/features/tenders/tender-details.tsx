@@ -310,10 +310,15 @@ export async function TenderDetails({
             <h2 id="insights-heading" className="flex items-center gap-2 text-xl font-semibold">
               <Sparkles size={19} className="text-primary" aria-hidden="true" /> AI insights
             </h2>
-            <p className="text-muted-foreground">
-              An AI analysis is unavailable for this notice. The published tender and its amendments
-              are the source for bid requirements.
-            </p>
+            {development ? (
+              <Link className={linkStyle} href={base + '/' + id.data + '/analysis'}>
+                Open AI tender intelligence
+              </Link>
+            ) : (
+              <p className="text-muted-foreground">
+                AI analysis is unavailable in the public catalog.
+              </p>
+            )}
           </section>
         </div>
       </div>

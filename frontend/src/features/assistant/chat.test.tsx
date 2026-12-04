@@ -1,0 +1,106 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, expect, it, vi } from 'vitest';
+import { TenderChat } from './chat';
+import { streamAnswer } from './client';
+
+const tender = 'a3b0324f-7562-45dd-be84-2e288a1f44f1';
+const document = 'a388308e-57b5-4324-be38-e6ccec3e81ed';
+const version = 'c6a68a26-1e4c-4bdb-9e84-074a8aff4ff9';
+const answer = {
+  answer: 'These cited clauses address the question.',
+  status: 'answered',
+  findings: [],
+  requirements: [],
+  financial: [{ text: 'A bid security deposit of INR 1200 is required.', source: 'C1' }],
+  deadlines: [],
+  citations: [
+    {
+      id: 'C1',
+      document_id: document,
+      version_id: version,
+      document_name: 'Synthetic notice',
+      document_type: 'bid',
+      page_start: 2,
+      page_end: 2,
+    },
+  ],
+  missing: [],
+  conflicts: [],
+  next_actions: [],
+  follow_up: [],
+};
+
+afterEach(() => vi.unstubAllGlobals());
+
+it('reports when the assistant is disabled', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 404 })));
+  render(<TenderChat tender={tender} />);
+  expect(
+    await screen.findByText('The tender assistant is disabled or unavailable here.'),
+  ).toBeVisible();
+});
+
+it('displays indexing readiness from the API', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ enabled: true, mode: 'mock', documents_ready: false }))
+      .mockResolvedValueOnce(Response.json([])),
+  );
+  render(<TenderChat tender={tender} />);
+  expect(await screen.findByText('Documents are not ready for search')).toBeVisible();
+});
+
+it('streams validated citations and loads persisted chat history', async () => {
+  const encoder = new TextEncoder();
+  let writer: ReadableStreamDefaultController<Uint8Array>;
+  let completed = false;
+  const history = { id: tender, question: 'How much EMD?', status: 'completed', answer };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/status'))
+        return Response.json({ enabled: true, mode: 'mock', documents_ready: true });
+      if (url.endsWith('/conversations'))
+        return Response.json(
+          init?.method === 'POST' ? { id: tender, title: 'Tender conversation' } : [],
+        );
+      if (init?.method === 'POST') {
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              writer = controller;
+              writer.enqueue(encoder.encode('event: progress\ndata: {}\n\n'));
+            },
+          }),
+          { headers: { 'Content-Type': 'text/event-stream' } },
+        );
+      }
+      return Response.json(completed ? [history] : []);
+    }),
+  );
+  render(<TenderChat tender={tender} />);
+  const user = userEvent.setup();
+  const input = await screen.findByRole('textbox', { name: 'Ask about this tender' });
+  await user.type(input, 'How much EMD?');
+  await user.click(screen.getByRole('button', { name: 'Send question' }));
+  expect(await screen.findByText('Reviewing tender evidence…')).toBeVisible();
+  completed = true;
+  writer!.enqueue(encoder.encode('event: answer\ndata: ' + JSON.stringify({ answer }) + '\n\n'));
+  writer!.close();
+  const citation = await screen.findByRole('link', { name: /synthetic notice/i });
+  expect(citation).toHaveAttribute(
+    'href',
+    '/development/tenders/' + tender + '/documents/' + document + '/' + version + '?page=2',
+  );
+  expect(screen.getByText('How much EMD?')).toBeVisible();
+});
+
+it('rejects structured stream failures without displaying raw error data', async () => {
+  const response = new Response('event: failure\ndata: {"code":"timeout"}\n\n', {
+    headers: { 'Content-Type': 'text/event-stream' },
+  });
+  await expect(streamAnswer(response, vi.fn())).rejects.toThrow('The assistant could not complete');
+});

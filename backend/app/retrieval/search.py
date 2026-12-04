@@ -1,14 +1,15 @@
 import re
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 from uuid import UUID
 
 from pgvector.sqlalchemy import Vector
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
-from sqlalchemy import bindparam, text
+from sqlalchemy import Integer, String, Uuid, bindparam, text
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import TextClause
 
 from app.core.config import Settings
-from app.retrieval.provider import Embeddings, profile, validate
+from app.retrieval.provider import Embeddings, layout, profile, validate
 
 Mode = Literal["keyword", "semantic", "hybrid"]
 WORD = re.compile(r"[^\W_]+", re.UNICODE)
@@ -46,6 +47,7 @@ class Passage(BaseModel):
     tender_reference: str
     document_id: UUID
     document_name: str
+    document_type: str
     version_id: UUID
     version_number: int
     chunk_id: UUID
@@ -61,7 +63,7 @@ class Passage(BaseModel):
 # DISTINCT/ORDER tie breaks make both branch ranks stable across equivalent plans.
 RETRIEVAL = """
 WITH versions AS (
-    SELECT v.id, v.document_id, v.version_number, d.title,
+    SELECT v.id, v.document_id, v.version_number, d.title, d.document_type,
            t.reference_number
     FROM tender_documents d
     JOIN tenders t ON t.id = d.tender_id
@@ -124,10 +126,53 @@ result AS (
 )
 SELECT c.id AS chunk_id, c.section, c.page_start, c.page_end, c.content,
        v.id AS version_id, v.document_id, v.version_number, v.title AS document_name,
-       v.reference_number AS tender_reference, r.score
+       v.document_type, v.reference_number AS tender_reference, r.score
 FROM result r JOIN document_chunks c ON c.id = r.id JOIN versions v ON v.id = c.version_id
 ORDER BY r.score DESC, c.id
 """
+
+
+def build_query(
+    settings: Settings,
+    tender: UUID,
+    options: SearchInput,
+    vector: list[float] | None,
+    *,
+    explain: bool = False,
+) -> tuple[TextClause, dict[str, Any]]:
+    sql = "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + RETRIEVAL if explain else RETRIEVAL
+    words = " OR ".join(dict.fromkeys(WORD.findall(options.query.casefold())))
+    exact = REFERENCE.findall(options.query)
+    exact_regex = "|".join(r"\m" + re.escape(match) + r"(?![./-]\w)\M" for match in exact[:8])
+    statement = text(sql).bindparams(
+        bindparam("vector", type_=Vector()),
+        *(bindparam(name, type_=Uuid()) for name in ("tender", "document", "version")),
+        *(bindparam(name, type_=Integer()) for name in ("first", "last")),
+        *(bindparam(name, type_=String()) for name in ("kind", "section")),
+    )
+    return statement, {
+        "tender": tender,
+        "document": options.document_id,
+        "version": options.version_id,
+        "kind": options.document_type,
+        "section": options.section,
+        "first": options.page_from,
+        "last": options.page_to,
+        "profile": profile(settings),
+        "layout": layout(settings),
+        "model": settings.rag_model,
+        "dimensions": settings.rag_dimensions,
+        "vector": vector,
+        "semantic": vector is not None,
+        "keywords": options.mode != "semantic",
+        "keyword_only": options.mode == "keyword",
+        "hybrid": options.mode == "hybrid",
+        "query": options.query,
+        "words": words,
+        "exact": exact_regex,
+        "top": options.top_k,
+        "candidates": options.top_k * 4,
+    }
 
 
 async def retrieve(
@@ -137,50 +182,11 @@ async def retrieve(
     options: SearchInput,
     provider: Embeddings | None = None,
 ) -> list[Passage]:
-    from app.retrieval.provider import layout
-
     vector = None
     if provider is not None and options.mode != "keyword":
         vector = validate([await provider.one(options.query)], 1, settings.rag_dimensions)[0]
-    words = " OR ".join(dict.fromkeys(WORD.findall(options.query.casefold())))
-    exact = REFERENCE.findall(options.query)
-    exact_regex = "|".join(r"\m" + re.escape(match) + r"(?![./-]\w)\M" for match in exact[:8])
-    from sqlalchemy import Integer, String, Uuid
-
-    statement = text(RETRIEVAL).bindparams(
-        bindparam("vector", type_=Vector()),
-        *(bindparam(name, type_=Uuid()) for name in ("tender", "document", "version")),
-        *(bindparam(name, type_=Integer()) for name in ("first", "last")),
-        *(bindparam(name, type_=String()) for name in ("kind", "section")),
-    )
-    rows = (
-        await session.execute(
-            statement,
-            {
-                "tender": tender,
-                "document": options.document_id,
-                "version": options.version_id,
-                "kind": options.document_type,
-                "section": options.section,
-                "first": options.page_from,
-                "last": options.page_to,
-                "profile": profile(settings),
-                "layout": layout(settings),
-                "model": settings.rag_model,
-                "dimensions": settings.rag_dimensions,
-                "vector": vector,
-                "semantic": vector is not None,
-                "keywords": options.mode != "semantic",
-                "keyword_only": options.mode == "keyword",
-                "hybrid": options.mode == "hybrid",
-                "query": options.query,
-                "words": words,
-                "exact": exact_regex,
-                "top": options.top_k,
-                "candidates": options.top_k * 4,
-            },
-        )
-    ).mappings()
+    statement, parameters = build_query(settings, tender, options, vector)
+    rows = (await session.execute(statement, parameters)).mappings()
     return [
         Passage(
             **row,

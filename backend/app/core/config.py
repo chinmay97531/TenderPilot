@@ -133,6 +133,24 @@ class Settings(BaseSettings):
     rag_allow_external_private: bool = False
     rag_allow_external_queries: bool = False
 
+    assistant_enabled: bool = False
+    assistant_provider: Literal["mock", "openai"] = "mock"
+    assistant_model: str = Field("assistant-offline-v1", pattern=r"^[a-zA-Z0-9_.:-]{1,140}$")
+    assistant_api_key: SecretStr | None = None
+    assistant_allow_external_private: bool = False
+    assistant_input_price_per_million: Decimal | None = Field(None, ge=0)
+    assistant_output_price_per_million: Decimal | None = Field(None, ge=0)
+    assistant_context_tokens: int = Field(6000, ge=1000, le=24000)
+    assistant_output_tokens: int = Field(1200, ge=100, le=2500)
+    assistant_max_requests: int = Field(4, ge=2, le=8)
+    assistant_tool_calls: int = Field(6, ge=1, le=12)
+    assistant_chunk_limit: int = Field(8, ge=2, le=12)
+    assistant_history_turns: int = Field(4, ge=1, le=8)
+    assistant_timeout: float = Field(25, gt=0, le=60)
+    assistant_retries: int = Field(1, ge=0, le=2)
+    assistant_concurrency: int = Field(2, ge=1, le=6)
+    assistant_requests_per_minute: int = Field(8, ge=1, le=30)
+
     @model_validator(mode="after")
     def validate_retrieval(self) -> Self:
         if self.rag_overlap_tokens >= self.rag_chunk_tokens:

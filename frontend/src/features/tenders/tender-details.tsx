@@ -279,6 +279,9 @@ export async function TenderDetails({
                 </p>
               }
             >
+              <Link className="text-primary underline" href={base + '/' + id.data + '/assistant'}>
+                Tender assistant
+              </Link>
               <DocumentSection tenderId={id.data} />
             </Suspense>
           )}

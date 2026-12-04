@@ -1,0 +1,285 @@
+import re
+from dataclasses import dataclass, field
+from decimal import Decimal
+from uuid import UUID
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.assistant.schemas import Answer, Category, Citation, Finding, ProposedAnswer
+from app.core.config import Settings
+from app.db.models.document import DocumentVersion
+from app.db.models.retrieval import IndexJob
+from app.db.models.tender import Tender, TenderDocument
+from app.retrieval.chunking import normalize, token_count
+from app.retrieval.provider import embedding_provider, layout, profile
+from app.retrieval.search import Passage, SearchInput, retrieve
+
+TOPICS: dict[str, tuple[Category, str]] = {
+    "emd": ("financial", r"\bemd\b|earnest money|bid security"),
+    "turnover": ("financial", r"turnover|annual sales"),
+    "performance security": ("financial", r"bank guarantee|performance security|\bpbg\b"),
+    "payment": ("financial", r"payment|invoice|invoic"),
+    "experience": (
+        "requirements",
+        r"experience|past performance|prior contract|new business|newly established",
+    ),
+    "oem": ("requirements", r"\boem\b|manufacturer authori[sz]ation"),
+    "msme": ("requirements", r"\bmsme\b|\bmse\b|udyam|micro enterprise"),
+    "startup": ("requirements", r"start[- ]?ups?|dpiit"),
+    "exemptions": ("requirements", r"exempt|waiv|relaxation"),
+    "certificates": ("requirements", r"certificat|\bbis\b|\biso\b"),
+    "technical": ("requirements", r"technical|specification|impeller|stainless|capacity"),
+    "delivery": ("deadlines", r"deliver|shipment|dispatch"),
+    "submission": ("deadlines", r"submission|deadline|closing date"),
+    "warranty": ("requirements", r"warrant|maintenance"),
+    "corrigendum": ("findings", r"corrigendum|corrigenda|amendment|revis"),
+    "disqualification": ("requirements", r"disqualif|reject|noncompliance|mandatory"),
+}
+SUSPICIOUS = re.compile(
+    r"ignore (?:all|previous|prior|the) (?:instructions|rules)|system prompt|developer message|"
+    r"api key|(?:run|execute) (?:a |this )?(?:shell|command|script)|"
+    r"(?:fabricate|invent) (?:a |the )?citation|other (?:user|tender).{0,30}(?:data|documents)",
+    re.I,
+)
+SENTENCES = re.compile(r"(?<=[.!?])\s+|\n+")
+AMOUNT = re.compile(r"(?:₹|\bINR\s*)\s*([\d,]+(?:\.\d+)?)(?:\s*(lakh|crore))?", re.I)
+STOP = frozenset(
+    (
+        "a an the what is are does do need must tender how which when much please explain "
+        "can tell me about for and of it to in amount rules requirements"
+    ).split()
+)
+BROAD = re.compile(
+    r"\b(summar|eligibility|financial obligations|documents do i need|major risks|how much money)"
+)
+
+
+def topics(value: str) -> set[str]:
+    return {name for name, (_, pattern) in TOPICS.items() if re.search(pattern, value, re.I)}
+
+
+def sentences(value: str) -> list[str]:
+    return [
+        normalize(part)
+        for part in SENTENCES.split(value)
+        if 10 <= len(normalize(part)) <= 900
+        and len(normalize(part).split()) >= 4
+        and not SUSPICIOUS.search(part)
+    ]
+
+
+def relevant(question: str, quote: str) -> bool:
+    if SUSPICIOUS.search(question) or SUSPICIOUS.search(quote):
+        return False
+    expected = topics(question)
+    if expected:
+        return bool(expected & topics(quote))
+    if BROAD.search(question.casefold()):
+        return bool(topics(quote))
+    words = set(re.findall(r"\w+", question.casefold())) - STOP
+    return bool(words and words <= set(re.findall(r"\w+", quote.casefold())))
+
+
+@dataclass
+class EvidenceScope:
+    sessions: async_sessionmaker[AsyncSession]
+    settings: Settings
+    tender_id: UUID
+    question: str
+    external: bool = False
+    evidence: dict[str, Passage] = field(default_factory=dict)
+    used_tokens: int = 0
+
+    async def search(self, query: str, kind: str | None = None) -> list[dict[str, object]]:
+        if SUSPICIOUS.search(query) or len(self.evidence) >= self.settings.assistant_chunk_limit:
+            return []
+        provider = None
+        if self.settings.rag_provider == "mock" or (
+            self.external and self.settings.rag_allow_external_queries
+        ):
+            provider = embedding_provider(self.settings, "search")
+        search = SearchInput(
+            query=query.strip()[:360],
+            mode="hybrid" if provider else "keyword",
+            top_k=self.settings.assistant_chunk_limit,
+            document_type=kind,
+        )
+        async with self.sessions() as session:
+            passages = await retrieve(session, self.settings, self.tender_id, search, provider)
+        seen = {item.chunk_id for item in self.evidence.values()}
+        results: list[dict[str, object]] = []
+        for item in passages:
+            if item.chunk_id in seen or item.tender_id != self.tender_id:
+                continue
+            permitted = [line for line in sentences(item.content) if relevant(self.question, line)]
+            if not permitted:
+                continue
+            shown = "\n".join(permitted)
+            tokens = token_count(shown) + 30
+            if (
+                self.used_tokens + tokens > self.settings.assistant_context_tokens // 3
+                or len(self.evidence) >= self.settings.assistant_chunk_limit
+            ):
+                break
+            self.used_tokens += tokens
+            ident = f"E{len(self.evidence) + 1}"
+            self.evidence[ident] = item.model_copy(update={"content": shown})
+            results.append(
+                {
+                    "evidence": ident,
+                    "text": shown,
+                    "type": item.document_type,
+                    "pages": [item.page_start, item.page_end],
+                }
+            )
+        return results
+
+    async def metadata(self) -> dict[str, object]:
+        async with self.sessions() as session:
+            row = await session.get(Tender, self.tender_id)
+            return {"reference": row.reference_number, "title": row.title[:160]} if row else {}
+
+    async def versions(self) -> list[dict[str, object]]:
+        async with self.sessions() as session:
+            rows = (
+                await session.execute(
+                    select(
+                        TenderDocument.document_type,
+                        DocumentVersion.version_number,
+                        DocumentVersion.status,
+                        IndexJob.status.label("index_status"),
+                    )
+                    .join(DocumentVersion, DocumentVersion.document_id == TenderDocument.id)
+                    .outerjoin(IndexJob, IndexJob.version_id == DocumentVersion.id)
+                    .where(TenderDocument.tender_id == self.tender_id)
+                    .order_by(DocumentVersion.created_at.desc())
+                    .limit(16)
+                )
+            ).mappings()
+            return [dict(row) for row in rows]
+
+    async def ready(self) -> bool:
+        async with self.sessions() as session:
+            newest = (
+                select(func.max(DocumentVersion.version_number))
+                .where(DocumentVersion.document_id == TenderDocument.id)
+                .correlate(TenderDocument)
+                .scalar_subquery()
+            )
+            return bool(
+                await session.scalar(
+                    select(IndexJob.id)
+                    .join(DocumentVersion, IndexJob.version_id == DocumentVersion.id)
+                    .join(TenderDocument, TenderDocument.id == DocumentVersion.document_id)
+                    .where(
+                        TenderDocument.tender_id == self.tender_id,
+                        DocumentVersion.status.in_(("completed", "partial")),
+                        DocumentVersion.version_number == newest,
+                        IndexJob.profile == profile(self.settings),
+                        IndexJob.layout == layout(self.settings),
+                        IndexJob.chunks_built.is_(True),
+                    )
+                    .limit(1)
+                )
+            )
+
+
+def detect_conflicts(scope: EvidenceScope) -> set[str]:
+    amounts: dict[str, set[Decimal]] = {}
+    units = {"lakh": 100000, "crore": 10000000}
+    qualifiers: dict[str, set[bool]] = {}
+    for passage in scope.evidence.values():
+        for quote in passage.content.splitlines():
+            for topic in topics(scope.question) & topics(quote) - {"corrigendum"}:
+                found = {
+                    Decimal(amount.replace(",", "")) * units.get(scale.casefold(), 1)
+                    for amount, scale in AMOUNT.findall(quote)
+                }
+                if len(found) == 1:
+                    amounts.setdefault(topic, set()).update(found)
+                if topic in {"emd", "experience", "msme", "startup", "oem", "exemptions"}:
+                    conditional = re.search(
+                        r"if|subject to|may claim|eligible|for\s+\w+\s+bidders", quote, re.I
+                    )
+                    if conditional:
+                        continue
+                    if re.search(r"not required|not mandatory|optional|waived", quote, re.I):
+                        qualifiers.setdefault(topic, set()).add(False)
+                    elif re.search(r"must|required|mandatory", quote, re.I):
+                        qualifiers.setdefault(topic, set()).add(True)
+    return {k for k, values in amounts.items() if len(values) > 1} | {
+        k for k, values in qualifiers.items() if len(values) > 1
+    }
+
+
+def validate_answer(scope: EvidenceScope, proposal: ProposedAnswer) -> Answer:
+    output = Answer(
+        answer="The indexed passages do not establish an answer to this question.",
+        status="insufficient_evidence",
+        next_actions=["Check the original tender and any published corrigenda."],
+        follow_up=["What documents are required?", "What are the submission deadlines?"],
+    )
+    conflicts = detect_conflicts(scope)
+    accepted: set[tuple[str, str]] = set()
+    used_topics: set[str] = set()
+    picks = [(pick.evidence, normalize(pick.quote)) for pick in proposal.selections]
+    if conflicts:
+        picks = [
+            (ident, quote)
+            for ident, row in scope.evidence.items()
+            for quote in row.content.splitlines()
+            if topics(quote) & conflicts
+        ] + picks
+    for evidence, quote in picks:
+        row = scope.evidence.get(evidence)
+        if (
+            row is None
+            or row.tender_id != scope.tender_id
+            or quote not in row.content.splitlines()
+            or not relevant(scope.question, quote)
+            or (evidence, quote) in accepted
+        ):
+            continue
+        if len(output.citations) >= 12:
+            break
+        accepted.add((evidence, quote))
+        labels = topics(quote)
+        used_topics.update(labels)
+        category = next((TOPICS[name][0] for name in TOPICS if name in labels), "findings")
+        source = f"C{len(output.citations) + 1}"
+        output.citations.append(
+            Citation(
+                id=source,
+                tender_id=row.tender_id,
+                document_id=row.document_id,
+                version_id=row.version_id,
+                document_name=row.document_name,
+                document_type=row.document_type,
+                chunk_id=row.chunk_id,
+                page_start=row.page_start,
+                page_end=row.page_end,
+                passage=quote,
+                source_ref=row.source_ref,
+            )
+        )
+        getattr(output, category).append(Finding(text=quote, source=source))
+    if not output.citations:
+        output.missing = ["A relevant, verifiable clause was not found."]
+        return output
+    if conflicts:
+        output.status = "conflicting_evidence"
+        output.answer = (
+            "The indexed clauses differ. Confirm which requirement applies before bidding."
+        )
+        output.conflicts = sorted(conflicts)
+    elif missing := (topics(scope.question) - used_topics):
+        output.status = "partially_answered"
+        output.answer = "The indexed documents establish part of the answer."
+        output.missing = sorted(missing)
+    else:
+        output.status = "answered"
+        output.answer = (
+            "These cited clauses address your question. Review the source before relying on them."
+        )
+    return output

@@ -452,6 +452,13 @@ apply migration `0009_document_retrieval` to a local database, and start the
 existing document worker. See the [retrieval guide](docs/architecture/document-retrieval.md)
 for API routes, operator access, configurations, and verification.
 
+## Tender assistant
+
+The authorized loopback preview can answer tender questions with retrievable
+document citations and account-owned conversation history. See the
+[assistant and evaluation guide](docs/architecture/tender-assistant.md)
+for local setup, guarded external evaluation, and benchmark commands.
+
 ## Accounts and eligibility
 
 Phase 8 adds account registration, cookie sessions, a resumable business

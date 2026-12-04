@@ -4,7 +4,7 @@ from sqlalchemy.engine import Connection
 
 from alembic import context
 from app.core.config import Settings
-from app.db.models import Base, analysis, document, retrieval  # noqa: F401
+from app.db.models import Base, analysis, assistant, document, retrieval  # noqa: F401
 from app.db.models import account as _account  # noqa: F401
 from app.db.models import tender as _tender  # noqa: F401
 from app.db.session import create_database_engine, database_url

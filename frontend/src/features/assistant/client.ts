@@ -1,0 +1,113 @@
+import { z } from 'zod';
+import { accountRequest } from '@/features/account/client';
+
+const findings = z.array(z.object({ text: z.string(), source: z.string() }));
+export const answerSchema = z.object({
+  answer: z.string(),
+  status: z.enum([
+    'answered',
+    'partially_answered',
+    'insufficient_evidence',
+    'conflicting_evidence',
+    'documents_not_ready',
+  ]),
+  findings,
+  requirements: findings,
+  financial: findings,
+  deadlines: findings,
+  citations: z.array(
+    z.object({
+      id: z.string(),
+      document_id: z.uuid(),
+      version_id: z.uuid(),
+      document_name: z.string(),
+      document_type: z.string(),
+      page_start: z.number().int().positive(),
+      page_end: z.number().int().positive(),
+    }),
+  ),
+  missing: z.array(z.string()),
+  conflicts: z.array(z.string()),
+  next_actions: z.array(z.string()),
+  follow_up: z.array(z.string()),
+});
+export const conversationSchema = z.object({ id: z.uuid(), title: z.string() });
+export const messageSchema = z.object({
+  id: z.uuid(),
+  question: z.string(),
+  status: z.string(),
+  answer: answerSchema.nullable(),
+});
+export const statusSchema = z.object({
+  enabled: z.boolean(),
+  mode: z.string(),
+  documents_ready: z.boolean(),
+});
+export type Conversation = z.output<typeof conversationSchema>;
+export type Message = z.output<typeof messageSchema>;
+export type Answer = z.output<typeof answerSchema>;
+
+export class AssistantError extends Error {
+  constructor(readonly status: number) {
+    super(
+      status === 429
+        ? 'Too many requests. Wait a minute and try again.'
+        : status === 409
+          ? 'This conversation is busy or has reached its limit.'
+          : 'The assistant could not complete the request.',
+    );
+  }
+}
+
+export async function assistantRequest(base: string, path: string, init?: RequestInit) {
+  const request = { ...init, cache: 'no-store' as const };
+  let response = await fetch(base + path, request);
+  if (response.status === 401) {
+    await accountRequest('auth/me').catch(() => {
+      throw new AssistantError(401);
+    });
+    response = await fetch(base + path, request);
+  }
+  if (!response.ok) throw new AssistantError(response.status);
+  return response;
+}
+
+export function jsonRequest(method: string, payload?: object): RequestInit {
+  return {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: payload ? JSON.stringify(payload) : undefined,
+  };
+}
+
+export async function streamAnswer(response: Response, onProgress: () => void): Promise<Answer> {
+  if (!response.body || !response.headers.get('Content-Type')?.startsWith('text/event-stream')) {
+    throw new AssistantError(502);
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      if (buffer.length > 150_000) throw new AssistantError(502);
+      let end = buffer.indexOf('\n\n');
+      while (end >= 0) {
+        const frame = buffer.slice(0, end);
+        buffer = buffer.slice(end + 2);
+        if (frame.startsWith('event: progress\n')) onProgress();
+        if (frame.startsWith('event: answer\ndata: ')) {
+          return answerSchema.parse(JSON.parse(frame.slice('event: answer\ndata: '.length)).answer);
+        }
+        if (frame.startsWith('event: failure\n')) throw new AssistantError(503);
+        end = buffer.indexOf('\n\n');
+      }
+    }
+    throw new AssistantError(502);
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}

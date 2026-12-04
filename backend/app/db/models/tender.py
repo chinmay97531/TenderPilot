@@ -1,5 +1,6 @@
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import (
@@ -15,19 +16,23 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
-from sqlalchemy.dialects.postgresql import TSVECTOR
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.models import Base, CreatedAt, UUIDPrimaryKey
 
 
-class TenderSource(Base):
+class TenderSource(CreatedAt, Base):
     __tablename__ = "tender_sources"
 
     key: Mapped[str] = mapped_column(String(32), primary_key=True)
     name: Mapped[str] = mapped_column(String(120))
     homepage: Mapped[str] = mapped_column(Text)
+    enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    configuration: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class TenderCategory(UUIDPrimaryKey, Base):
@@ -40,6 +45,7 @@ class Tender(UUIDPrimaryKey, CreatedAt, Base):
     __tablename__ = "tenders"
     __table_args__ = (
         UniqueConstraint("source_key", "external_id"),
+        UniqueConstraint("source_key", "provider_external_id"),
         CheckConstraint("estimated_value >= 0", name="nonnegative_value"),
         CheckConstraint("emd >= 0", name="nonnegative_emd"),
         CheckConstraint(
@@ -54,6 +60,19 @@ class Tender(UUIDPrimaryKey, CreatedAt, Base):
     source_key: Mapped[str] = mapped_column(ForeignKey("tender_sources.key"))
     category_id: Mapped[UUID | None] = mapped_column(ForeignKey("tender_categories.id"), index=True)
     external_id: Mapped[str] = mapped_column(String(180))
+    provider_external_id: Mapped[str | None] = mapped_column(String(180))
+    catalog_visible: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    ministry: Mapped[str | None] = mapped_column(String(240))
+    quantity: Mapped[Decimal | None] = mapped_column(Numeric(18, 3))
+    tender_type: Mapped[str | None] = mapped_column(String(20))
+    starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    parent_reference: Mapped[str | None] = mapped_column(String(180))
+    raw_metadata: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    connector_fingerprint: Mapped[str | None] = mapped_column(String(64))
+    connector_observed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    connector_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    has_corrigendum: Mapped[bool | None] = mapped_column(Boolean)
+    has_representation: Mapped[bool | None] = mapped_column(Boolean)
     reference_number: Mapped[str] = mapped_column(String(180), index=True)
     title: Mapped[str] = mapped_column(Text)
     description: Mapped[str | None] = mapped_column(Text)
@@ -91,6 +110,10 @@ class TenderDocument(UUIDPrimaryKey, CreatedAt, Base):
     tender_id: Mapped[UUID] = mapped_column(ForeignKey("tenders.id", ondelete="CASCADE"))
     title: Mapped[str] = mapped_column(String(240))
     url: Mapped[str] = mapped_column(Text)
+    document_type: Mapped[str] = mapped_column(String(32), server_default="bid")
+    content_hash: Mapped[str | None] = mapped_column(String(64))
+    processing_status: Mapped[str] = mapped_column(String(20), server_default="linked")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class TenderCorrigendum(UUIDPrimaryKey, CreatedAt, Base):
@@ -123,6 +146,11 @@ class IngestionJob(UUIDPrimaryKey, CreatedAt, Base):
 
     source_key: Mapped[str] = mapped_column(ForeignKey("tender_sources.key"))
     status: Mapped[str] = mapped_column(String(12))
+    pages_processed: Mapped[int] = mapped_column(server_default="0")
+    records_inserted: Mapped[int] = mapped_column(server_default="0")
+    records_updated: Mapped[int] = mapped_column(server_default="0")
+    records_skipped: Mapped[int] = mapped_column(server_default="0")
+    records_failed: Mapped[int] = mapped_column(server_default="0")
     records_seen: Mapped[int] = mapped_column(default=0)
     records_changed: Mapped[int] = mapped_column(default=0)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

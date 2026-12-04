@@ -241,6 +241,27 @@ For periodic imports, configure `GEM_SNAPSHOT_PATH` and a positive
 `backend/` in a separate terminal. In Compose, mount the snapshot read-only
 and set its in-container path. Replace the file atomically before an import.
 
+### Import a local GeM JSON response
+
+Use an authorized local capture or the repository's synthetic fixture. The
+command makes no requests to GeM. New JSON-only tenders and unverified
+document links stay out of the public catalog.
+
+From the repository root, configure a disposable or private PostgreSQL
+database and apply migrations. Then run the import from `backend/`.
+
+```sh
+make migrate
+cd backend
+uv run --locked python -m app.modules.import_gem_json tests/fixtures/gem-listing-synthetic.json
+```
+
+Run the same command again to verify replay. A completed run may report rejected
+records with `error: "invalid_records"`. A failed run reports its committed
+counts and exits with status 1. The import uses the file's modification time
+as the observation timestamp. Preserve the capture timestamp when copying a
+file. [Connector contract and storage details](docs/architecture/tender-sources.md)
+
 ## Commands and tests
 
 | Command | Purpose |

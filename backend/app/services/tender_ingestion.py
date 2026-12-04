@@ -9,7 +9,7 @@ from hashlib import sha256
 from pathlib import Path
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -51,31 +51,40 @@ def read_snapshot(path: Path) -> tuple[list[GemNotice], datetime]:
 
 async def apply_notices(
     session: AsyncSession, notices: list[GemNotice], observed_at: datetime, synced_at: datetime
-) -> int:
+) -> tuple[int, int]:
     if not notices:
-        return 0
+        return 0, 0
 
     # Serialize writes for this source while independent sources use their own lock.
-    await session.execute(
-        select(TenderSource.key).where(TenderSource.key == SOURCE_KEY).with_for_update()
-    )
+    source = await session.get(TenderSource, SOURCE_KEY, with_for_update=True)
+    if source is None or not source.enabled:
+        raise SnapshotFormatError("Ingestion is disabled for this source")
+    references = [notice.reference_number for notice in notices]
     existing = await session.scalars(
-        select(Tender).where(
+        select(Tender)
+        .where(
             Tender.source_key == SOURCE_KEY,
-            Tender.external_id.in_([notice.reference_number for notice in notices]),
+            or_(Tender.external_id.in_(references), Tender.reference_number.in_(references)),
         )
+        .order_by(Tender.catalog_visible.desc(), Tender.id)
     )
-    tenders = {tender.external_id: tender for tender in existing}
-    changed = 0
+    tenders: dict[str, Tender] = {}
+    for existing_tender in existing:
+        tenders.setdefault(existing_tender.reference_number, existing_tender)
+    inserted = updated = 0
     for notice in notices:
         external_id = notice.reference_number
         fingerprint = sha256(
             json.dumps(asdict(notice), default=str, sort_keys=True).encode()
         ).hexdigest()
         tender = tenders.get(external_id)
-        if tender is not None and tender.source_observed_at > observed_at:
+        if (
+            tender is not None
+            and tender.catalog_visible
+            and tender.source_observed_at > observed_at
+        ):
             continue
-        if tender is not None and tender.fingerprint == fingerprint:
+        if tender is not None and tender.catalog_visible and tender.fingerprint == fingerprint:
             tender.source_observed_at = observed_at
             tender.last_synced_at = synced_at
             continue
@@ -89,7 +98,9 @@ async def apply_notices(
                 listing_url=LISTING_URL,
             )
             session.add(tender)
+            inserted += 1
         else:
+            updated += 1
             session.add(
                 TenderRevision(
                     tender_id=tender.id,
@@ -98,6 +109,18 @@ async def apply_notices(
                 )
             )
 
+        if tender.catalog_visible is False:
+            # Only the issuer snapshot supplies the fields released in the public catalog.
+            tender.catalog_visible = True
+            tender.external_id = notice.reference_number
+            tender.organization = ISSUER
+            tender.department = DEPARTMENT
+            tender.listing_url = LISTING_URL
+            tender.description = None
+            tender.category_id = None
+            tender.estimated_value = None
+            tender.emd = None
+            tender.source_status = "unknown"
         tender.title = notice.title
         tender.published_on = notice.published_on
         tender.closes_at = notice.closes_at
@@ -114,8 +137,7 @@ async def apply_notices(
                 )
                 .on_conflict_do_nothing(index_elements=["tender_id", "url"])
             )
-        changed += 1
-    return changed
+    return inserted, updated
 
 
 async def ingest_gem_snapshot(settings: Settings, path: Path) -> IngestionResult:
@@ -135,10 +157,13 @@ async def ingest_gem_snapshot(settings: Settings, path: Path) -> IngestionResult
             notices, observed_at = await asyncio.to_thread(read_snapshot, path)
             async with sessions.begin() as session:
                 session.add(job)
-                job.records_changed = await apply_notices(
+                job.records_inserted, job.records_updated = await apply_notices(
                     session, notices, observed_at, datetime.now(UTC)
                 )
+                job.records_changed = job.records_inserted + job.records_updated
+                job.pages_processed = 1
                 job.records_seen = len(notices)
+                job.records_skipped = job.records_seen - job.records_changed
                 job.status = "succeeded"
                 job.finished_at = datetime.now(UTC)
         except Exception as exc:

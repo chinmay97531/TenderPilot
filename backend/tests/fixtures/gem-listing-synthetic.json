@@ -1,0 +1,50 @@
+{
+  "status": 1,
+  "response": {
+    "response": {
+      "numFound": 6,
+      "start": 0,
+      "numFoundExact": true,
+      "docs": [
+        {
+          "b_id": [910001],
+          "b_bid_number": ["GEM/2099/B/910001"],
+          "b_title": "Synthetic fixture – calibration services",
+          "b_category_name": ["Calibration", "Equipment maintenance"],
+          "b_ministry_name": ["Synthetic Ministry"],
+          "b_department_name": ["Synthetic Research"],
+          "b_organization_name": ["Synthetic Laboratory"],
+          "b_total_quantity": [3],
+          "final_start_date": ["2099-03-01T10:00:00+05:30"],
+          "final_end_date": ["2099-03-10T12:30:00+05:30"],
+          "estimated_value": "2000.00",
+          "emd": "10.00",
+          "corrigendum": true,
+          "representation": false,
+          "source_fixture": "synthetic development fixture"
+        },
+        {
+          "b_id": 910002,
+          "b_bid_number": "GEM/2099/R/910002",
+          "b_category_name": ["Calibration"],
+          "parent_bid_number": ["GEM/2099/B/910001"],
+          "final_end_date": "2099-03-15 11:00:00",
+          "b_status": 42
+        },
+        {
+          "b_id": 910003,
+          "b_bid_number": "GEM/2099/B/910003"
+        },
+        {
+          "b_id": 910003,
+          "b_bid_number": "GEM/2099/B/910003"
+        },
+        {
+          "b_id": ["invalid/id"],
+          "b_bid_number": ["GEM/2099/B/910004"]
+        },
+        null
+      ]
+    }
+  }
+}

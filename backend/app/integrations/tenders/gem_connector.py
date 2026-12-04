@@ -1,0 +1,276 @@
+"""GeM listing contract and normalization for permitted captures and mock transports."""
+
+import re
+from collections.abc import Awaitable
+from contextlib import AsyncExitStack
+from datetime import UTC, date, datetime
+from decimal import Decimal, InvalidOperation
+
+import httpx
+from pydantic import JsonValue
+
+from app.integrations.tenders.gem import SOURCE_HOME, SOURCE_KEY, SOURCE_NAME
+from app.integrations.tenders.gem_http import (
+    ORIGIN,
+    GemSession,
+    ProbeError,
+    check_application_status,
+    read_flags,
+    read_listing,
+    read_object,
+    read_pdf,
+    require_external_id,
+)
+from app.integrations.tenders.source import (
+    CorrigendumFlags,
+    NormalizedTender,
+    SourceCapabilities,
+    SourceInfo,
+    SourcePage,
+    TenderStatus,
+    TenderType,
+)
+
+GEM = SourceInfo(SOURCE_KEY, SOURCE_NAME, SOURCE_HOME)
+PAGE_SIZE = 10
+REFERENCE = re.compile(r"GEM/[0-9]{4}/([BR])/[0-9]+")
+
+
+def parse_listing(body: object, page_number: int | None = None) -> SourcePage:
+    envelope = read_object(body, "GeM listing")
+    check_application_status(envelope)
+    outer = read_object(envelope.get("response"), "response")
+    check_application_status(outer)
+    result = read_object(outer.get("response"), "response.response")
+    check_application_status(result)
+    total, offset, exact, rows = (
+        result.get(k) for k in ("numFound", "start", "numFoundExact", "docs")
+    )
+    if (
+        type(total) is not int
+        or total < 0
+        or type(offset) is not int
+        or offset < 0
+        or (exact is not None and not isinstance(exact, bool))
+        or not isinstance(rows, list)
+    ):
+        raise ProbeError("Unexpected GeM listing metadata or docs.")
+    if page_number is not None and (
+        offset != (page_number - 1) * PAGE_SIZE or len(rows) > PAGE_SIZE
+    ):
+        raise ProbeError("Unexpected GeM pagination offset or page length.", code="invalid_page")
+    more = bool(rows) and (offset + len(rows) < total if exact is True else len(rows) >= PAGE_SIZE)
+    return SourcePage(rows, offset, total, exact, offset // PAGE_SIZE + 2 if more else None)
+
+
+def text_value(value: object, *, limit: int, multiple: bool = False) -> str | None:
+    if isinstance(value, list):
+        if multiple:
+            value = ", ".join(
+                dict.fromkeys(
+                    item.strip() for item in value if isinstance(item, str) and item.strip()
+                )
+            )
+        else:
+            value = value[0] if len(value) == 1 else None
+    if type(value) is int:
+        value = str(value)
+    if isinstance(value, str) and 0 < len(value.strip()) <= limit and "\x00" not in value:
+        return value.strip()
+    return None
+
+
+def amount(value: object, places: int) -> Decimal | None:
+    if isinstance(value, list):
+        value = value[0] if len(value) == 1 else None
+    if not isinstance(value, (str, int, float)) or isinstance(value, bool) or len(str(value)) > 64:
+        return None
+    try:
+        number = Decimal(str(value))
+        if number.is_finite() and 0 <= number < 10 ** (18 - places):
+            rounded = number.quantize(Decimal(1).scaleb(-places))
+            return rounded if rounded == number else None
+    except InvalidOperation:
+        pass
+    return None
+
+
+def source_date(value: object) -> tuple[date | None, datetime | None]:
+    raw = text_value(value, limit=100)
+    if raw:
+        try:
+            parsed = datetime.fromisoformat(raw)
+        except ValueError:
+            return None, None
+        return parsed.date(), parsed.astimezone(UTC) if parsed.tzinfo is not None else None
+    return None, None
+
+
+def metadata(value: JsonValue, depth: int = 0) -> JsonValue:
+    if depth >= 24:
+        raise ProbeError("GeM metadata nesting exceeds the limit.")
+    if isinstance(value, dict):
+        return {
+            key: metadata(item, depth + 1)
+            for key, item in value.items()
+            if not re.search(r"[\x00\ud800-\udfff]", key)
+            and not re.search(
+                r"token|csrf|cookie|password|credential|authorization|session|secret|api[_-]?key",
+                key,
+                re.IGNORECASE,
+            )
+        }
+    if isinstance(value, list):
+        return [metadata(item, depth + 1) for item in value]
+    if isinstance(value, str) and re.search(r"[\x00\ud800-\udfff]", value):
+        raise ProbeError("GeM metadata contains an invalid character.")
+    return value
+
+
+def normalize_gem(record: object) -> NormalizedTender:
+    row = read_object(record, "GeM tender")
+    external_id = text_value(row.get("b_id"), limit=180)
+    reference = text_value(row.get("b_bid_number"), limit=180)
+    match = REFERENCE.fullmatch(reference or "")
+    if external_id is None or reference is None or match is None:
+        raise ProbeError(
+            "GeM record is missing a valid ID or bid reference.", code="invalid_record"
+        )
+    require_external_id(external_id)
+    tender_type: TenderType = "bid" if match[1] == "B" else "reverse_auction"
+    parent = text_value(row.get("parent_bid_number"), limit=180)
+    if parent is not None and (not REFERENCE.fullmatch(parent) or parent == reference):
+        parent = None
+    start = row.get("final_start_date", row.get("b_start_date"))
+    end = row.get("final_end_date", row.get("b_end_date"))
+    published_on, starts_at = source_date(start)
+    _, closes_at = source_date(end)
+    status: TenderStatus = "unknown"
+    status_value = text_value(row.get("tender_status"), limit=12)
+    if status_value == "open":
+        status = "open"
+    elif status_value == "closed":
+        status = "closed"
+    elif status_value == "cancelled":
+        status = "cancelled"
+    category = text_value(row.get("b_category_name"), limit=180, multiple=True)
+    original = metadata(row)  # type: ignore[arg-type]
+    assert isinstance(original, dict)
+    return NormalizedTender(
+        source=GEM.code,
+        external_id=external_id,
+        reference_number=reference,
+        title=text_value(row.get("b_title"), limit=5000) or category,
+        description=text_value(row.get("b_description"), limit=5000),
+        ministry=text_value(row.get("b_ministry_name"), limit=240, multiple=True),
+        department=text_value(row.get("b_department_name"), limit=240, multiple=True),
+        organization=text_value(row.get("b_organization_name"), limit=240, multiple=True),
+        category=category,
+        quantity=amount(row.get("b_total_quantity"), 3),
+        tender_type=tender_type,
+        published_on=published_on,
+        starts_at=starts_at,
+        closes_at=closes_at,
+        estimated_value=amount(row.get("estimated_value"), 2),
+        emd=amount(row.get("emd"), 2),
+        status=status,
+        parent_reference=parent,
+        document_url=f"{ORIGIN}/showbidDocument/{external_id}",
+        corrigendum=row["corrigendum"] if isinstance(row.get("corrigendum"), bool) else None,
+        representation=row["representation"]
+        if isinstance(row.get("representation"), bool)
+        else None,
+        raw_metadata=original,
+    )
+
+
+async def request[T](operation: Awaitable[T]) -> T:
+    try:
+        return await operation
+    except httpx.TimeoutException:
+        raise ProbeError("GeM request timed out.", code="timeout") from None
+    except httpx.RequestError:
+        raise ProbeError("GeM transport failed.", code="network") from None
+
+
+class GemConnector:
+    info = GEM
+    capabilities = SourceCapabilities(documents=True, corrigenda=True)
+
+    def __init__(
+        self,
+        *,
+        authorized: bool = False,
+        transport: httpx.MockTransport | None = None,
+        timeout: float = 15,
+        connect_timeout: float = 5,
+    ) -> None:
+        self.authorized = authorized
+        self.transport = transport
+        self.timeout = httpx.Timeout(timeout, connect=connect_timeout)
+        self.stack = AsyncExitStack()
+        self.session: GemSession | None = None
+        self.documents: httpx.AsyncClient | None = None
+
+    async def __aenter__(self) -> "GemConnector":
+        if not self.authorized and not isinstance(self.transport, httpx.MockTransport):
+            raise ProbeError(
+                "Live GeM access is disabled without explicit operator approval.",
+                code="access_disabled",
+            )
+        if self.session is not None:
+            raise RuntimeError("GeM connector is already initialized.")
+        try:
+            client = await self.stack.enter_async_context(
+                httpx.AsyncClient(
+                    base_url=ORIGIN,
+                    transport=self.transport,
+                    timeout=self.timeout,
+                    trust_env=False,
+                )
+            )
+            # Use a separate cookie jar for document requests.
+            self.documents = await self.stack.enter_async_context(
+                httpx.AsyncClient(
+                    base_url=ORIGIN,
+                    transport=self.transport,
+                    timeout=self.timeout,
+                    trust_env=False,
+                )
+            )
+            self.session = GemSession(client, diagnostics=False)
+            await request(self.session.initialize())
+        except BaseException:
+            await self.__aexit__()
+            raise
+        return self
+
+    async def __aexit__(self, *exc: object) -> None:
+        self.session = None
+        self.documents = None
+        await self.stack.aclose()
+
+    def initialized_session(self) -> GemSession:
+        if self.session is None:
+            raise RuntimeError("Initialize the GeM connector before requesting a page.")
+        return self.session
+
+    async def fetch_page(self, page_number: int) -> SourcePage:
+        body = await request(read_listing(self.initialized_session(), page_number))
+        return parse_listing(body, page_number)
+
+    async def fetch_detail(self, external_id: str) -> NormalizedTender:
+        raise NotImplementedError("The observed GeM contract does not provide full tender detail.")
+
+    async def fetch_document(self, external_id: str) -> bytes:
+        if self.documents is None:
+            raise RuntimeError("Initialize the GeM connector before requesting a document.")
+        self.documents.cookies.clear()
+        return await request(read_pdf(self.documents, external_id, limit=10 * 1024 * 1024))
+
+    async def check_corrigenda(self, external_id: str) -> CorrigendumFlags:
+        values = await request(read_flags(self.initialized_session(), external_id))
+        return CorrigendumFlags(*values)
+
+    def normalize(self, record: object) -> NormalizedTender:
+        return normalize_gem(record)

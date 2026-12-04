@@ -53,6 +53,7 @@ def tender_rows() -> Select[Any]:
         )
         .join(TenderSource, TenderSource.key == Tender.source_key)
         .outerjoin(TenderCategory, TenderCategory.id == Tender.category_id)
+        .where(Tender.catalog_visible.is_(True))
     )
 
 
@@ -139,7 +140,7 @@ async def get_tender(session: AsyncSession, tender_id: UUID) -> TenderDetail | N
 
     documents = await session.scalars(
         select(TenderDocument)
-        .where(TenderDocument.tender_id == tender_id)
+        .where(TenderDocument.tender_id == tender_id, TenderDocument.processing_status == "linked")
         .order_by(TenderDocument.id)
     )
     corrigenda = await session.scalars(

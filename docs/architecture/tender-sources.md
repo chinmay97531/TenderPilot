@@ -39,3 +39,78 @@ use Asia/Kolkata and are stored in UTC. The listing does not establish financial
 amounts, locations, MSME exemptions, or formal corrigenda for the imported
 records. Those fields stay unknown until sourced. Update the file atomically
 before scheduled imports. Celery Beat schedules local imports.
+
+
+## Phase 1 connector ingestion
+
+The common connector declares its source identity and the operations it
+supports. Its async context owns the connection. It returns a page of raw
+records and provides a Pydantic normalizer. The ingestion service accepts
+those pages or a local JSON capture. It records a run, then commits one page at
+a time while holding the source row lock. It reports fetched, inserted,
+updated, skipped, and failed records. An invalid record is counted and the
+rest of the page can finish. A database failure rolls back the current page.
+Earlier committed pages and their counters remain available. The service
+never infers cancellations or expirations from missing rows.
+
+The GeM adapter shares HTTP session, CSRF, PDF validation, and flags handling
+with the standalone probe. It omits the page key for the initial request and
+uses the observed page size of 10 for subsequent offsets. It refreshes a
+confirmed expired session once. A rate-limit response stops the run and
+exposes a structured retry interval or date when valid. Full detail is
+unsupported in the observed contract. The corrigendum call returns two
+flags. Direct HTTP requires explicit approval. Connector ingestion has no
+live scheduler or import command. [GeM access investigation](../GEM_DATA_ACCESS.md)
+
+The standalone probe defaults to offline. After written authorization for the
+listing routes, `python -m scripts.test_gem_connection --live-approved` from
+`backend/` opens a fresh HTTPX session and requests only the two listing pages.
+It reports whether GeM issued or renewed the CSRF cookie, whether the token
+changed, and the page totals and counts. The diagnostics contain no cookie
+values. The probe stops on ambiguous CSRF cookies, access challenges, or
+rate limits. An expired cookie or explicit session expiration permits one
+session refresh for the entire probe.
+
+Local JSON uses the file modification time as the observation timestamp.
+Connector pages share the run's observation timestamp. Once a record has a
+stored observation, an equal or older observation cannot replace it.
+Reported totals can describe a larger upstream dataset than the local file.
+Numeric source statuses are retained as raw metadata. Naive timestamps are
+retained in raw metadata without conversion to an instant. Their written
+calendar day can populate publication date. An explicit source offset is
+converted to UTC. Where the upstream record lacks a title, the private catalog
+uses its bid reference as a display fallback.
+
+### PostgreSQL schema changes
+
+| Existing table | Phase 1 storage |
+| --- | --- |
+| `tender_sources` | Retains the source code as primary key and homepage as base identity. Adds enabled status, JSONB configuration, and timestamps. Configuration is reserved for non-secret settings. |
+| `tenders` | Retains UUID and source-scoped external ID. Adds a separate source-scoped provider ID, ministry, quantity, type, start instant, parent reference, flags, JSONB metadata, connector hash and observation timestamps, and public visibility. Existing creation time serves as first seen. |
+| `tender_documents` | Retains the unique tender/URL and records document type, optional content hash, processing status, and update time. Candidate GeM links are unverified until the approved workflow verifies and releases them. |
+| `ingestion_jobs` | Retains run UUID, source, status, start and completion times, and error code. Adds page, inserted, updated, skipped, and failed counts alongside fetched and changed counts. |
+
+Revision `0003_connector_ingestion` preserves existing public tenders and
+linked documents. It rejects downgrade while private tenders or unverified
+documents are present. Archive those records before any planned rollback.
+Exact source identity and reference can reconcile a legacy NICSI record
+with a provider ID while preserving its UUID. JSON metadata cannot replace
+the released NICSI fields or expose its candidate documents. If NICSI later
+publishes a JSON-only tender, the public fields are populated from the NICSI
+snapshot. Other sources keep their own identities even when titles match.
+
+### Add a source
+
+1. Implement `TenderSourceConnector` in `app/integrations/tenders/` with a
+   unique code, supported capabilities, and an async connection context.
+   Return `SourcePage` with the provider's continuation, and normalize records
+   to `NormalizedTender`. Unsupported detail, document, or amendment methods
+   should fail explicitly.
+2. Normalize identifier and date semantics from provider documentation.
+   Preserve the original source fields needed for auditing and omit
+   credentials or session data. Use source fixtures to verify invalid rows,
+   pagination, and replay.
+3. Pass the connector to `ingest_connector` with an explicit page limit.
+   Verify access, document rights, and update semantics before enabling any
+   live entrypoint or publishing rows. No change to the common ingestion
+   transaction or identity rules is required for a new adapter.

@@ -23,6 +23,41 @@ and `sslrootcert` with explicit environment settings taking precedence. Use
 asyncpg-compatible URLs and remove parameters specific to other drivers.
 With Neon, start with a direct connection for migrations and verify prepared
 statement and connection limits before using a pooled endpoint for the API.
+Use the direct host from Neon's connection dialog for `MIGRATION_DATABASE_URL`
+and the pooled host for `DATABASE_URL`. Check DNS resolution from the API's
+network for the pooled host and from the migration runner for the direct host.
+Readiness tests the runtime database and cache. It does not probe the migration
+connection, Celery endpoints, or object storage.
+
+The API runs the PostgreSQL and Valkey checks concurrently. For a VPN or
+cross-region development connection where fresh engine initialization takes
+about seven seconds, use the following starting values. Recheck cold and
+warm latency from the actual deployment network before tuning further.
+
+```dotenv
+DATABASE_CONNECT_TIMEOUT_SECONDS=15
+DATABASE_QUERY_TIMEOUT_SECONDS=10
+REDIS_CONNECT_TIMEOUT_SECONDS=5
+REDIS_SOCKET_TIMEOUT_SECONDS=5
+READINESS_TIMEOUT_SECONDS=20
+```
+
+The PostgreSQL connect timeout covers opening the driver connection.
+SQLAlchemy initialization and each subsequent SQL command also take time.
+The query timeout applies per runtime command. Alembic uses the connect
+timeout and its direct `NullPool` engine so a runtime query limit does not
+truncate a migration. Readiness applies a separate deadline to each check
+and may spend additional time cleaning up a cancelled connection. Allow
+for that time in the upstream HTTP probe. Keep `DATABASE_SSL_MODE=verify-full`
+and use a verified `rediss://` connection for hosted Valkey.
+
+Long-lived API processes use `DATABASE_POOL_MODE=queue` to reuse connections
+and pre-ping on reuse. Size the pool per replica against the provider limit.
+If a serverless deployment needs to avoid an app-side persistent pool, set
+`DATABASE_POOL_MODE=null` and use the provider's pooled endpoint. Each checkout
+then opens a connection. Measure the latency and invocation limits before
+choosing that mode. Existing `DB_CONNECT_TIMEOUT`, `CACHE_CONNECT_TIMEOUT`,
+and `READINESS_TIMEOUT` settings remain compatible with older environments.
 
 For Celery over TLS, use `rediss://` endpoints with certificate verification
 configured for Celery's Redis transport and result backend. If the provider

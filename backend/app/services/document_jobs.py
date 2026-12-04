@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
 from app.db.models.document import DocumentPage, DocumentVersion
+from app.retrieval.jobs import EXTRACTED, enqueue
 from app.schemas.documents import Extraction
 from app.services.document_storage import WORKSPACE, DocumentError, document_storage
 
@@ -107,7 +108,7 @@ async def extract_in_worker(settings: Settings, key: str) -> Extraction:
 
 async def complete(
     session: AsyncSession, job: Job, result: Extraction | None, error: DocumentError | None
-) -> None:
+) -> bool:
     version = await session.scalar(
         select(DocumentVersion)
         .where(
@@ -117,7 +118,7 @@ async def complete(
         .with_for_update()
     )
     if version is None:
-        return
+        return False
 
     now = datetime.now(UTC)
     version.claim = None
@@ -132,7 +133,7 @@ async def complete(
         else:
             version.status = "failed"
             version.finished_at = now
-        return
+        return True
 
     assert result is not None
     await session.execute(delete(DocumentPage).where(DocumentPage.version_id == job.id))
@@ -143,6 +144,7 @@ async def complete(
     version.extractor = EXTRACTOR
     version.error_code = result.error_code
     version.finished_at = now
+    return True
 
 
 async def process_one(sessions: async_sessionmaker[AsyncSession], settings: Settings) -> bool:
@@ -159,7 +161,9 @@ async def process_one(sessions: async_sessionmaker[AsyncSession], settings: Sett
     except OSError:
         error = DocumentError("worker_io_failure", retryable=True)
     async with sessions.begin() as session:
-        await complete(session, job, result, error)
+        completed = await complete(session, job, result, error)
+        if completed and settings.rag_enabled and result and result.status in EXTRACTED:
+            await enqueue(session, job.id, settings, force=True)
     return True
 
 

@@ -15,6 +15,7 @@ from app.db.models.document import DocumentVersion
 from app.db.session import create_database_engine
 from app.integrations.tenders.gem_http import ProbeError, retry_deadline
 from app.repositories.documents import document_metrics
+from app.retrieval.jobs import process_index
 from app.schemas.documents import DocumentVersionInfo
 from app.services.document_acquisition import DOCUMENT_TYPES, import_local, import_remote
 from app.services.document_jobs import enqueue_again, process_one
@@ -35,7 +36,9 @@ async def execute(args: argparse.Namespace) -> dict[str, object]:
             async def work() -> None:
                 while not stop.is_set():
                     try:
-                        if await process_one(sessions, settings):
+                        extracted = await process_one(sessions, settings)
+                        indexed = await process_index(sessions, settings)
+                        if extracted or indexed:
                             continue
                     except SQLAlchemyError:
                         pass
@@ -52,7 +55,11 @@ async def execute(args: argparse.Namespace) -> dict[str, object]:
             return {"status": "stopped"}
         if args.command == "process":
             done = 0
-            while done < args.limit and await process_one(sessions, settings):
+            while done < args.limit:
+                if not (
+                    await process_one(sessions, settings) or await process_index(sessions, settings)
+                ):
+                    break
                 done += 1
             return {"jobs_processed": done}
         async with sessions.begin() as session:

@@ -35,14 +35,39 @@ class Settings(BaseSettings):
     db_pool_size: int = Field(5, ge=1)
     db_max_overflow: int = Field(10, ge=0)
     db_pool_timeout: float = Field(5, gt=0)
-    db_connect_timeout: float = Field(5, gt=0)
+    db_connect_timeout: float = Field(
+        5,
+        gt=0,
+        allow_inf_nan=False,
+        validation_alias=AliasChoices("DATABASE_CONNECT_TIMEOUT_SECONDS", "DB_CONNECT_TIMEOUT"),
+    )
+    db_query_timeout: float = Field(
+        10, gt=0, allow_inf_nan=False, validation_alias="DATABASE_QUERY_TIMEOUT_SECONDS"
+    )
     db_pool_recycle: int = Field(1800, ge=1)
+    database_pool_mode: Literal["queue", "null"] = "queue"
 
     redis_url: SecretStr = SecretStr("redis://localhost:6379/0")
-    cache_connect_timeout: float = Field(3, gt=0)
+    cache_connect_timeout: float = Field(
+        3,
+        gt=0,
+        allow_inf_nan=False,
+        validation_alias=AliasChoices("REDIS_CONNECT_TIMEOUT_SECONDS", "CACHE_CONNECT_TIMEOUT"),
+    )
+    cache_socket_timeout: float | None = Field(
+        None,
+        gt=0,
+        allow_inf_nan=False,
+        validation_alias=AliasChoices("REDIS_SOCKET_TIMEOUT_SECONDS", "CACHE_CONNECT_TIMEOUT"),
+    )
     cache_max_connections: int = Field(20, ge=1)
     cache_default_ttl: int = Field(300, ge=1)
-    readiness_timeout: float = Field(3, gt=0)
+    readiness_timeout: float = Field(
+        3,
+        gt=0,
+        allow_inf_nan=False,
+        validation_alias=AliasChoices("READINESS_TIMEOUT_SECONDS", "READINESS_TIMEOUT"),
+    )
 
     celery_broker_url: SecretStr = SecretStr("redis://localhost:6379/1")
     celery_result_backend: SecretStr = SecretStr("redis://localhost:6379/2")
@@ -91,6 +116,33 @@ class Settings(BaseSettings):
     document_memory_mb: int = Field(512, ge=128, le=4096)
     document_max_attempts: int = Field(3, ge=1, le=8)
     document_worker_concurrency: int = Field(2, ge=1, le=8)
+
+    rag_enabled: bool = False
+    rag_provider: Literal["mock", "openai"] = "mock"
+    rag_model: str = Field("mock-v1", min_length=1, max_length=150)
+    rag_dimensions: int = Field(256, ge=1, le=3072)
+    rag_chunk_tokens: int = Field(600, ge=64, le=1500)
+    rag_overlap_tokens: int = Field(100, ge=0, le=500)
+    rag_batch_size: int = Field(16, ge=1, le=32)
+    rag_max_attempts: int = Field(4, ge=1, le=8)
+    rag_request_timeout: float = Field(15, gt=0, le=45)
+    rag_request_retries: int = Field(2, ge=0, le=3)
+    rag_search_timeout: float = Field(12, gt=0, le=30)
+    rag_embedding_url: str = "https://api.openai.com/v1/embeddings"
+    rag_embedding_key: SecretStr | None = None
+    rag_allow_external_private: bool = False
+    rag_allow_external_queries: bool = False
+
+    @model_validator(mode="after")
+    def validate_retrieval(self) -> Self:
+        if self.rag_overlap_tokens >= self.rag_chunk_tokens:
+            raise ValueError("RAG_OVERLAP_TOKENS must be less than RAG_CHUNK_TOKENS")
+        if self.rag_enabled and self.rag_provider == "openai":
+            if not self.rag_allow_external_private or not self.rag_embedding_key:
+                raise ValueError(
+                    "External indexing requires explicit authorization and credentials"
+                )
+        return self
 
     storage_backend: Literal["local", "s3"] = "local"
     aws_region: str | None = None

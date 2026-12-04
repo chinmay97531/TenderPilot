@@ -4,6 +4,8 @@ import { z } from 'zod';
 import { developmentClient } from '@/features/tenders/catalog-api';
 import { extractedPages, pageNumber } from '@/features/tenders/documents';
 import { ApiError, apiFailure } from '@/lib/api-client';
+import { IndexPanel } from '@/features/tenders/retrieval-panel';
+import { indexStatus } from '@/features/tenders/retrieval-schema';
 
 export default async function ExtractedVersion({
   params,
@@ -21,6 +23,7 @@ export default async function ExtractedVersion({
   const api = await developmentClient();
   const view = '/' + base + '/' + version;
   const query = new URLSearchParams({ page: String(page), ...(q ? { q } : {}) });
+  const indexing = api(base + '/' + version + '/index', indexStatus).catch(() => null);
   let results;
   let error;
   try {
@@ -30,6 +33,7 @@ export default async function ExtractedVersion({
     error = apiFailure(cause, 'Extracted pages are temporarily unavailable.');
   }
   const result = results?.items[0];
+  const index = await indexing;
   const href = (index: number) =>
     view + '?' + new URLSearchParams({ page: String(index), ...(q ? { q } : {}) });
   return (
@@ -38,6 +42,7 @@ export default async function ExtractedVersion({
         Document versions
       </Link>
       <h1 className="text-3xl font-semibold">Extracted document</h1>
+      {index && <IndexPanel tender={id} document={document} version={version} index={index} />}
       <form className="glass flex flex-wrap items-end gap-3 p-4" action={view}>
         <label className="space-y-1">
           <span>Search extracted text</span>

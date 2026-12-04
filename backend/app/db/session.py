@@ -60,8 +60,13 @@ def create_database_engine(settings: Settings, *, migration: bool = False) -> As
     elif mode is not None:
         raise ValueError("Invalid PostgreSQL SSL mode")
 
-    if migration:
-        return create_async_engine(url, connect_args=connect_args, poolclass=NullPool)
+    if not migration:
+        connect_args["command_timeout"] = settings.db_query_timeout
+
+    if migration or settings.database_pool_mode == "null":
+        return create_async_engine(
+            url, connect_args=connect_args, poolclass=NullPool, hide_parameters=True
+        )
     return create_async_engine(
         url,
         connect_args=connect_args,

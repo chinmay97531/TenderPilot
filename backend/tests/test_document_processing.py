@@ -13,10 +13,12 @@ from test_integration import isolated_settings as isolated_settings
 
 from app.core.config import Settings
 from app.db.models.document import DocumentVersion
+from app.db.models.retrieval import IndexJob
 from app.db.models.tender import Tender, TenderSource
 from app.db.session import create_database_engine
 from app.integrations.tenders.gem_http import ProbeError
 from app.main import create_app
+from app.retrieval.jobs import process_index
 from app.schemas.documents import Extraction
 from app.services.document_acquisition import download_verified, import_local, reference_url
 from app.services.document_jobs import claim_job, complete, enqueue_again, process_one
@@ -126,6 +128,8 @@ async def test_versions_jobs_and_document_authorization(isolated_settings):
             "dev_catalog_enabled": True,
             "dev_catalog_token": SecretStr("a" * 64),
             "app_env": "development",
+            "rag_enabled": True,
+            "rag_model": "synthetic-pdf-extraction",
         }
     )
     engine = create_database_engine(settings)
@@ -179,6 +183,12 @@ async def test_versions_jobs_and_document_authorization(isolated_settings):
                 )
             )
             assert all(state in {"completed", "partial"} for state in states)
+            queued = await session.scalars(
+                select(IndexJob.status).where(IndexJob.version_id.in_([first.id, second.id]))
+            )
+            assert queued.all() == ["queued", "queued"]
+        assert await process_index(sessions, settings)
+        assert await process_index(sessions, settings)
         app = create_app(settings)
         async with (
             app.router.lifespan_context(app),
@@ -198,6 +208,10 @@ async def test_versions_jobs_and_document_authorization(isolated_settings):
             assert (await client.get(wrong + "/content", headers=authorized)).status_code == 404
             pages = await client.get(base + "/pages", params={"page": 2}, headers=authorized)
             assert pages.json()["items"][0]["page_number"] == pages.json()["total"] == 2
+            index = await client.get(base + "/index", headers=authorized)
+            assert index.json()["job"]["status"] == "ready"
+            rebuilt = await client.post(base + "/index", headers=authorized)
+            assert rebuilt.status_code == 202 and rebuilt.json()["job"]["status"] == "queued"
             part = await client.get(base + "/content", headers={**authorized, "Range": "bytes=0-4"})
             assert part.status_code == 206 and part.content == b"%PDF-"
             assert part.headers["Cache-Control"] == "private, no-store"

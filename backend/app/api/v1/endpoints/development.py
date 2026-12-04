@@ -6,7 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, Security
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app.api.v1.endpoints import analysis, documents
+from app.api.v1.endpoints import analysis, documents, retrieval
 from app.api.v1.endpoints.tenders import Session
 from app.core.config import Settings
 from app.repositories.ingestion import read_source_monitor
@@ -51,6 +51,7 @@ router = APIRouter(
 )
 router.include_router(documents.router)
 router.include_router(analysis.router)
+router.include_router(retrieval.router)
 
 
 @router.get("/tenders")

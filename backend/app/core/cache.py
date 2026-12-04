@@ -11,7 +11,7 @@ def create_cache(settings: Settings) -> Redis:
         settings.redis_url.get_secret_value(),
         decode_responses=True,
         socket_connect_timeout=settings.cache_connect_timeout,
-        socket_timeout=settings.cache_connect_timeout,
+        socket_timeout=settings.cache_socket_timeout or settings.cache_connect_timeout,
         max_connections=settings.cache_max_connections,
     )
 

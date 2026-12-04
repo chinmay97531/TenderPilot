@@ -13,8 +13,13 @@ export class ApiError extends Error {
 }
 
 export function createApiClient(baseUrl: string, bearer?: string) {
-  return async function get<T>(path: string, schema: ZodType<T>, signal?: AbortSignal): Promise<T> {
-    const requestTimeout = AbortSignal.timeout(5000);
+  return async function get<T>(
+    path: string,
+    schema: ZodType<T>,
+    signal?: AbortSignal,
+    timeoutMs = 5000,
+  ): Promise<T> {
+    const requestTimeout = AbortSignal.timeout(timeoutMs);
     const requestSignal = signal ? AbortSignal.any([signal, requestTimeout]) : requestTimeout;
 
     let status: number | null = null;

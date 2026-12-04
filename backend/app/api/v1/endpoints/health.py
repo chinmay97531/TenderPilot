@@ -1,8 +1,11 @@
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
+from socket import gaierror
+from time import monotonic
 
 from fastapi import APIRouter, Request, Response, status
+from sqlalchemy.exc import DBAPIError
 
 from app.core.cache import check_cache
 from app.db.session import check_database
@@ -20,19 +23,40 @@ async def liveness() -> Liveness:
 async def dependency_ready(
     name: str, check: Callable[[], Awaitable[None]], deadline: float, request_id: str
 ) -> bool:
+    started = monotonic()
+    timeout = asyncio.timeout(deadline)
     try:
-        async with asyncio.timeout(deadline):
+        async with timeout:
             await check()
     except Exception as exc:
+        fields: dict[str, str | float | int | bool] = {
+            "request_id": request_id,
+            "dependency": name,
+            "error_type": type(exc).__name__,
+            "elapsed_ms": round((monotonic() - started) * 1000, 2),
+            "timeout_seconds": deadline,
+            "deadline_exceeded": timeout.expired(),
+        }
+        cause = exc
+        for _ in range(8):
+            if isinstance(cause, gaierror):
+                fields["dns_error"] = True
+                if isinstance(cause.errno, int):
+                    fields["dns_errno"] = cause.errno
+                break
+            next_cause = (
+                cause.orig
+                if isinstance(cause, DBAPIError)
+                else cause.__cause__ or cause.__context__
+            )
+            if not isinstance(next_cause, Exception) or next_cause is cause:
+                break
+            cause = next_cause
+        if cause is not exc:
+            fields["cause_type"] = type(cause).__name__
         logger.warning(
             "dependency.unavailable",
-            extra={
-                "event_fields": {
-                    "request_id": request_id,
-                    "dependency": name,
-                    "error_type": type(exc).__name__,
-                }
-            },
+            extra={"event_fields": fields},
         )
         return False
     return True

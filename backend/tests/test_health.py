@@ -1,4 +1,6 @@
 import asyncio
+import logging
+import socket
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -42,14 +44,20 @@ async def test_liveness_and_openapi_with_request_id(settings):
     [
         (None, 200, "ready"),
         ("database", 503, "not_ready"),
+        ("dns", 503, "not_ready"),
         ("cache", 503, "not_ready"),
         ("timeout", 503, "not_ready"),
     ],
 )
-async def test_readiness(settings, monkeypatch, failure, status_code, status):
+async def test_readiness(settings, monkeypatch, caplog, failure, status_code, status):
     async def database(_engine):
         if failure == "database":
             raise ConnectionError("example-internal-detail")
+        if failure == "dns":
+            try:
+                raise socket.gaierror(socket.EAI_NONAME, "example-internal-detail")
+            except socket.gaierror as exc:
+                raise ConnectionError("example-internal-detail") from exc
         if failure == "timeout":
             await asyncio.sleep(5)
 
@@ -59,15 +67,35 @@ async def test_readiness(settings, monkeypatch, failure, status_code, status):
 
     monkeypatch.setattr(health, "check_database", database)
     monkeypatch.setattr(health, "check_cache", cache)
+    logger = logging.Logger(health.logger.name)
+    logger.addHandler(caplog.handler)
+    monkeypatch.setattr(health, "logger", logger)
     app = create_app(settings)
     async with (
         app.router.lifespan_context(app),
         AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client,
     ):
-        response = await client.get("/api/v1/ready")
+        response = await client.get("/api/v1/ready", headers={"X-Request-ID": "readiness-check"})
         assert response.status_code == status_code
         assert response.json() == {"status": status}
         assert response.headers["cache-control"] == "no-store"
+        events = [record for record in caplog.records if record.msg == "dependency.unavailable"]
+        if failure is None:
+            assert events == []
+        else:
+            (event,) = events
+            fields = event.event_fields
+            assert fields["request_id"] == "readiness-check"
+            assert fields["dependency"] == ("cache" if failure == "cache" else "database")
+            assert fields["deadline_exceeded"] is (failure == "timeout")
+            assert fields["timeout_seconds"] == settings.readiness_timeout
+            assert fields["elapsed_ms"] >= 0
+            if failure == "dns":
+                assert fields["cause_type"] == "gaierror"
+                assert fields["dns_errno"] == socket.EAI_NONAME
+            assert "example-internal-detail" not in str(fields)
+            assert "example-internal-detail" not in response.text
+            assert event.exc_info is None
 
 
 async def test_global_errors_are_sanitized(settings):

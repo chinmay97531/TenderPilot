@@ -145,8 +145,9 @@ uv export --locked --only-group dev --no-emit-project --format requirements.txt 
 | `backend/.env` | `DATABASE_URL` | Required for FastAPI and, by default, Alembic. Format is `postgresql+asyncpg://USER:PASSWORD@HOST:PORT/DATABASE`. Percent-encode reserved characters in credentials. |
 | `backend/.env` | `MIGRATION_DATABASE_URL`, `DATABASE_SSL_MODE`, `DATABASE_SSL_ROOT_CERT` | Optional direct migration connection, TLS mode override, and custom CA path for verified TLS. |
 | `backend/.env` | `APP_ENV`, `APP_NAME`, `API_V1_PREFIX`, `LOG_LEVEL`, `CORS_ORIGINS` | Process environment, identity, versioned route prefix, log verbosity, and JSON array of exact allowed browser origins. |
-| `backend/.env` | `DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `DB_POOL_TIMEOUT`, `DB_CONNECT_TIMEOUT`, `DB_POOL_RECYCLE`, `READINESS_TIMEOUT` | Connection limits and timeouts in seconds. Pool limits apply per API process. |
-| `backend/.env` | `REDIS_URL`, `CACHE_CONNECT_TIMEOUT`, `CACHE_MAX_CONNECTIONS`, `CACHE_DEFAULT_TTL` | Cache URL, socket timeout, connection limit, and TTL in seconds. |
+| `backend/.env` | `DATABASE_CONNECT_TIMEOUT_SECONDS`, `DATABASE_QUERY_TIMEOUT_SECONDS`, `READINESS_TIMEOUT_SECONDS` | PostgreSQL handshake and authentication timeout, runtime database command timeout, and the readiness deadline for each dependency. |
+| `backend/.env` | `DATABASE_POOL_MODE`, `DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `DB_POOL_TIMEOUT`, `DB_POOL_RECYCLE` | Per-process SQLAlchemy connection reuse, pool limits, checkout wait in seconds, and connection recycle interval. |
+| `backend/.env` | `REDIS_URL`, `REDIS_CONNECT_TIMEOUT_SECONDS`, `REDIS_SOCKET_TIMEOUT_SECONDS`, `CACHE_MAX_CONNECTIONS`, `CACHE_DEFAULT_TTL` | Cache endpoint, separate connect and socket timeouts, connection limit, and TTL in seconds. |
 | `backend/.env` | `CELERY_BROKER_URL`, `CELERY_RESULT_BACKEND`, `CELERY_QUEUE`, `CELERY_WORKER_CONCURRENCY`, `CELERY_TASK_SOFT_TIME_LIMIT`, `CELERY_TASK_TIME_LIMIT`, `CELERY_TASK_MAX_RETRIES`, `CELERY_TASK_RETRY_DELAY` | Worker queue, runtime, retries, and endpoints. Local Valkey uses DB 0 for cache, DB 1 for the broker, and DB 2 for results. |
 | `backend/.env` | `AI_PROVIDER`, `LLM_MODEL`, `EMBEDDING_MODEL`, `AI_API_KEY`, `AI_REQUEST_TIMEOUT`, `AI_MAX_RETRIES` | Reserved AI configuration. Provider, models, and credentials may remain empty. |
 | `backend/.env` | `STORAGE_BACKEND`, `AWS_REGION`, `AWS_S3_BUCKET` | Reserved storage configuration. |
@@ -443,6 +444,14 @@ document-processing authorization before starting a paid analysis.
 [Evaluation](docs/architecture/ai-evaluation.md) ·
 [Verification](docs/architecture/phase-7-verification.md)
 
+## Document indexing and search
+
+The loopback preview supports versioned passage search over extracted tender
+documents. Enable `RAG_ENABLED=true` with the default offline mock provider,
+apply migration `0009_document_retrieval` to a local database, and start the
+existing document worker. See the [retrieval guide](docs/architecture/document-retrieval.md)
+for API routes, operator access, configurations, and verification.
+
 ## Accounts and eligibility
 
 Phase 8 adds account registration, cookie sessions, a resumable business
@@ -513,9 +522,23 @@ these paths and working directories.
 - For a port conflict, update `POSTGRES_PORT` or `VALKEY_PORT` in the root
   environment and update the host-mode backend URLs. Compose-profile applications
   continue using the container ports.
-- For a 503 from readiness, inspect structured API logs and `docker compose ps`.
-  Check the database name, login, TLS mode, and cache URL. Docker's initial
-  PostgreSQL credentials apply when the named volume is first initialized.
+- For a 503 from readiness, find the `dependency.unavailable` log for the response
+  request ID in the backend process's stderr. Uvicorn access logging is separate.
+  It identifies the failed PostgreSQL or Valkey check, the exception
+  type, elapsed time, and whether the readiness deadline expired. A
+  `dns_error` points to hostname resolution from the API process. Check the
+  service hostname and that its DNS zone is reachable from that process.
+- For a readiness deadline failure, measure a fresh process and a warm
+  connection separately. The readiness budget includes SQLAlchemy's first
+  connection setup, `SELECT 1`, and connection cleanup. Choose
+  `READINESS_TIMEOUT_SECONDS` from measured cold checks and keep the probe
+  client timeout above the server budget. The frontend readiness request
+  allows 25 seconds.
+- Host-mode backend and Alembic commands run from `backend/` and read
+  `backend/.env`. Process environment variables take precedence. The local
+  Compose backend profile overrides service URLs with its Docker service names.
+  Use host mode or inject cloud URLs in the deployment environment for cloud
+  services. The readiness probe checks the runtime database and cache.
 - For a browser connection error, check the API URL and exact origin spelling
   in `CORS_ORIGINS`. Rebuild the frontend when its production API URL changes.
 - If a restricted local environment blocks Turbopack's build subprocess from

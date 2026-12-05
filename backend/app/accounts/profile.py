@@ -135,6 +135,7 @@ class BusinessInfo(Input):
     name: Label | None = None
     description: Annotated[str, Field(max_length=1000)] | None = None
     business_type: BusinessType = "individual"
+    registration_stage: Literal["unknown", "planning", "not_registered", "registered"] = "unknown"
     industry: Label | None = None
     activities: Labels = Field(default_factory=list)
     locations: Labels = Field(default_factory=list)
@@ -205,7 +206,9 @@ def profile_view(
     updated_at: datetime | None = None,
 ) -> ProfileView:
     sections = {
-        "business": bool(data.business.name or data.completed),
+        "business": bool(
+            data.business.name or data.completed or data.business.registration_stage != "unknown"
+        ),
         "registrations": any(item.status != "unknown" for item in data.registrations),
         "capabilities": bool(
             data.capabilities.products

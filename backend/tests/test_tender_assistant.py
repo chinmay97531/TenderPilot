@@ -18,7 +18,7 @@ from test_phase8_accounts import ORIGIN, register_and_login, settings
 from test_retrieval import page, version_for
 
 from app.assistant.agent import run
-from app.assistant.evidence import EvidenceScope
+from app.assistant.evidence import EvidenceScope, relevant
 from app.db.models.assistant import AssistantCitation, AssistantMessage
 from app.db.models.tender import Tender, TenderDocument
 from app.db.session import create_database_engine
@@ -145,6 +145,7 @@ async def test_expanded_retrieval_and_offline_assistant(isolated_settings):
                 )
                 assert recalls[-1] > 0.5
         hits = 0
+        misses = set()
         latency = []
         tools = 0
         for _, expected, questions in CASES:
@@ -153,7 +154,19 @@ async def test_expanded_retrieval_and_offline_assistant(isolated_settings):
                 result = await run(EvidenceScope(sessions, cfg, tender, question))
                 latency.append((monotonic() - started) * 1000)
                 tools += result.usage.get("tool_calls", 0)
-                hits += any(expected == item.passage for item in result.answer.citations)
+                supported = any(expected == item.passage for item in result.answer.citations)
+                hits += supported
+                if not supported:
+                    misses.add(question)
+                    async with sessions() as session:
+                        ranked = await retrieve(
+                            session, cfg, tender, SearchInput(query=question, top_k=8), provider
+                        )
+                    print(
+                        f"missing support: {question!r}, "
+                        f"top_8={any(expected in row.content for row in ranked)}, "
+                        f"accepted_by_filter={relevant(question, expected)}"
+                    )
                 for citation in result.answer.citations:
                     assert citation.tender_id == tender and citation.version_id == version
                     assert CASES[citation.page_start - 1][1] == citation.passage
@@ -168,7 +181,16 @@ async def test_expanded_retrieval_and_offline_assistant(isolated_settings):
             f"tool_calls={tools}, median_ms={median(latency):.2f}, "
             "measured_provider_tokens=unavailable"
         )
-        assert hits >= 22 and no_answer == len(UNANSWERED)
+        assert hits >= 32 and no_answer == len(UNANSWERED)
+        assert misses.isdisjoint(
+            {
+                "What is a disqualification risk?",
+                "Do cartons need a serial number?",
+                "Is a waterproof packing list required?",
+                "Where is the acceptance inspection?",
+                "When does inspection follow commissioning?",
+            }
+        )
 
         async with sessions.begin() as session:
             await version_for(session, document, [page(1, "New version waiting for extraction")], 2)

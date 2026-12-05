@@ -268,6 +268,26 @@ export function Onboarding({ account }: { account: UserAccount }) {
                 ))}
               </select>
             </label>
+            <label className="block">
+              Business registration stage
+              <select
+                className="control block w-full"
+                value={basic.registration_stage ?? 'unknown'}
+                onChange={(event) =>
+                  adjust('business', {
+                    ...basic,
+                    registration_stage: event.target.value as NonNullable<
+                      Profile['business']['registration_stage']
+                    >,
+                  })
+                }
+              >
+                <option value="unknown">Unknown or prefer to leave blank</option>
+                <option value="planning">Planning to register</option>
+                <option value="not_registered">Currently unregistered</option>
+                <option value="registered">Registered business</option>
+              </select>
+            </label>
             <Text
               title="Business name"
               value={basic.name}

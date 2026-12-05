@@ -7,6 +7,8 @@ from typing import Literal
 
 from app.accounts.profile import ProfileData, Registration, Status
 from app.eligibility.rules import (
+    NUMBER_FIELDS,
+    ActionCategory,
     ChecklistItem,
     Expression,
     Finding,
@@ -16,9 +18,10 @@ from app.eligibility.rules import (
     RoadmapStep,
     Rule,
     RuleSet,
+    numeric_threshold,
 )
 
-VERSION = "phase8-v1"
+VERSION = "phase9-v1"
 State = Literal["yes", "no", "unknown", "review", "na"]
 NUMERIC = {"gt": gt, "gte": ge, "lt": lt, "lte": le}
 
@@ -90,7 +93,7 @@ def apply_rule(expr: Expression, data: ProfileData, on: date) -> Decision:
         fact = presence(observed, record.expires_on, when)
         if expr.op == "exists" or fact.state == "unknown":
             return fact
-        actual: str | Decimal | int | list[str] | None = (
+        actual: str | Decimal | int | date | list[str] | None = (
             "available" if fact.state == "yes" else "not_available"
         )
     elif field == "certification":
@@ -124,7 +127,7 @@ def apply_rule(expr: Expression, data: ProfileData, on: date) -> Decision:
             (flag for flag in flags if flag.state == "yes"),
             next((flag for flag in flags if flag.state == "unknown"), flags[0]),
         )
-    elif field == "turnover_average":
+    elif field in {"turnover_average", "turnover_minimum"}:
         if not expr.years:
             return Decision("review", "The financial years or averaging basis are not established.")
         by_year = {item.start_year: item.turnover_inr for item in data.financials.turnover}
@@ -132,7 +135,25 @@ def apply_rule(expr: Expression, data: ProfileData, on: date) -> Decision:
         if missing:
             years = ", ".join(f"{year}–{year + 1}" for year in missing)
             return Decision("unknown", f"Add turnover for financial years {years}.")
-        actual = sum((by_year[year] for year in expr.years), Decimal(0)) / len(expr.years)
+        values = [by_year[year] for year in expr.years]
+        actual = (
+            min(values) if field == "turnover_minimum" else sum(values, Decimal(0)) / len(values)
+        )
+    elif field == "completed_projects":
+        if not expr.scope or not data.experience.completed_projects:
+            return Decision(
+                "unknown", "Add completed contracts and confirm their applicable scope."
+            )
+        matches = [
+            entry
+            for entry in data.experience.completed_projects
+            if entry.scope.casefold() == expr.scope.casefold()
+            and (not expr.period_start or entry.completed_on >= expr.period_start)
+            and entry.completed_on <= when
+        ]
+        if not matches:
+            return Decision("review", "Confirm project similarity or add missing project details.")
+        actual = len(matches)
     elif field in {"oem", "authorized_reseller", "audited_statements", "turnover_certificates"}:
         status_value: Status = {
             "oem": data.capabilities.oem,
@@ -148,6 +169,10 @@ def apply_rule(expr: Expression, data: ProfileData, on: date) -> Decision:
         actual = {
             "business_type": data.business.business_type,
             "emd_budget": data.financials.emd_budget_inr,
+            "working_capital": data.financials.working_capital_inr,
+            "net_worth": data.financials.net_worth_inr,
+            "established_on": data.business.established_on,
+            "delivery_locations": data.capabilities.delivery_locations,
             "relevant_years": data.experience.relevant_years,
             "operation_years": data.experience.operation_years,
             "products": data.capabilities.products,
@@ -157,10 +182,33 @@ def apply_rule(expr: Expression, data: ProfileData, on: date) -> Decision:
         }.get(field)
     if actual is None or actual == []:
         return Decision("unknown", "Add the requested declaration to the profile.")
-    if expr.op in NUMERIC:
-        if isinstance(actual, list) or expr.value is None or isinstance(expr.value, (list, bool)):
-            return Decision("review", "This numeric comparison needs a reviewed threshold.")
-        passed = NUMERIC[expr.op](Decimal(actual), Decimal(expr.value))
+    if (
+        expr.op in NUMERIC
+        or expr.op == "between"
+        or (
+            expr.op in {"equals", "not_equals"}
+            and (field in NUMBER_FIELDS or isinstance(actual, date))
+        )
+    ):
+        if isinstance(actual, list) or expr.value is None:
+            return Decision("review", "This comparison needs a reviewed threshold.")
+        operands = expr.value if isinstance(expr.value, list) else [expr.value]
+        if isinstance(actual, date):
+            observed_number = Decimal(actual.toordinal())
+            bounds = [Decimal(date.fromisoformat(str(item)).toordinal()) for item in operands]
+        else:
+            observed_number = Decimal(actual)
+            bounds = [numeric_threshold(item, expr.unit) for item in operands]
+        if expr.op == "between":
+            passed = bounds[0] <= observed_number <= bounds[1]
+        elif expr.op in {"equals", "not_equals"}:
+            passed = (observed_number == bounds[0]) == (expr.op == "equals")
+        else:
+            passed = NUMERIC[expr.op](observed_number, bounds[0])
+        if field == "completed_projects" and not passed:
+            return Decision(
+                "review", "Confirm completeness and similarity of declared projects.", str(actual)
+            )
     elif expr.op == "in" and isinstance(expr.value, list):
         passed = str(actual).casefold() in {value.casefold() for value in expr.value}
     elif expr.op == "contains" and isinstance(actual, list):
@@ -196,8 +244,12 @@ def describe(expr: Expression) -> str | None:
     if expr.certification_kind:
         field += " " + expr.certification_kind + (f" for {expr.scope}" if expr.scope else "")
     if isinstance(expr.value, list):
-        return field + ": " + ", ".join(expr.value)
-    return field + (f": {expr.value}" if expr.value is not None else "")
+        return field + ": " + ", ".join(expr.value) + (f" {expr.unit}" if expr.unit else "")
+    return (
+        field
+        + (f": {expr.value}" if expr.value is not None else "")
+        + (f" {expr.unit}" if expr.unit else "")
+    )
 
 
 def assess_rule(rule: Rule, profile: ProfileData, on: date) -> Finding:
@@ -250,6 +302,15 @@ def assess_rule(rule: Rule, profile: ProfileData, on: date) -> Finding:
         "source_incomplete": "Consult the latest complete tender documents.",
         "source_conflict": "Verify the conflicting clauses and the current corrigenda.",
     }
+    action_category: ActionCategory
+    if state == "information_required":
+        action_category = "missing_profile_information"
+    elif state in {"conditional", "manual_review_required", "source_incomplete", "source_conflict"}:
+        action_category = "verification_required"
+    elif rule.classification == "mandatory" and state != "not_applicable":
+        action_category = "mandatory_requirement"
+    else:
+        action_category = "optional_preparation"
     return Finding(
         id=rule.id,
         title=rule.title,
@@ -261,6 +322,8 @@ def assess_rule(rule: Rule, profile: ProfileData, on: date) -> Finding:
         declared=decision.value,
         explanation=decision.detail,
         next_action=actions[state],
+        action_category=action_category,
+        missing_information=decision.detail if state == "information_required" else None,
         exemption=exemption,
         evidence=evidence,
         resolvable=True
@@ -279,14 +342,21 @@ def readiness_only(expr: Expression) -> bool:
     )
 
 
-def assess(review: RuleSet, profile: ProfileData, on: date, deadline: date | None) -> Result:
+def assess(
+    review: RuleSet,
+    profile: ProfileData,
+    on: date,
+    deadline: date | None,
+    *,
+    require_readiness: bool = False,
+) -> Result:
     findings = [assess_rule(rule, profile, on) for rule in review.rules]
     gates = [
         row
         for rule, row in zip(review.rules, findings, strict=True)
         if row.classification != "optional"
         and row.status != "not_applicable"
-        and not readiness_only(rule.expression)
+        and (require_readiness or not readiness_only(rule.expression))
     ]
     statuses = {row.status for row in gates}
     overall: Overall

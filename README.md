@@ -459,6 +459,13 @@ document citations and account-owned conversation history. See the
 [assistant and evaluation guide](docs/architecture/tender-assistant.md)
 for local setup, guarded external evaluation, and benchmark commands.
 
+## Reviewed private tender eligibility
+
+The authorized preview can compare an owned business profile with verified
+requirements and explain the result using cited documents. Candidate
+extraction requires administrator review before any rule is evaluated.
+See the [Phase 9 setup, API and evaluation guide](docs/architecture/private-eligibility.md).
+
 ## Accounts and eligibility
 
 Phase 8 adds account registration, cookie sessions, a resumable business

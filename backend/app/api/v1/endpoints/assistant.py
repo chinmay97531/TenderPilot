@@ -13,12 +13,13 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.accounts.security import CurrentUser, Session, protect_write, rate_limit
 from app.assistant import repository
-from app.assistant.agent import run
+from app.assistant.agent import RunResult, run
 from app.assistant.evidence import SUSPICIOUS, EvidenceScope, topics
 from app.assistant.schemas import Answer, ConversationView, MessageInput, MessageView, NameInput
 from app.core.config import Settings
 from app.db.models.assistant import Conversation
 from app.db.models.tender import Tender
+from app.eligibility.local_assessment import AccountAssessmentContext
 from app.retrieval.provider import EmbeddingError
 
 router = APIRouter(dependencies=[Depends(protect_write)])
@@ -196,9 +197,11 @@ async def send(
     if message is None:
         raise HTTPException(409, problem)
     ident = message.id
+    user_id = user.user.id
     await session.commit()
     sessions = request.app.state.sessions
     question = contextual_question(body.question, previous)
+    eligibility = AccountAssessmentContext(sessions, user_id, tender_id)
 
     async def generate() -> AsyncIterator[str]:
         async def answer() -> Answer | None:
@@ -210,8 +213,29 @@ async def send(
                         tender_id,
                         question,
                         external=cfg.assistant_provider == "openai",
+                        eligibility=eligibility,
                     )
-                    result = await run(scope)
+                    if (
+                        "eligibility assessment" in body.question.casefold()
+                        and not SUSPICIOUS.search(body.question)
+                    ):
+                        explanation = await eligibility.explanation()
+                        response = Answer(
+                            answer=(
+                                "This explanation uses your deterministic eligibility assessment."
+                                if explanation
+                                else "Run an assessment against verified rules."
+                            ),
+                            status="answered"
+                            if explanation and not explanation.stale
+                            else "insufficient_evidence",
+                            next_actions=explanation.actions if explanation else [],
+                            assessment_status=explanation.status if explanation else None,
+                            assessment_sources=explanation.citations if explanation else [],
+                        )
+                        result = RunResult(response, {"requests": 0, "tool_calls": 0})
+                    else:
+                        result = await run(scope)
                     return await repository.finish(sessions, ident, tender_id, cfg, result)
 
         task = asyncio.create_task(answer())

@@ -78,6 +78,21 @@ export function AnswerView({ answer, tender }: { answer: Answer; tender: string 
           ))}
         </ul>
       )}
+      {answer.assessment_status && (
+        <p>Assessment · {answer.assessment_status.replaceAll('_', ' ')}</p>
+      )}
+      {answer.assessment_sources?.map(
+        (source, index) =>
+          source.url.startsWith('/development/tenders/' + tender + '/documents/') && (
+            <Link
+              className="block text-primary underline"
+              key={source.url + index}
+              href={source.url}
+            >
+              {source.title} · Page {source.page}
+            </Link>
+          ),
+      )}
       {answer.next_actions.map((action) => (
         <p className="text-muted-foreground" key={action}>
           {action}
@@ -87,13 +102,13 @@ export function AnswerView({ answer, tender }: { answer: Answer; tender: string 
   );
 }
 
-export function TenderChat({ tender }: { tender: string }) {
+export function TenderChat({ tender, explain = false }: { tender: string; explain?: boolean }) {
   const base = '/development/tenders/' + tender + '/assistant/data/';
   const [status, setStatus] = useState<z.output<typeof statusSchema> | null>(null);
   const [list, setList] = useState<Conversation[]>([]);
   const [active, setActive] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(explain ? 'Explain my eligibility assessment' : '');
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [prompt, setPrompt] = useState('');
   const [error, setError] = useState('');

@@ -41,6 +41,7 @@ export type Profile = {
   business: {
     name: string | null;
     business_type: (typeof businessTypes)[number];
+    registration_stage?: 'unknown' | 'planning' | 'not_registered' | 'registered';
     industry: string | null;
     description: string | null;
     activities: string[];

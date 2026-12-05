@@ -28,7 +28,14 @@ async function bridge(request: NextRequest, context: Context) {
   const { id, segments = [] } = await context.params;
   const [collection, conversation, suffix] = segments;
   const method = request.method;
+  const eligibility =
+    collection === 'eligibility' &&
+    ((segments.length === 1 && ['GET', 'POST'].includes(method)) ||
+      (segments.length === 2 &&
+        ['history', 'requirements'].includes(conversation) &&
+        method === 'GET'));
   const allowed =
+    eligibility ||
     (collection === 'status' && segments.length === 1 && method === 'GET') ||
     (collection === 'conversations' && segments.length === 1 && ['GET', 'POST'].includes(method)) ||
     (collection === 'conversations' &&
@@ -61,8 +68,15 @@ async function bridge(request: NextRequest, context: Context) {
     return new Response(null, { status: 413, headers });
   }
   const target = new URL(
-    address + '/development/tenders/' + id + '/assistant/' + segments.join('/'),
+    address +
+      '/development/tenders/' +
+      id +
+      (eligibility ? '/' : '/assistant/') +
+      segments.join('/'),
   );
+  const assessmentId = request.nextUrl.searchParams.get('assessment_id');
+  if (eligibility && z.uuid().safeParse(assessmentId).success && assessmentId)
+    target.searchParams.set('assessment_id', assessmentId);
   const offset = request.nextUrl.searchParams.get('offset');
   if (offset && /^\d{1,4}$/.test(offset)) target.searchParams.set('offset', offset);
   try {

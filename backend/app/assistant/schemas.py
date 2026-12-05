@@ -4,6 +4,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from app.eligibility.rules import Citation as RuleCitation
+
 Status = Literal[
     "answered",
     "partially_answered",
@@ -72,6 +74,8 @@ class Answer(BaseModel):
     conflicts: list[str] = Field(default_factory=list)
     next_actions: list[str] = Field(default_factory=list)
     follow_up: list[str] = Field(default_factory=list)
+    assessment_status: str | None = None
+    assessment_sources: list[RuleCitation] = Field(default_factory=list)
 
 
 class ConversationView(BaseModel):

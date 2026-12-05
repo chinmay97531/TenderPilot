@@ -6,6 +6,7 @@ import { readDevelopmentTender } from '@/features/tenders/catalog-api';
 
 export default async function AssistantPage({
   params,
+  searchParams,
 }: PageProps<'/development/tenders/[id]/assistant'>) {
   const id = z.uuid().safeParse((await params).id);
   if (!id.success) notFound();
@@ -23,7 +24,7 @@ export default async function AssistantPage({
       </nav>
       <h1 className="text-3xl font-semibold">Tender assistant</h1>
       <p className="text-muted-foreground">{tender.title}</p>
-      <TenderChat tender={id.data} />
+      <TenderChat tender={id.data} explain={(await searchParams).explain === '1'} />
     </main>
   );
 }

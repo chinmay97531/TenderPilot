@@ -84,7 +84,7 @@ WITH versions AS (
       )
 ),
 keyword_candidates AS (
-    SELECT c.id,
+    SELECT c.id, c.ordinal,
       CASE WHEN :exact <> '' AND (c.normalized ~* :exact OR
                  c.section ~* :exact OR v.reference_number ~* :exact)
            THEN 1 ELSE 0 END AS exact_hit,
@@ -96,10 +96,10 @@ keyword_candidates AS (
       AND (c.search_vector @@ websearch_to_tsquery('simple', :words)
            OR lower(v.reference_number) = lower(:query)
            OR (:exact <> '' AND (c.normalized ~* :exact OR c.section ~* :exact)))
-    ORDER BY exact_hit DESC, rank DESC, c.id LIMIT :candidates
+    ORDER BY exact_hit DESC, rank DESC, c.ordinal, c.id LIMIT :candidates
 ),
 compatible AS MATERIALIZED (
-    SELECT c.id, e.embedding
+    SELECT c.id, c.ordinal, e.embedding
     FROM versions v JOIN document_chunks c ON c.version_id = v.id
     JOIN chunk_embeddings e ON e.chunk_id = c.id
     JOIN document_index_jobs j ON j.version_id = v.id
@@ -110,25 +110,27 @@ compatible AS MATERIALIZED (
       AND (:last IS NULL OR c.page_start <= :last)
 ),
 semantic_candidates AS (
-    SELECT id, embedding <=> :vector AS distance
-    FROM compatible ORDER BY distance, id LIMIT :candidates
+    SELECT id, ordinal, embedding <=> :vector AS distance
+    FROM compatible ORDER BY distance, ordinal, id LIMIT :candidates
 ),
 ranks AS (
-    SELECT id, 1.0 / (60 + row_number() OVER (ORDER BY exact_hit DESC, rank DESC, id)) AS score
+    SELECT id, ordinal,
+      1.0 / (60 + row_number() OVER (ORDER BY exact_hit DESC, rank DESC, ordinal, id)) AS score
     FROM keyword_candidates
     UNION ALL
-    SELECT id, 1.0 / (60 + row_number() OVER (ORDER BY distance, id)) AS score
+    SELECT id, ordinal,
+      1.0 / (60 + row_number() OVER (ORDER BY distance, ordinal, id)) AS score
     FROM semantic_candidates
 ),
 result AS (
-    SELECT id, sum(score) AS score FROM ranks GROUP BY id
-    ORDER BY score DESC, id LIMIT :top
+    SELECT id, min(ordinal) AS ordinal, sum(score) AS score FROM ranks GROUP BY id
+    ORDER BY score DESC, ordinal, id LIMIT :top
 )
 SELECT c.id AS chunk_id, c.section, c.page_start, c.page_end, c.content,
        v.id AS version_id, v.document_id, v.version_number, v.title AS document_name,
        v.document_type, v.reference_number AS tender_reference, r.score
 FROM result r JOIN document_chunks c ON c.id = r.id JOIN versions v ON v.id = c.version_id
-ORDER BY r.score DESC, c.id
+ORDER BY r.score DESC, r.ordinal, c.id
 """
 
 

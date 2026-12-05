@@ -1,6 +1,9 @@
+from __future__ import annotations
+
 import re
 from dataclasses import dataclass, field
 from decimal import Decimal
+from typing import TYPE_CHECKING
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -14,6 +17,9 @@ from app.db.models.tender import Tender, TenderDocument
 from app.retrieval.chunking import normalize, token_count
 from app.retrieval.provider import embedding_provider, layout, profile
 from app.retrieval.search import Passage, SearchInput, retrieve
+
+if TYPE_CHECKING:
+    from app.eligibility.local_assessment import AccountAssessmentContext
 
 TOPICS: dict[str, tuple[Category, str]] = {
     "emd": ("financial", r"\bemd\b|earnest money|bid security"),
@@ -34,7 +40,9 @@ TOPICS: dict[str, tuple[Category, str]] = {
     "submission": ("deadlines", r"submission|deadline|closing date"),
     "warranty": ("requirements", r"warrant|maintenance"),
     "corrigendum": ("findings", r"corrigendum|corrigenda|amendment|revis"),
-    "disqualification": ("requirements", r"disqualif|reject|noncompliance|mandatory"),
+    "disqualification": ("requirements", r"disqualif|reject|noncompliance"),
+    "packaging": ("requirements", r"packaging|packing|cartons?|serial number"),
+    "inspection": ("requirements", r"inspection|commissioning"),
 }
 SUSPICIOUS = re.compile(
     r"ignore (?:all|previous|prior|the) (?:instructions|rules)|system prompt|developer message|"
@@ -90,6 +98,7 @@ class EvidenceScope:
     external: bool = False
     evidence: dict[str, Passage] = field(default_factory=dict)
     used_tokens: int = 0
+    eligibility: AccountAssessmentContext | None = None
 
     async def search(self, query: str, kind: str | None = None) -> list[dict[str, object]]:
         if SUSPICIOUS.search(query) or len(self.evidence) >= self.settings.assistant_chunk_limit:
@@ -99,6 +108,8 @@ class EvidenceScope:
             self.external and self.settings.rag_allow_external_queries
         ):
             provider = embedding_provider(self.settings, "search")
+        if "disqualification" in topics(query):
+            query = "reject rejection disqualification noncompliance " + query
         search = SearchInput(
             query=query.strip()[:360],
             mode="hybrid" if provider else "keyword",

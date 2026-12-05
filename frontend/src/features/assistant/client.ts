@@ -30,6 +30,10 @@ export const answerSchema = z.object({
   conflicts: z.array(z.string()),
   next_actions: z.array(z.string()),
   follow_up: z.array(z.string()),
+  assessment_status: z.string().nullable().optional(),
+  assessment_sources: z
+    .array(z.object({ url: z.string(), title: z.string(), page: z.number() }))
+    .optional(),
 });
 export const conversationSchema = z.object({ id: z.uuid(), title: z.string() });
 export const messageSchema = z.object({

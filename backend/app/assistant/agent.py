@@ -104,6 +104,33 @@ def build_agent(model: Model, retries: int) -> Agent[EvidenceScope, ProposedAnsw
         """Check whether a current document has searchable extracted content."""
         return {"searchable": await ctx.deps.ready()}
 
+    @agent.tool
+    async def profile_outline(ctx: RunContext[EvidenceScope]) -> dict[str, str | int | None]:
+        """Read the current account's non-financial profile completeness in offline mode."""
+        scope = ctx.deps
+        return await scope.eligibility.profile() if scope.eligibility and not scope.external else {}
+
+    @agent.tool
+    async def verified_requirements(ctx: RunContext[EvidenceScope]) -> list[str]:
+        """List verified requirements for this tender in offline mode."""
+        scope = ctx.deps
+        return (
+            await scope.eligibility.requirements()
+            if scope.eligibility and not scope.external
+            else []
+        )
+
+    @agent.tool
+    async def deterministic_assessment(
+        ctx: RunContext[EvidenceScope], recalculate: bool = False
+    ) -> dict[str, object]:
+        """Read the owned assessment or calculate a bounded offline preview without saving it."""
+        scope = ctx.deps
+        if not scope.eligibility or scope.external:
+            return {}
+        result = await scope.eligibility.explanation(recalculate=recalculate)
+        return result.model_dump(mode="json") if result else {}
+
     return agent
 
 

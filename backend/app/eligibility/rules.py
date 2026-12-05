@@ -15,6 +15,7 @@ Operator = Literal[
     "gte",
     "lt",
     "lte",
+    "between",
     "in",
     "contains",
     "exists",
@@ -36,6 +37,12 @@ FieldName = Literal[
     "dpiit_proof",
     "emd_budget",
     "turnover_average",
+    "turnover_minimum",
+    "net_worth",
+    "working_capital",
+    "established_on",
+    "completed_projects",
+    "delivery_locations",
     "relevant_years",
     "operation_years",
     "certification",
@@ -55,6 +62,30 @@ Category = Literal[
 ]
 Classification = Literal["mandatory", "optional", "conditional"]
 
+MONEY_FIELDS = frozenset(
+    {"emd_budget", "turnover_average", "turnover_minimum", "net_worth", "working_capital"}
+)
+NUMBER_FIELDS = MONEY_FIELDS | frozenset(
+    {
+        "relevant_years",
+        "operation_years",
+        "government_contracts",
+        "private_contracts",
+        "completed_projects",
+    }
+)
+COMPARISONS = frozenset({"gt", "gte", "lt", "lte", "between"})
+Unit = Literal["INR", "lakh", "crore", "years", "count"]
+
+
+def numeric_threshold(value: Scalar, unit: Unit | None) -> Decimal:
+    if isinstance(value, bool):
+        raise ValueError("A numeric threshold is required")
+    number = Decimal(value)
+    if not number.is_finite() or number < 0 or number > 10**18:
+        raise ValueError("Threshold must be finite, nonnegative and within range")
+    return number * {"lakh": 100_000, "crore": 10_000_000}.get(unit or "", 1)
+
 
 class Expression(Input):
     op: Operator
@@ -65,6 +96,8 @@ class Expression(Input):
     certification_kind: Short | None = None
     scope: Short | None = None
     as_of: date | None = None
+    period_start: date | None = None
+    unit: Unit | None = None
 
     @model_validator(mode="after")
     def validate_structure(self) -> "Expression":
@@ -76,24 +109,35 @@ class Expression(Input):
                 raise ValueError("Conditional rules require exactly a condition and an obligation")
         elif self.op != "manual" and (not self.field or self.children):
             raise ValueError("A comparison requires one profile field")
-        if self.op in {"gt", "gte", "lt", "lte"}:
-            if self.field not in {
-                "emd_budget",
-                "turnover_average",
-                "relevant_years",
-                "operation_years",
-                "government_contracts",
-                "private_contracts",
-            }:
-                raise ValueError("Numeric operators require a numerical field")
-            if self.value is None or isinstance(self.value, (list, bool)):
-                raise ValueError("A numeric threshold is required")
+        if self.unit in {"INR", "lakh", "crore"} and self.field not in MONEY_FIELDS:
+            raise ValueError("Currency units require a monetary profile field")
+        if self.period_start and (
+            self.field != "completed_projects" or self.as_of and self.period_start > self.as_of
+        ):
+            raise ValueError("A project period must be ordered")
+        typed = self.op in COMPARISONS or (
+            self.op in {"equals", "not_equals"}
+            and (self.field in NUMBER_FIELDS or self.field == "established_on")
+        )
+        if typed:
+            if self.field not in NUMBER_FIELDS and self.field != "established_on":
+                raise ValueError("Ordered comparison requires a number or date")
+            operands = self.value if isinstance(self.value, list) else [self.value]
+            if len(operands) != (2 if self.op == "between" else 1) or None in operands:
+                raise ValueError("Provide the required comparison bounds")
             try:
-                number = Decimal(self.value)
-            except Exception:
-                raise ValueError("Invalid numerical threshold") from None
-            if not number.is_finite() or number < 0:
-                raise ValueError("Threshold must be finite and nonnegative")
+                if self.field == "established_on":
+                    bounds = [
+                        Decimal(date.fromisoformat(str(item)).toordinal()) for item in operands
+                    ]
+                else:
+                    bounds = [
+                        numeric_threshold(item, self.unit) for item in operands if item is not None
+                    ]
+            except (ArithmeticError, ValueError):
+                raise ValueError("Invalid comparison threshold") from None
+            if len(bounds) == 2 and bounds[0] > bounds[1]:
+                raise ValueError("Lower bound must precede upper bound")
         if self.op == "in" and not isinstance(self.value, list):
             raise ValueError("Membership rules require an explicit list")
         if self.op in {"equals", "not_equals", "contains"} and (
@@ -105,7 +149,7 @@ class Expression(Input):
         ):
             raise ValueError("A valid-on-date comparison requires a certificate kind")
         if self.years and (
-            self.field != "turnover_average"
+            self.field not in {"turnover_average", "turnover_minimum"}
             or len(set(self.years)) != len(self.years)
             or any(not 1900 <= year <= 2199 for year in self.years)
         ):
@@ -115,9 +159,13 @@ class Expression(Input):
 
 class Citation(Input):
     title: Short
-    url: str = Field(pattern=r"^https://[a-zA-Z0-9]", max_length=1500)
+    url: str = Field(
+        pattern=r"^(https://[a-zA-Z0-9]|/development/tenders/[0-9a-f-]{36}/documents/"
+        r"[0-9a-f-]{36}/[0-9a-f-]{36}\?page=[1-9][0-9]*$)",
+        max_length=1500,
+    )
     page: int = Field(ge=1, le=1000)
-    quote: str = Field(min_length=8, max_length=500)
+    quote: str = Field(min_length=8, max_length=900)
 
 
 class Rule(Input):
@@ -178,6 +226,12 @@ Overall = Literal[
 PreparationStatus = Literal[
     "not_started", "in_progress", "available", "needs_verification", "not_applicable"
 ]
+ActionCategory = Literal[
+    "mandatory_requirement",
+    "missing_profile_information",
+    "verification_required",
+    "optional_preparation",
+]
 
 
 class Finding(Input):
@@ -191,6 +245,8 @@ class Finding(Input):
     declared: str | None
     explanation: str
     next_action: str
+    action_category: ActionCategory | None = None
+    missing_information: str | None = None
     resolvable: bool | None = None
     exemption: Short | None = None
     evidence: list[Citation]

@@ -1,19 +1,29 @@
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 
 from app.accounts.profile import ProfileView
 from app.accounts.schemas import Acknowledgment
-from app.accounts.security import CurrentUser, Session, protect_write
+from app.accounts.security import CurrentUser, Session, configuration, protect_write
+from app.alerts.schemas import (
+    NotificationView,
+    PreparationSummary,
+    SavedSearchView,
+    SavedTenderView,
+)
+from app.alerts.service import list_saved, preparation_summaries, track_saved, untrack_saved
+from app.api.v1.endpoints.alerts import _notice, _search_view
 from app.api.v1.endpoints.profile import view
+from app.core.config import Settings
 from app.db.models.account import EligibilityAssessment, SavedTender
+from app.db.models.alerts import Notification, SavedSearch
 from app.db.models.tender import Tender
-from app.eligibility.recommendations import Recommendation, recommendations
+from app.eligibility.recommendations import Recommendation, cached_recommendations
 from app.eligibility.repository import (
     current_releases,
     fingerprint,
@@ -22,7 +32,6 @@ from app.eligibility.repository import (
     public_tender,
 )
 from app.eligibility.rules import Result
-from app.repositories.tenders import tender_rows
 from app.schemas.tenders import TenderSummary
 
 router = APIRouter(tags=["account workspace"], dependencies=[Depends(protect_write)])
@@ -42,35 +51,25 @@ class AssessmentSummary(BaseModel):
 
 class Dashboard(BaseModel):
     profile: ProfileView
-    saved: list[TenderSummary]
+    saved: list[SavedTenderView]
     upcoming: list[TenderSummary]
     recommendations: list[Recommendation]
     assessments: list[AssessmentSummary]
-
-
-async def read_saved(session: Session, user_id: UUID, offset: int = 0) -> list[TenderSummary]:
-    rows = (
-        (
-            await session.execute(
-                tender_rows()
-                .join(SavedTender, SavedTender.tender_id == Tender.id)
-                .where(SavedTender.user_id == user_id)
-                .order_by(SavedTender.created_at.desc(), Tender.id)
-                .offset(offset)
-                .limit(20)
-            )
-        )
-        .mappings()
-        .all()
-    )
-    return [TenderSummary.model_validate(row) for row in rows]
+    preparations: list[PreparationSummary]
+    searches: list[SavedSearchView]
+    notices: list[NotificationView]
+    unread: int
 
 
 @router.get("/saved-tenders")
 async def saved(
-    principal: CurrentUser, session: Session, offset: Offset = 0
-) -> list[TenderSummary]:
-    return await read_saved(session, principal.user.id, offset)
+    principal: CurrentUser,
+    session: Session,
+    offset: Offset = 0,
+    sort: Annotated[Literal["saved", "deadline", "relevance"], Query()] = "saved",
+    status: Annotated[Literal["active", "expired", "cancelled", "unknown"] | None, Query()] = None,
+) -> list[SavedTenderView]:
+    return await list_saved(session, principal.user.id, offset=offset, sort=sort, status=status)
 
 
 @router.get("/saved-tenders/{tender_id}", response_model=dict[str, bool])
@@ -83,12 +82,13 @@ async def saved_status(
 
 @router.put("/saved-tenders/{tender_id}")
 async def save_tender(tender_id: UUID, principal: CurrentUser, session: Session) -> Acknowledgment:
-    await public_tender(session, tender_id)
+    tender = await public_tender(session, tender_id)
     await session.execute(
         insert(SavedTender)
         .values(tender_id=tender_id, user_id=principal.user.id)
         .on_conflict_do_nothing()
     )
+    await track_saved(session, principal.user.id, tender)
     await session.commit()
     return Acknowledgment()
 
@@ -103,19 +103,39 @@ async def unsave_tender(
             SavedTender.tender_id == tender_id,
         )
     )
+    await untrack_saved(session, principal.user.id, tender_id)
     await session.commit()
     return Acknowledgment()
 
 
 @router.get("/recommendations")
-async def recommend(principal: CurrentUser, session: Session) -> list[Recommendation]:
-    return await recommendations(session, await get_profile(session, principal.user.id))
+async def recommend(
+    request: Request,
+    principal: CurrentUser,
+    session: Session,
+    settings: Annotated[Settings, Depends(configuration)],
+    offset: Offset = 0,
+    limit: Annotated[int, Query(ge=1, le=20)] = 10,
+) -> list[Recommendation]:
+    return await cached_recommendations(
+        session,
+        await get_profile(session, principal.user.id),
+        request.app.state.cache,
+        settings,
+        offset=offset,
+        limit=limit,
+    )
 
 
 @router.get("/account-dashboard")
-async def dashboard(principal: CurrentUser, session: Session) -> Dashboard:
+async def dashboard(
+    request: Request,
+    principal: CurrentUser,
+    session: Session,
+    settings: Annotated[Settings, Depends(configuration)],
+) -> Dashboard:
     profile = await get_profile(session, principal.user.id)
-    entries = await read_saved(session, principal.user.id)
+    entries = await list_saved(session, principal.user.id)
     recent: list[AssessmentSummary] = []
     if profile:
         rows = (
@@ -130,8 +150,6 @@ async def dashboard(principal: CurrentUser, session: Session) -> Dashboard:
             )
         ).all()
         assessment_ids = [row.id for row, _ in rows]
-        from sqlalchemy import func
-
         from app.db.models.account import ChecklistProgress
 
         readiness = {
@@ -152,8 +170,13 @@ async def dashboard(principal: CurrentUser, session: Session) -> Dashboard:
         )
         for row, tender in rows:
             release = releases.get(tender.id)
-            if not release or release.id != row.release_id or not opportunity(tender):
+            if not opportunity(tender):
                 continue
+            current = (
+                release is not None
+                and release.id == row.release_id
+                and row.fingerprint == fingerprint(profile, release, tender)
+            )
             result = Result.model_validate(row.result)
             recent.append(
                 AssessmentSummary(
@@ -161,7 +184,7 @@ async def dashboard(principal: CurrentUser, session: Session) -> Dashboard:
                     tender_title=tender.title,
                     assessment_id=row.id,
                     overall=result.overall,
-                    stale=row.fingerprint != fingerprint(profile, release, tender),
+                    stale=not current,
                     gaps=sum(
                         finding.status in {"not_satisfied", "information_required", "conditional"}
                         for finding in result.findings
@@ -172,19 +195,48 @@ async def dashboard(principal: CurrentUser, session: Session) -> Dashboard:
             )
     upcoming = sorted(
         (
-            item
+            item.tender
             for item in entries
-            if item.closes_at
-            and item.closes_at > datetime.now(UTC)
-            and item.status == "active"
-            and item.tender_type != "reverse_auction"
+            if item.tender.closes_at
+            and item.tender.closes_at > datetime.now(UTC)
+            and item.tender.status == "active"
+            and item.tender.tender_type != "reverse_auction"
         ),
         key=lambda item: item.closes_at or datetime.max.replace(tzinfo=UTC),
+    )
+    searches = [
+        _search_view(row)
+        for row in await session.scalars(
+            select(SavedSearch)
+            .where(SavedSearch.user_id == principal.user.id)
+            .order_by(SavedSearch.created_at.desc())
+            .limit(8)
+        )
+    ]
+    notices = [
+        _notice(row)
+        for row in await session.scalars(
+            select(Notification)
+            .where(Notification.user_id == principal.user.id)
+            .order_by(Notification.created_at.desc())
+            .limit(5)
+        )
+    ]
+    unread = await session.scalar(
+        select(func.count())
+        .select_from(Notification)
+        .where(Notification.user_id == principal.user.id, Notification.read_at.is_(None))
     )
     return Dashboard(
         profile=view(profile),
         saved=entries,
         upcoming=upcoming,
-        recommendations=await recommendations(session, profile),
+        recommendations=await cached_recommendations(
+            session, profile, request.app.state.cache, settings
+        ),
         assessments=recent,
+        preparations=await preparation_summaries(session, profile),
+        searches=searches,
+        notices=notices,
+        unread=unread or 0,
     )

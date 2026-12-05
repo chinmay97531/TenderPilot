@@ -457,6 +457,13 @@ preparation report. Apply migration `0012_bid_preparation` on an isolated
 local database. See the
 [Phase 10 preparation guide](docs/architecture/bid-preparation.md).
 
+## Recommendations and alerts
+
+The account workspace can rank public tenders from saved interests, keep
+saved searches, and show in-app alerts for matches, deadlines, and review
+changes. Apply migration `0013_alerts` on an isolated local database. See the
+[Phase 11 recommendations guide](docs/architecture/recommendations-alerts.md).
+
 ## Accounts and eligibility
 
 Phase 8 adds account registration, cookie sessions, a resumable business

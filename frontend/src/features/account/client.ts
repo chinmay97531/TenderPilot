@@ -50,6 +50,7 @@ export async function accountRequest<T>(
     response = await fetch(base + path, init);
   }
   if (!response.ok) throw new AccountError(response.status);
+  if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
 }
 

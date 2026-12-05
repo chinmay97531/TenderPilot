@@ -1,0 +1,177 @@
+'use client';
+
+import Link from 'next/link';
+import { type FormEvent, useEffect, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { ErrorState } from '@/components/ui/error-state';
+import { LoadingState } from '@/components/ui/loading-state';
+import { accountRequest } from './client';
+import type { Notice, SavedSearch } from './workspace-home';
+
+type SearchRecord = SavedSearch & { filters: { q?: string | null; state?: string | null } };
+
+export function NotificationCenter() {
+  const [rows, setRows] = useState<Notice[]>();
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let here = true;
+    void accountRequest<Notice[]>('notifications')
+      .then((value) => {
+        if (here) setRows(value);
+      })
+      .catch((reason: Error) => {
+        if (here) setError(reason.message);
+      });
+    return () => {
+      here = false;
+    };
+  }, []);
+  async function mark(id?: string) {
+    if (id) await accountRequest('notifications/' + id + '/read', 'POST');
+    else await accountRequest('notifications/read', 'POST');
+    setRows(await accountRequest<Notice[]>('notifications'));
+  }
+  return (
+    <section className="space-y-4">
+      <h1 className="text-3xl font-semibold">Notification center</h1>
+      {error && <ErrorState message={error} />}
+      {!rows && !error && <LoadingState label="Loading notifications…" />}
+      {rows && !rows.length && (
+        <p className="text-sm text-muted-foreground">
+          Alerts for saved searches, deadlines, and changed tenders appear here.
+        </p>
+      )}
+      {rows && rows.length > 0 && (
+        <Button type="button" onClick={() => void mark()}>
+          Mark all as read
+        </Button>
+      )}
+      <ul className="space-y-3">
+        {rows?.map((notice) => (
+          <li className="surface space-y-1 p-4" key={notice.id}>
+            <p className="font-medium">{notice.title}</p>
+            <p>{notice.message}</p>
+            {notice.href && (
+              <Link className="text-primary underline" href={notice.href}>
+                Open tender
+              </Link>
+            )}
+            {!notice.read_at && (
+              <Button type="button" onClick={() => void mark(notice.id)}>
+                Mark as read
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export function SavedSearches() {
+  const [rows, setRows] = useState<SearchRecord[]>();
+  const [error, setError] = useState('');
+  async function load() {
+    setRows(await accountRequest<SearchRecord[]>('saved-searches'));
+  }
+  useEffect(() => {
+    let here = true;
+    void accountRequest<SearchRecord[]>('saved-searches')
+      .then((value) => {
+        if (here) setRows(value);
+      })
+      .catch((reason: Error) => {
+        if (here) setError(reason.message);
+      });
+    return () => {
+      here = false;
+    };
+  }, []);
+  async function create(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    if (!form.get('q') && !form.get('state') && !form.get('category')) {
+      setError('Add a keyword, state, or category.');
+      return;
+    }
+    setError('');
+    try {
+      await accountRequest('saved-searches', 'POST', {
+        name: form.get('name'),
+        notify: form.get('notify') === 'on',
+        filters: {
+          q: form.get('q') || null,
+          state: form.get('state') || null,
+          category: form.get('category') || null,
+        },
+      });
+      formElement.reset();
+      await load();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not save the search.');
+    }
+  }
+  return (
+    <section className="space-y-4">
+      <h1 className="text-3xl font-semibold">Saved searches</h1>
+      <form className="glass grid gap-3 p-5" onSubmit={(event) => void create(event)}>
+        <label>
+          Name
+          <input className="control block w-full" name="name" required maxLength={80} />
+        </label>
+        <label>
+          Keyword
+          <input className="control block w-full" name="q" maxLength={180} />
+        </label>
+        <label>
+          State
+          <input className="control block w-full" name="state" maxLength={120} />
+        </label>
+        <label>
+          Category
+          <input className="control block w-full" name="category" maxLength={180} />
+        </label>
+        <label>
+          <input name="notify" type="checkbox" defaultChecked /> Notify me in the app
+        </label>
+        <Button type="submit">Save search</Button>
+      </form>
+      {error && <ErrorState message={error} />}
+      {!rows && !error && <LoadingState label="Loading saved searches…" />}
+      {rows && !rows.length && (
+        <p className="text-sm text-muted-foreground">
+          A saved search watches the public catalog. Add a keyword, state, or category.
+        </p>
+      )}
+      <ul className="space-y-2">
+        {rows?.map((search) => (
+          <li className="surface flex flex-wrap items-center gap-3 p-4" key={search.id}>
+            <span>
+              {search.name}
+              {!search.enabled && ' · Disabled'}
+            </span>
+            <Button
+              type="button"
+              onClick={() =>
+                void accountRequest('saved-searches/' + search.id, 'PATCH', {
+                  enabled: !search.enabled,
+                }).then(load)
+              }
+            >
+              {search.enabled ? 'Disable' : 'Enable'}
+            </Button>
+            <Button
+              type="button"
+              onClick={() =>
+                void accountRequest('saved-searches/' + search.id, 'DELETE').then(load)
+              }
+            >
+              Delete
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

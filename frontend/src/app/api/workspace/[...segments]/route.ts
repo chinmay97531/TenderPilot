@@ -12,7 +12,13 @@ const routes: ReadonlyArray<[RegExp, string[]]> = [
   [/^auth\/sessions$/, ['GET']],
   [new RegExp('^auth/sessions/' + uuid + '$'), ['DELETE']],
   [/^business-profile$/, ['GET', 'PUT', 'DELETE']],
-  [/^(account-dashboard|recommendations|saved-tenders)$/, ['GET']],
+  [/^(account-dashboard|recommendations|saved-tenders|saved-searches|notifications)$/, ['GET']],
+  [/^saved-searches$/, ['POST']],
+  [/^notification-preferences$/, ['GET', 'PUT']],
+  [/^notifications\/unread-count$/, ['GET']],
+  [/^notifications\/read$/, ['POST']],
+  [new RegExp('^notifications/' + uuid + '/read$'), ['POST']],
+  [new RegExp('^saved-searches/' + uuid + '$'), ['PATCH', 'DELETE']],
   [new RegExp('^saved-tenders/' + uuid + '$'), ['GET', 'PUT', 'DELETE']],
   [new RegExp('^tenders/' + uuid + '/eligibility$'), ['GET', 'POST']],
   [new RegExp('^tenders/' + uuid + '/eligibility/history$'), ['GET']],
@@ -69,7 +75,7 @@ async function bridge(request: NextRequest, context: Context) {
   const configured = process.env.API_INTERNAL_BASE_URL;
   const base = configured ? parseApiBaseUrl(configured) : publicEnv.apiBaseUrl;
   const target = new URL(path, base + '/');
-  for (const key of ['offset', 'assessment_id']) {
+  for (const key of ['offset', 'assessment_id', 'sort', 'status', 'limit']) {
     const value = request.nextUrl.searchParams.get(key);
     if (value && value.length < 80) target.searchParams.set(key, value);
   }

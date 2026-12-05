@@ -12,6 +12,8 @@ export default async function AccountPage({
     parts.length > 1 ||
     ![
       'dashboard',
+      'notifications',
+      'searches',
       'login',
       'register',
       'onboarding',

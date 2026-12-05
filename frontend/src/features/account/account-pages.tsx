@@ -7,16 +7,10 @@ import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { AccountError, accountRequest } from './client';
-import {
-  accountNames,
-  accountTypes,
-  label,
-  type AssessmentSummary,
-  type ProfileView,
-  type Tender,
-  type UserAccount,
-} from './types';
+import { accountNames, accountTypes, type UserAccount } from './types';
+import { NotificationCenter, SavedSearches } from './alerts-center';
 import { Onboarding } from './onboarding';
+import { WorkspaceHome, type DashboardData } from './workspace-home';
 
 const authTitles: Record<string, string> = {
   login: 'Sign in',
@@ -26,13 +20,6 @@ const authTitles: Record<string, string> = {
   reset: 'Reset password',
 };
 type Session = { id: string; created_at: string; expires_at: string };
-type DashboardData = {
-  profile: ProfileView;
-  saved: Tender[];
-  upcoming: Tender[];
-  assessments: AssessmentSummary[];
-  recommendations: { tender: Tender; kind: string; reasons: string[] }[];
-};
 
 function AuthForm({ screen, next }: { screen: string; next: string }) {
   const router = useRouter();
@@ -326,26 +313,6 @@ function Settings({ user }: { user: UserAccount }) {
   );
 }
 
-function TenderLinks({ entries, empty }: { entries: Tender[]; empty: string }) {
-  if (!entries.length) return <p className="text-sm text-muted-foreground">{empty}</p>;
-  return (
-    <ul className="grid gap-2">
-      {entries.map((tender) => (
-        <li key={tender.id}>
-          <Link className="text-primary hover:underline" href={'/tenders/' + tender.id}>
-            {tender.title}
-          </Link>
-          {tender.closes_at && (
-            <p className="text-sm text-muted-foreground">
-              Closes {new Date(tender.closes_at).toLocaleDateString()}
-            </p>
-          )}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 function Dashboard({ user }: { user: UserAccount }) {
   const [data, setData] = useState<DashboardData>();
   const [error, setError] = useState('');
@@ -368,79 +335,7 @@ function Dashboard({ user }: { user: UserAccount }) {
       <p>Signed in as {user.full_name}</p>
       {error && <ErrorState message={error} />}
       {!data && !error && <LoadingState label="Loading workspace…" />}
-      {data && (
-        <div className="grid gap-4 md:grid-cols-2">
-          <section className="glass space-y-2 p-5">
-            <h2 className="text-xl font-semibold">Business profile</h2>
-            <p>
-              {data.profile.complete_sections.length} of {data.profile.available_sections} sections
-              contain information.
-            </p>
-            <Link className="text-primary underline" href="/account/onboarding">
-              {data.profile.data.completed ? 'Edit profile' : 'Continue onboarding'}
-            </Link>
-          </section>
-          <section className="surface space-y-2 p-5">
-            <h2 className="text-xl font-semibold">Saved tenders</h2>
-            <TenderLinks entries={data.saved} empty="No public tenders saved." />
-          </section>
-          <section className="surface space-y-2 p-5">
-            <h2 className="text-xl font-semibold">Upcoming deadlines</h2>
-            <TenderLinks
-              entries={data.upcoming}
-              empty="No upcoming deadlines from your saved tenders."
-            />
-          </section>
-          <section className="surface space-y-2 p-5">
-            <h2 className="text-xl font-semibold">Relevant opportunities</h2>
-            {!data.recommendations.length && (
-              <p className="text-sm text-muted-foreground">
-                No matching public opportunities are available for your declared preferences.
-              </p>
-            )}
-            <ul>
-              {data.recommendations.map(({ tender, kind, reasons }) => (
-                <li className="mb-2" key={tender.id}>
-                  <Link href={'/tenders/' + tender.id} className="text-primary">
-                    {tender.title}
-                  </Link>
-                  <p className="text-sm">
-                    {label(kind)} · {reasons.join(' ')}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          </section>
-          <section className="surface space-y-2 p-5 md:col-span-2">
-            <h2 className="text-xl font-semibold">Recent assessments</h2>
-            {!data.assessments.length && (
-              <p className="text-sm text-muted-foreground">
-                No recent assessments with current public evidence.
-              </p>
-            )}
-            {data.assessments.map((item) => (
-              <article
-                className="border-b border-border py-2 last:border-0"
-                key={item.assessment_id}
-              >
-                <Link
-                  className="text-primary"
-                  href={
-                    '/tenders/' + item.tender_id + '/eligibility?assessment=' + item.assessment_id
-                  }
-                >
-                  {item.tender_title}
-                </Link>
-                <p className="text-sm">
-                  {item.stale ? 'Stale · ' : ''}
-                  {label(item.overall)} · {item.gaps} gaps · {item.ready_documents} of{' '}
-                  {item.required_documents} documents ready
-                </p>
-              </article>
-            ))}
-          </section>
-        </div>
-      )}
+      {data && <WorkspaceHome data={data} />}
     </div>
   );
 }
@@ -470,6 +365,8 @@ function PrivateAccount({ screen }: { screen: string }) {
     <>
       <nav aria-label="Workspace navigation" className="mb-5 flex flex-wrap gap-4 text-primary">
         <Link href="/account/dashboard">Dashboard</Link>
+        <Link href="/account/searches">Saved searches</Link>
+        <Link href="/account/notifications">Notifications</Link>
         <Link href="/account/onboarding">Business profile</Link>
         <Link href="/account/settings">Account settings</Link>
       </nav>
@@ -477,6 +374,10 @@ function PrivateAccount({ screen }: { screen: string }) {
         <Settings user={user} />
       ) : screen === 'onboarding' ? (
         <Onboarding account={user} />
+      ) : screen === 'notifications' ? (
+        <NotificationCenter />
+      ) : screen === 'searches' ? (
+        <SavedSearches />
       ) : (
         <Dashboard user={user} />
       )}

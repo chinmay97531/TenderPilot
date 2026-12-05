@@ -130,6 +130,7 @@ export type Tender = {
   title: string;
   reference_number: string;
   closes_at: string | null;
+  status?: string;
 };
 export type AssessmentSummary = {
   tender_id: string;

@@ -4,6 +4,7 @@ from celery import Celery
 from sqlalchemy.exc import InterfaceError, OperationalError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.alerts.spec import ALERT_BEAT_SECONDS
 from app.core.config import Settings
 from app.db.session import create_database_engine
 from app.services.document_jobs import process_one
@@ -75,13 +76,31 @@ def create_celery(settings: Settings) -> Celery:
 
         asyncio.run(execute())
 
-    if settings.gem_snapshot_path is not None and settings.gem_sync_interval_seconds:
-        app.conf.beat_schedule = {
-            "ingest-gem-snapshot": {
-                "task": "tenderpilot.ingest_gem_snapshot",
-                "schedule": settings.gem_sync_interval_seconds,
-            }
+    @app.task(name="tenderpilot.dispatch_alerts", shared=False, ignore_result=True)
+    def dispatch_alerts() -> None:
+        from app.alerts.service import dispatch_alerts as deliver
+
+        async def execute() -> None:
+            engine = create_database_engine(settings)
+            try:
+                await deliver(async_sessionmaker(engine, expire_on_commit=False))
+            finally:
+                await engine.dispose()
+
+        asyncio.run(execute())
+
+    schedule = {
+        "dispatch-alerts": {
+            "task": "tenderpilot.dispatch_alerts",
+            "schedule": ALERT_BEAT_SECONDS,
         }
+    }
+    if settings.gem_snapshot_path is not None and settings.gem_sync_interval_seconds:
+        schedule["ingest-gem-snapshot"] = {
+            "task": "tenderpilot.ingest_gem_snapshot",
+            "schedule": settings.gem_sync_interval_seconds,
+        }
+    app.conf.beat_schedule = schedule
 
     return app
 

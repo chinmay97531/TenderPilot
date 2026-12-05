@@ -66,9 +66,10 @@ The seed command is repeatable and does not rotate passwords or overwrite prior 
 
 ## Verification note
 
-If `nginx:1.28.3-alpine` cannot be pulled, the repository includes a disposable
-offline overlay under `.verification/judge-demo-offline.compose.yml` and a
-Python HTTPS Basic-Auth stand-in that injects the same gateway identity headers.
-Use that only for local verification; the release Compose file still expects the
-nginx gateway image for the intended topology.
+Phase 13 verified the official `nginx:1.28.3-alpine` gateway from a clean
+source snapshot. The rehearsal covered trusted loopback HTTPS, Basic Auth,
+both synthetic bidder sign-ins, saved-tender isolation, seed/advance, and
+worker and Beat startup. Use the official Compose file above. The earlier
+Python gateway stand-in was Phase 12 verification scaffolding in ignored
+local storage. [Release verification](competition/release-verification.md)
 

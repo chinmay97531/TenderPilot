@@ -7,6 +7,7 @@ export default async function AccountPage({
   params,
   searchParams,
 }: PageProps<'/account/[[...screen]]'>) {
+  const query = await searchParams;
   const parts = (await params).screen ?? [];
   const screen = parts[0] ?? 'dashboard';
   const demo = !demoDisabled();
@@ -34,7 +35,8 @@ export default async function AccountPage({
         key={screen}
         screen={screen}
         demo={demo}
-        next={safeReturn((await searchParams).next)}
+        next={safeReturn(query.next)}
+        googleFailed={query.google === 'failed'}
       />
     </main>
   );

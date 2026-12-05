@@ -35,9 +35,11 @@ export type UserAccount = {
   email: string;
   full_name: string;
   account_type: (typeof accountTypes)[number];
+  google_linked?: boolean;
   verified_at: string | null;
 };
 export type Profile = {
+  contact?: { phone?: string | null; city?: string | null; state?: string | null };
   business: {
     name: string | null;
     business_type: (typeof businessTypes)[number];
@@ -114,6 +116,8 @@ export type Profile = {
     categories: string[];
     locations: string[];
     minimum_days_to_close: number;
+    min_tender_value_inr?: string | null;
+    max_tender_value_inr?: string | null;
   };
   step: number;
   completed: boolean;

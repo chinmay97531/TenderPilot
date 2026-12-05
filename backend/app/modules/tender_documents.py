@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.core.config import Settings
 from app.db.models.document import DocumentVersion
+from app.db.models.tender import Tender, TenderDocument
 from app.db.session import create_database_engine
 from app.integrations.tenders.gem_http import ProbeError, retry_deadline
 from app.repositories.documents import document_metrics
@@ -63,6 +64,23 @@ async def execute(args: argparse.Namespace) -> dict[str, object]:
                 done += 1
             return {"jobs_processed": done}
         async with sessions.begin() as session:
+            if args.command == "assistant-access":
+                document = await session.get(TenderDocument, args.document, with_for_update=True)
+                if document is None:
+                    raise DocumentError("document_not_found")
+                if args.mode == "publish":
+                    tender = await session.get(Tender, document.tender_id)
+                    if (
+                        not tender
+                        or not tender.catalog_visible
+                        or document.processing_status == "unverified"
+                    ):
+                        raise DocumentError("document_not_eligible_for_publication")
+                document.assistant_searchable = args.mode == "publish"
+                return {
+                    "document_id": str(document.id),
+                    "searchable": document.assistant_searchable,
+                }
             if args.command == "show":
                 record = await session.get(DocumentVersion, args.version)
                 if record is None:
@@ -113,6 +131,9 @@ def main() -> int:
     process.add_argument("--limit", type=int, default=1)
     sub.add_parser("worker")
     sub.add_parser("stats")
+    access = sub.add_parser("assistant-access", help="Publish approved sources or withdraw access.")
+    access.add_argument("--document", type=UUID, required=True)
+    access.add_argument("--mode", choices=("publish", "withdraw"), required=True)
     for action in ("show", "retry", "reprocess"):
         sub.add_parser(action).add_argument("--version", type=UUID, required=True)
     args = parser.parse_args()

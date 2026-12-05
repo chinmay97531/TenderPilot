@@ -9,7 +9,7 @@
 | Exact eight month-long lifecycle stage names | Requires user action | Use the official contest instructions if supplied. The evidence pack has a descriptive mapping in the meantime. |
 | Contest deadline and time zone | Requires user action | Confirm from the invitation or month-long contest form. |
 | Exact rubric and format | Requires user action | The five weights and repository/evidence/release requirements are from the provided brief. Compare against the contest form. |
-| Additional coding tools | Requires user action | Confirm Cursor and other-tool rules. Keep tool attribution as documented. |
+| Historical coding-tool eligibility | Requires user action | Confirm whether the contest accepts the documented Phase 10 work. Follow the [attribution and remediation plan](coding-agent-attribution.md). Codex is the sole agent for current development. |
 | Public repository and license | Requires user action | Confirm visibility and choose terms for original code after auditing third-party redistribution obligations. |
 | Meaningful commit history | Complete locally | 19 reachable commits through `ebf314c` precede this documentation update. |
 | AGENTS.md and judge-facing README | Complete | Both are in the repository. The earlier README is preserved as a developer runbook. |

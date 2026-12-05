@@ -230,20 +230,34 @@ export function Onboarding({ account }: { account: UserAccount }) {
         <h2 className="text-xl font-semibold">{steps[step - 1]}</h2>
         <p className="text-sm text-muted-foreground">{guidance[step - 1]}</p>
         {step === 1 && (
-          <label className="block">
-            Account type
-            <select
-              className="control block"
-              value={registerType}
-              onChange={(event) => setType(event.target.value as UserAccount['account_type'])}
-            >
-              {accountTypes.map((type) => (
-                <option key={type} value={type}>
-                  {accountNames[type]}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block">
+              Account type
+              <select
+                className="control block"
+                value={registerType}
+                onChange={(event) => setType(event.target.value as UserAccount['account_type'])}
+              >
+                {accountTypes.map((type) => (
+                  <option key={type} value={type}>
+                    {accountNames[type]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p className="text-sm">
+              {account.full_name} · {account.email}
+            </p>
+            {(['phone', 'city', 'state'] as const).map((key) => (
+              <Text
+                key={key}
+                title={label(key) + ' (optional)'}
+                type={key === 'phone' ? 'tel' : 'text'}
+                value={data.contact?.[key] ?? null}
+                change={(value) => adjust('contact', { ...data.contact, [key]: clean(value) })}
+              />
+            ))}
+          </div>
         )}
         {step === 2 && (
           <div className="grid gap-4 sm:grid-cols-2">
@@ -777,6 +791,22 @@ export function Onboarding({ account }: { account: UserAccount }) {
                 adjust('preferences', { ...data.preferences, minimum_days_to_close: Number(value) })
               }
             />
+            {(['min_tender_value_inr', 'max_tender_value_inr'] as const).map((key) => (
+              <Text
+                key={key}
+                title={
+                  key === 'min_tender_value_inr'
+                    ? 'Minimum preferred value (INR)'
+                    : 'Maximum preferred value (INR)'
+                }
+                type="number"
+                step="0.01"
+                value={data.preferences[key] ?? null}
+                change={(value) =>
+                  adjust('preferences', { ...data.preferences, [key]: clean(value) })
+                }
+              />
+            ))}
           </div>
         )}
         {step === 9 && (

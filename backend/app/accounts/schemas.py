@@ -58,6 +58,7 @@ class AccountView(BaseModel):
     full_name: str
     account_type: AccountType
     role: Literal["user", "admin"]
+    google_linked: bool = False
     verified_at: datetime | None
     created_at: datetime
 

@@ -52,13 +52,15 @@ def _check_redis(secret: SecretStr, name: str, *, demo: bool) -> None:
         raise ValueError(f"{name} must point to the isolated demo-valkey service")
     if not demo and url.hostname not in LOOPBACK and (url.scheme != "rediss" or not url.password):
         raise ValueError(f"{name} requires authenticated TLS for a hosted connection")
+    # redis-py accepts the lowercase spelling. Celery also accepts the SSL constant name.
+    certificate_values = {"required"} if name == "REDIS_URL" else {"required", "CERT_REQUIRED"}
     if url.scheme == "rediss" and any(
-        option.lower() not in permitted
-        for key, permitted in (
-            ("ssl_cert_reqs", {"required", "cert_required"}),
-            ("ssl_check_hostname", {"true", "1", "yes", "on"}),
-        )
-        for option in options.get(key, [])
+        option not in certificate_values for option in options.get("ssl_cert_reqs", [])
+    ):
+        raise ValueError(f"{name} must verify the TLS certificate (use ssl_cert_reqs=required)")
+    if url.scheme == "rediss" and any(
+        option.lower() not in {"true", "1", "yes", "on"}
+        for option in options.get("ssl_check_hostname", [])
     ):
         raise ValueError(f"{name} must verify the TLS certificate and hostname")
 
@@ -133,6 +135,8 @@ class Settings(BaseSettings):
 
     auth_signing_key: SecretStr | None = None
     auth_dev_outbox: bool = False
+    google_client_id: str | None = None
+    google_client_secret: SecretStr | None = None
     auth_access_seconds: int = Field(900, ge=60, le=1800)
     auth_session_days: int = Field(30, ge=1, le=90)
 

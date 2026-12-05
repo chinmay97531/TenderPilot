@@ -40,6 +40,10 @@ does not establish market adoption or competitor feature parity. [Source access 
 
 ## Development journey and attribution
 
+Codex is the sole AI coding agent for current TenderPilot development.
+The historical record and plan for collecting new, independently attributed
+evidence are maintained in [Coding-agent attribution](coding-agent-attribution.md).
+
 The rows below organize existing evidence for later mapping to the contest's
 official stages. They are descriptive work areas. The five workshop
 checkpoints provide a separate reference: the audit supports **Explain**,
@@ -54,7 +58,7 @@ sets. A competition pull request or screenshot of one is still missing.
 | Initial implementation and interface | `8ba937a` core platform, `a73a380` redesign, [fixture screenshots](../evidence/redesign/README.md) | Git establishes the changes. The specific tool is unconfirmed for individual early commits. |
 | Document indexing and assistant | `701ee8a` protected hybrid retrieval, `57765e3` evidence assistant, [Phase 8 verification](../architecture/phase-8-verification.md) | Repository evidence. The Phase 9 Codex session records retrieval debugging and regression changes. |
 | Reviewed advice and preparation | `f8172d6` eligibility, `8b4ee16` Gemini, `2381804` preparation | Codex implemented the core Phase 9, Gemini and Phase 10 workspace flows. Cursor verified Phase 10 and fixed the citation link's accessible name. [Cursor verification record](../architecture/bid-preparation.md#verification) |
-| Regression and debugging | [Case studies](#engineering-case-studies), [evaluation summary](evaluation.md) | Separate recorded checks from later reruns. Cursor's browser and regression evidence remains attributed to Cursor. |
+| Regression and debugging | [Case studies](#engineering-case-studies), [evaluation summary](evaluation.md) | Historical Phase 10 browser and regression work remains credited in the [attribution record](coding-agent-attribution.md#historical-cursor-work). New verification is recorded independently. |
 | Automation, security and performance | `6ae2c74` recommendations and alerts, `ebf314c` alert progress and judge packaging, [Phase 12 performance](../architecture/production-performance.md) | Git and reports establish implementation and measured results. Tool authorship of these changes is unconfirmed in the evidence used here. |
 | Release and communication | [Judge runbook](../judge-demo.md), [release checklist](submission-checklist.md), [Phase 13 audit](publication-audit.md) | Phase 13 Codex session reorganized the documentation, reviewed publication risks and rehearsed the official release. User owns publishing and submission. |
 

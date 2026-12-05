@@ -15,6 +15,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     func,
     text,
 )
@@ -117,6 +118,7 @@ class TenderDocument(UUIDPrimaryKey, CreatedAt, Base):
     title: Mapped[str] = mapped_column(String(240))
     url: Mapped[str] = mapped_column(Text)
     document_type: Mapped[str] = mapped_column(String(32), server_default="bid")
+    assistant_searchable: Mapped[bool] = mapped_column(server_default=false())
     content_hash: Mapped[str | None] = mapped_column(String(64))
     processing_status: Mapped[str] = mapped_column(String(20), server_default="linked")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

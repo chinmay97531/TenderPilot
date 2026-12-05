@@ -183,6 +183,8 @@ def rank_tenders(
         ]
     )
     industries = _fold(data.preferences.industries)
+    minimum = data.preferences.min_tender_value_inr
+    maximum = data.preferences.max_tender_value_inr
     ranked: list[Ranked] = []
     for tender in tenders:
         if not open_for_recommendation(tender.status, tender.closes_at, now):
@@ -212,12 +214,22 @@ def rank_tenders(
                 reasons.append("Located in your preferred region.")
         search_hit = any(_search_match(item, tender) for item in searches)
         industry_hit = _hit(industries, tender.category, tender.title) if industries else False
-        if searches or industries:
-            scores["preference"] = Decimal(1 if search_hit or industry_hit else 0)
+        value_hit = (
+            tender.estimated_value is not None
+            and (minimum is not None or maximum is not None)
+            and (
+                (minimum is None or tender.estimated_value >= minimum)
+                and (maximum is None or tender.estimated_value <= maximum)
+            )
+        )
+        if searches or industries or value_hit:
+            scores["preference"] = Decimal(1 if search_hit or industry_hit or value_hit else 0)
             if search_hit:
                 reasons.append("Matches your saved search.")
             elif industry_hit:
                 reasons.append("Matches a preferred industry.")
+            if value_hit:
+                reasons.append("Fits your preferred tender value range.")
         if tender.closes_at is not None and any(score > 0 for score in scores.values()):
             scores["time"] = _time_score(tender.closes_at, now)
             if tender.closes_at - now <= timedelta(days=7):

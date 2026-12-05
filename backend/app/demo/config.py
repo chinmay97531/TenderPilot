@@ -79,6 +79,8 @@ class DemoSettings(BaseModel):
             or any(
                 (
                     settings.gemini_api_key,
+                    settings.google_client_id,
+                    settings.google_client_secret,
                     settings.ai_api_key,
                     settings.rag_embedding_key,
                     settings.assistant_api_key,

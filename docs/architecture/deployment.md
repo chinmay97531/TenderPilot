@@ -49,7 +49,10 @@ timeout and its direct `NullPool` engine so a runtime query limit does not
 truncate a migration. Readiness applies a separate deadline to each check
 and may spend additional time cleaning up a cancelled connection. Allow
 for that time in the upstream HTTP probe. Keep `DATABASE_SSL_MODE=verify-full`
-and use a verified `rediss://` connection for hosted Valkey.
+and use a verified `rediss://` connection for hosted Valkey. The client
+verifies the certificate and hostname by default. Use the lowercase
+`ssl_cert_reqs=required` if you explicitly include the certificate mode
+in `REDIS_URL`.
 
 Long-lived API processes use `DATABASE_POOL_MODE=queue` to reuse connections
 and pre-ping on reuse. Size the pool per replica against the provider limit.

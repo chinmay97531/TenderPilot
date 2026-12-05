@@ -94,14 +94,25 @@ const labels: Record<string, string> = {
   manual_review_required: 'Manual verification required',
 };
 const readable = (value: string) => value.replaceAll('_', ' ');
-function Evidence({ tender, sources }: { tender: string; sources: z.output<typeof citation>[] }) {
+function Evidence({
+  tender,
+  sources,
+  catalog,
+}: {
+  tender: string;
+  sources: z.output<typeof citation>[];
+  catalog: boolean;
+}) {
   return (
     <ul className="space-y-1">
       {sources.map(
         (source, index) =>
           source.url.startsWith('/development/tenders/' + tender + '/documents/') && (
             <li key={source.url + index}>
-              <Link className="text-primary underline" href={source.url}>
+              <Link
+                className="text-primary underline"
+                href={catalog ? source.url.slice('/development'.length) : source.url}
+              >
                 {source.title} · Page {source.page}
               </Link>
             </li>
@@ -111,9 +122,16 @@ function Evidence({ tender, sources }: { tender: string; sources: z.output<typeo
   );
 }
 
-export function LocalEligibility({ tender }: { tender: string }) {
-  const root = '/development/tenders/' + tender;
-  const base = root + '/assistant/data/';
+export function LocalEligibility({
+  tender,
+  catalog = false,
+}: {
+  tender: string;
+  catalog?: boolean;
+}) {
+  const root = (catalog ? '/tenders/' : '/development/tenders/') + tender;
+  const base = catalog ? '/api/workspace' + root + '/preparation/' : root + '/assistant/data/';
+  const eligibility = catalog ? root + '/preparation/eligibility' : root + '/eligibility';
   const [data, setData] = useState<z.output<typeof summary> | null>(null);
   const [result, setResult] = useState<Assessment | null>(null);
   const [history, setHistory] = useState<Assessment[]>([]);
@@ -168,7 +186,7 @@ export function LocalEligibility({ tender }: { tender: string }) {
     return (
       <Link
         className="text-primary underline"
-        href={'/account/login?next=' + encodeURIComponent(root + '/eligibility')}
+        href={'/account/login?next=' + encodeURIComponent(eligibility)}
       >
         Sign in to view personal eligibility
       </Link>
@@ -238,7 +256,7 @@ export function LocalEligibility({ tender }: { tender: string }) {
                   <p>
                     {item.title} · {readable(item.state)}
                   </p>
-                  <Evidence tender={tender} sources={item.sources} />
+                  <Evidence tender={tender} catalog={catalog} sources={item.sources} />
                 </div>
               ))}
           </details>
@@ -293,7 +311,10 @@ export function LocalEligibility({ tender }: { tender: string }) {
               applying.
             </p>
           )}
-          <Link className="text-primary underline" href={root + '/assistant?explain=1'}>
+          <Link
+            className="text-primary underline"
+            href={catalog ? '/assistant?tender=' + tender : root + '/assistant?explain=1'}
+          >
             Ask the assistant to explain my assessment
           </Link>
           <label className="block">
@@ -346,7 +367,7 @@ export function LocalEligibility({ tender }: { tender: string }) {
                         {item.exemption && <p>{item.exemption}</p>}
                       </td>
                       <td className="p-2">
-                        <Evidence tender={tender} sources={item.evidence} />
+                        <Evidence tender={tender} catalog={catalog} sources={item.evidence} />
                       </td>
                       <td className="p-2">
                         {item.action_category && (

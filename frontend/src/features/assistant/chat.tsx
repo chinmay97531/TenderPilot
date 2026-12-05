@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { ScopePicker, type Scope } from './scope-picker';
 import { z } from 'zod';
 import {
   AssistantError,
@@ -26,6 +27,9 @@ const suggested = [
 ];
 
 export function AnswerView({ answer, tender }: { answer: Answer; tender: string }) {
+  const [copied, setCopied] = useState('');
+  const comparison =
+    new Set(answer.citations.map((citation) => citation.tender_id).filter(Boolean)).size > 1;
   const groups = [
     ['Key findings', answer.findings],
     ['Requirements', answer.requirements],
@@ -36,6 +40,24 @@ export function AnswerView({ answer, tender }: { answer: Answer; tender: string 
     <section className="space-y-3">
       <p className="font-semibold capitalize">{answer.status.replaceAll('_', ' ')}</p>
       <p>{answer.answer}</p>
+      {!!answer.opportunities?.length && (
+        <ul className="space-y-2" aria-label="Catalog results">
+          {answer.opportunities.map((item) => (
+            <li key={item.id}>
+              <Link className="text-primary underline" href={'/tenders/' + item.id}>
+                {item.title}
+              </Link>
+              <p>
+                {item.reference_number}
+                {item.closes_at &&
+                  ' · Closes ' +
+                    new Date(item.closes_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) +
+                    ' IST'}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
       {groups.map(
         ([label, findings]) =>
           findings.length > 0 && (
@@ -51,6 +73,31 @@ export function AnswerView({ answer, tender }: { answer: Answer; tender: string 
             </div>
           ),
       )}
+      {comparison && (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <caption className="text-left font-medium">Evidence by tender</caption>
+            <thead>
+              <tr>
+                <th scope="col">Tender</th>
+                <th scope="col">Cited clause</th>
+              </tr>
+            </thead>
+            <tbody>
+              {answer.citations.map((citation) => (
+                <tr key={citation.id} className="border-b border-border">
+                  <th scope="row" className="p-2 font-medium">
+                    {citation.tender_title ?? citation.tender_reference}
+                  </th>
+                  <td className="p-2">
+                    {citation.passage} [{citation.id}]
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       {answer.missing.length > 0 && <p>Missing evidence · {answer.missing.join(', ')}</p>}
       {answer.conflicts.length > 0 && <p>Conflicting clauses · {answer.conflicts.join(', ')}</p>}
       {answer.citations.length > 0 && (
@@ -60,8 +107,8 @@ export function AnswerView({ answer, tender }: { answer: Answer; tender: string 
               <Link
                 className="text-primary underline"
                 href={
-                  '/development/tenders/' +
-                  tender +
+                  (tender ? '/development/tenders/' : '/tenders/') +
+                  (tender || citation.tender_id) +
                   '/documents/' +
                   citation.document_id +
                   '/' +
@@ -70,9 +117,13 @@ export function AnswerView({ answer, tender }: { answer: Answer; tender: string 
                   citation.page_start
                 }
               >
-                [{citation.id}] {citation.document_name} · {citation.document_type} · Page{' '}
-                {citation.page_start}
+                [{citation.id}] {citation.tender_title && citation.tender_title + ' · '}
+                {citation.tender_reference && citation.tender_reference + ' · '}
+                {citation.document_name} · {citation.document_type} · Page {citation.page_start}
                 {citation.page_end > citation.page_start ? '–' + citation.page_end : ''}
+                {citation.version_number && ' · Version ' + citation.version_number}
+                {citation.section && ' · ' + citation.section}
+                {citation.outdated && ' · Superseded version'}
               </Link>
             </li>
           ))}
@@ -96,6 +147,25 @@ export function AnswerView({ answer, tender }: { answer: Answer; tender: string 
             </Link>
           ),
       )}
+      <button
+        type="button"
+        className="control"
+        onClick={() => {
+          const content = [
+            answer.answer,
+            ...groups.flatMap(([, findings]) =>
+              findings.map((finding) => finding.text + ' [' + finding.source + ']'),
+            ),
+          ];
+          void navigator.clipboard
+            .writeText(content.join('\n'))
+            .then(() => setCopied('Response copied.'))
+            .catch(() => setCopied('Clipboard access is unavailable.'));
+        }}
+      >
+        Copy response
+      </button>
+      {copied && <p role="status">{copied}</p>}
       {answer.next_actions.map((action) => (
         <p className="text-muted-foreground" key={action}>
           {action}
@@ -108,13 +178,33 @@ export function AnswerView({ answer, tender }: { answer: Answer; tender: string 
 export function TenderChat({
   tender,
   explain = false,
+  catalog = false,
+  current = null,
   prepare = false,
 }: {
   tender: string;
   explain?: boolean;
+  catalog?: boolean;
+  current?: string | null;
   prepare?: boolean;
 }) {
-  const base = '/development/tenders/' + tender + '/assistant/data/';
+  const base = catalog
+    ? '/api/workspace/assistant/'
+    : '/development/tenders/' + tender + '/assistant/data/';
+  const [selection, setSelection] = useState<Scope | null>(null);
+  const scope = selection?.mode === 'current' && !current ? null : selection;
+  const activeScope: Scope =
+    scope?.mode === 'current' && current
+      ? { ...scope, tender_ids: [current] }
+      : (scope ?? {
+          mode: current ? 'current' : 'all',
+          tender_ids: current ? [current] : [],
+          document_ids: [],
+        });
+  const scopeReady =
+    activeScope.mode === 'all' ||
+    activeScope.tender_ids.length > 0 ||
+    activeScope.document_ids.length > 0;
   const [status, setStatus] = useState<z.output<typeof statusSchema> | null>(null);
   const [list, setList] = useState<Conversation[]>([]);
   const [active, setActive] = useState('');
@@ -153,7 +243,12 @@ export function TenderChat({
         const result = await assistantRequest(base, 'status', { signal: cancel.signal });
         setStatus(statusSchema.parse(await result.json()));
         const records = await assistantRequest(base, 'conversations', { signal: cancel.signal });
-        setList(z.array(conversationSchema).parse(await records.json()));
+        const history = z.array(conversationSchema).parse(await records.json());
+        setList(history);
+        if (catalog && history[0]) {
+          setActive(history[0].id);
+          setTitle(history[0].title);
+        }
       } catch (problem) {
         if (!cancel.signal.aborted) handle(problem);
       }
@@ -163,7 +258,7 @@ export function TenderChat({
       cancel.abort();
       controller.current?.abort();
     };
-  }, [base]);
+  }, [base, catalog]);
 
   useEffect(() => {
     if (!active) return;
@@ -224,7 +319,7 @@ export function TenderChat({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (busy || draft.trim().length < 2) return;
+    if (busy || draft.trim().length < 2 || (catalog && !scopeReady)) return;
     const question = draft.trim();
     const cancel = new AbortController();
     controller.current = cancel;
@@ -237,7 +332,7 @@ export function TenderChat({
       const id = active || (await create());
       setPrompt(question);
       const response = await assistantRequest(base, 'conversations/' + id + '/messages', {
-        ...jsonRequest('POST', { question }),
+        ...jsonRequest('POST', { question, ...(catalog ? { scope: activeScope } : {}) }),
         signal: cancel.signal,
       });
       const result = await streamAnswer(response, () => setProgress(true));
@@ -267,7 +362,11 @@ export function TenderChat({
           className="text-primary underline"
           href={
             '/account/login?next=' +
-            encodeURIComponent('/development/tenders/' + tender + '/assistant')
+            encodeURIComponent(
+              catalog
+                ? '/assistant' + (current ? '?tender=' + current : '')
+                : '/development/tenders/' + tender + '/assistant',
+            )
           }
         >
           Sign in
@@ -383,16 +482,24 @@ export function TenderChat({
         {error && <p role="alert">{error}</p>}
         {!messages.length && !busy && (
           <div className="flex flex-wrap gap-2">
-            {suggested.map((item) => (
+            {(catalog && !current
+              ? [
+                  'Which tenders close within the next seven days?',
+                  'Find tenders for rice supply in Uttar Pradesh',
+                  ...suggested.slice(1),
+                ]
+              : suggested
+            ).map((item) => (
               <button className="control text-left" key={item} onClick={() => setDraft(item)}>
                 {item}
               </button>
             ))}
           </div>
         )}
+        {catalog && <ScopePicker current={current} scope={activeScope} onChange={setSelection} />}
         <form className="space-y-3" onSubmit={(event) => void submit(event)}>
           <label className="block">
-            Ask about this tender
+            {catalog ? 'Ask about the selected scope' : 'Ask about this tender'}
             <textarea
               className="control block w-full"
               value={draft}
@@ -403,7 +510,10 @@ export function TenderChat({
             />
           </label>
           <div className="flex gap-2">
-            <button className="control" disabled={busy || draft.trim().length < 2}>
+            <button
+              className="control"
+              disabled={busy || draft.trim().length < 2 || (catalog && !scopeReady)}
+            >
               {error && draft === prompt ? 'Retry question' : 'Send question'}
             </button>
             {busy && (

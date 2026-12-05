@@ -128,6 +128,19 @@ class Preferences(Input):
     industries: Labels = Field(default_factory=list)
     categories: Labels = Field(default_factory=list)
     locations: Labels = Field(default_factory=list)
+    min_tender_value_inr: Money | None = None
+    max_tender_value_inr: Money | None = None
+
+    @model_validator(mode="after")
+    def ordered_tender_values(self) -> "Preferences":
+        if (
+            self.min_tender_value_inr is not None
+            and self.max_tender_value_inr is not None
+            and self.min_tender_value_inr > self.max_tender_value_inr
+        ):
+            raise ValueError("Minimum preferred tender value exceeds the maximum")
+        return self
+
     minimum_days_to_close: int = Field(0, ge=0, le=365)
 
 
@@ -151,7 +164,14 @@ class BusinessInfo(Input):
         return website
 
 
+class Contact(Input):
+    city: Label | None = None
+    state: Label | None = None
+    phone: Annotated[str, StringConstraints(pattern=r"^\+?[0-9 ()-]{7,24}$")] | None = None
+
+
 class ProfileData(Input):
+    contact: Contact = Field(default_factory=Contact)
     business: BusinessInfo = Field(default_factory=BusinessInfo)
     registrations: list[Registration] = Field(default_factory=list, max_length=20)
     financials: Financials = Field(default_factory=Financials)
@@ -221,7 +241,11 @@ def profile_view(
         or bool(data.experience.completed_projects),
         "certifications": bool(data.certifications),
         "preferences": bool(
-            data.preferences.categories or data.preferences.industries or data.preferences.locations
+            data.preferences.categories
+            or data.preferences.industries
+            or data.preferences.locations
+            or data.preferences.min_tender_value_inr is not None
+            or data.preferences.max_tender_value_inr is not None
         ),
     }
     records = data.financials.turnover

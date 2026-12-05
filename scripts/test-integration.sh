@@ -25,42 +25,39 @@ export TEST_DATABASE_URL="postgresql+asyncpg://$POSTGRES_USER:$POSTGRES_PASSWORD
 export TEST_REDIS_URL="redis://$cache_address/0"
 cd backend
 
-run_python() {
-    if command -v uv >/dev/null 2>&1; then
-        uv run --locked "$@"
-    else
-        program=$1
-        shift
-        ".venv/bin/$program" "$@"
-    fi
-}
-
-# Alembic may read backend/.env. Replace both DSNs and turn off the development
-# router, which cannot be enabled in the testing environment.
 (
-    export APP_ENV=testing DATABASE_URL="$TEST_DATABASE_URL" \
-        MIGRATION_DATABASE_URL="$TEST_DATABASE_URL" DATABASE_SSL_MODE=disable \
-        DEV_CATALOG_ENABLED=false
-    run_python alembic upgrade head
+    export PYTHONPATH=tests:.
+    fixture() {
+        if command -v uv >/dev/null 2>&1; then
+            set -- uv run --locked python -m release_migration_fixture "$@"
+        else
+            set -- .venv/bin/python -m release_migration_fixture "$@"
+        fi
+        env -i PATH="$PATH" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" \
+            PYTHONPATH="$PYTHONPATH" TEST_DATABASE_URL="$TEST_DATABASE_URL" "$@"
+    }
+    migrate() {
+        fixture alembic "$@"
+    }
+    migrate upgrade head
     if [ "${1:-}" = "--migrations" ]; then
-        export DB_USER="$POSTGRES_USER" DB_PASSWORD="$POSTGRES_PASSWORD" PYTHONPATH=tests:.
-        run_python alembic heads
-        run_python alembic check
-        run_python alembic downgrade base
-        run_python alembic upgrade 0012_bid_preparation
-        run_python python -m release_migration_fixture seed
-        run_python alembic upgrade 0013_alerts
-        run_python python -m release_migration_fixture phase11
-        run_python alembic upgrade head
-        run_python python -m release_migration_fixture release
-        run_python alembic check
-        run_python alembic downgrade 0013_alerts
-        run_python python -m release_migration_fixture rollback13
-        run_python alembic downgrade 0012_bid_preparation
-        run_python python -m release_migration_fixture rollback12
-        run_python alembic upgrade head
-        run_python python -m release_migration_fixture rebuilt
-        run_python alembic check
+        migrate heads
+        migrate check
+        migrate downgrade base
+        migrate upgrade 0012_bid_preparation
+        fixture seed
+        migrate upgrade 0013_alerts
+        fixture phase11
+        migrate upgrade head
+        fixture release
+        migrate check
+        migrate downgrade 0013_alerts
+        fixture rollback13
+        migrate downgrade 0012_bid_preparation
+        fixture rollback12
+        migrate upgrade head
+        fixture rebuilt
+        migrate check
         printf '%s\n' "Empty and populated migration rehearsals passed."
     fi
 )

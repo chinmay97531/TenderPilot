@@ -15,11 +15,28 @@ export const answerSchema = z.object({
   requirements: findings,
   financial: findings,
   deadlines: findings,
+  opportunities: z
+    .array(
+      z.object({
+        id: z.uuid(),
+        title: z.string(),
+        reference_number: z.string(),
+        closes_at: z.string().nullable(),
+      }),
+    )
+    .optional(),
   citations: z.array(
     z.object({
       id: z.string(),
       document_id: z.uuid(),
       version_id: z.uuid(),
+      tender_id: z.uuid().optional(),
+      tender_title: z.string().nullish(),
+      tender_reference: z.string().nullish(),
+      version_number: z.number().int().nullish(),
+      section: z.string().nullish(),
+      passage: z.string().optional(),
+      outdated: z.boolean().optional(),
       document_name: z.string(),
       document_type: z.string(),
       page_start: z.number().int().positive(),

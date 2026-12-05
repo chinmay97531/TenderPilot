@@ -78,6 +78,9 @@
 
 ## Working conventions
 
+- Use Codex as the sole AI coding agent for new TenderPilot work. Preserve
+  accurate tool attribution in historical evidence and label any new Codex
+  verification with its own date and repository revision.
 - Follow the requested development phase. Preserve existing user changes and
   unrelated work. Reuse existing modules and add abstractions only when they
   remove real complexity.

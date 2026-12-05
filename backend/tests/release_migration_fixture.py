@@ -1,48 +1,90 @@
 """Seed and verify upgrade invariants in the release migration rehearsal."""
 
 import asyncio
+import os
 import sys
 from datetime import UTC, datetime, timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from phase8_fixtures import synthetic
+from alembic.config import CommandLine, Config
+from pydantic import SecretStr
 from sqlalchemy import select, text
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.core.config import Settings
-from app.db.models.account import BusinessProfile, SavedTender, User
+from app.db.models.account import BusinessProfile, SavedTender
 from app.db.models.preparation import PreparationWorkspace
 from app.db.models.requirements import LocalAssessment, RequirementRevision
-from app.db.models.tender import Tender, TenderCorrigendum
-from app.db.session import create_database_engine, database_url
+from app.db.models.tender import Tender, TenderCorrigendum, TenderSource
+from app.db.session import create_database_engine
 
 OWNER = UUID("3384bbab-cf1c-4c48-9b35-8ffab6c85050")
 OTHER = UUID("3384bbab-cf1c-4c48-9b35-8ffab6c85051")
 
 
-async def run(operation: str) -> None:
-    settings = Settings(_env_file=None)
-    target = database_url(settings)
+def rehearsal_settings() -> Settings:
+    # Validate in isolation before performing any operation, including Alembic commands.
+    dsn = os.environ["TEST_DATABASE_URL"]
+    target = make_url(dsn)
     if (
         target.host not in {"127.0.0.1", "::1", "localhost"}
         or target.database != "tenderpilot_test"
+        or target.query
     ):
         raise ValueError("This rehearsal requires a disposable loopback tenderpilot_test database")
+    return Settings(
+        _env_file=None,
+        app_env="testing",
+        database_url=SecretStr(dsn),
+        migration_database_url=SecretStr(dsn),
+        database_ssl_mode="disable",
+    )
+
+
+async def run(operation: str, settings: Settings) -> None:
     engine = create_database_engine(settings)
     try:
         async with async_sessionmaker(engine, expire_on_commit=False).begin() as session:
             if operation == "seed":
-                tender_id = await synthetic(session)
-                session.add_all(
-                    User(
-                        id=ident,
-                        email=f"{ident}@example.test",
-                        full_name="Synthetic",
-                        password_hash="unused",
-                    )
-                    for ident in (OWNER, OTHER)
+                source = "synthetic-migration"
+                session.add(
+                    TenderSource(key=source, name="Synthetic", homepage="https://example.test/")
                 )
                 await session.flush()
+                now = datetime.now(UTC)
+                tender_id = uuid4()
+                session.add(
+                    Tender(
+                        id=tender_id,
+                        source_key=source,
+                        external_id=source,
+                        reference_number=source,
+                        title="Synthetic tender",
+                        official_url="https://example.test/notice.pdf",
+                        listing_url="https://example.test/",
+                        fingerprint="a" * 64,
+                        source_observed_at=now,
+                        last_synced_at=now,
+                        closes_at=now + timedelta(days=10),
+                    )
+                )
+                await session.flush()
+                # This fixture runs before the identity and publication columns exist.
+                await session.execute(
+                    text(
+                        "INSERT INTO tender_documents (id,tender_id,title,url) "
+                        "VALUES (:id,:tender,'Synthetic notice','https://example.test/notice.pdf')"
+                    ),
+                    {"id": uuid4(), "tender": tender_id},
+                )
+                await session.execute(
+                    text(
+                        "INSERT INTO users (id,email,full_name,password_hash) "
+                        "VALUES (:id,:email,'Synthetic','unused')"
+                    ),
+                    [{"id": ident, "email": f"{ident}@example.test"} for ident in (OWNER, OTHER)],
+                )
                 profile = BusinessProfile(user_id=OWNER, data={})
                 review = RequirementRevision(
                     tender_id=tender_id,
@@ -115,6 +157,17 @@ async def run(operation: str) -> None:
                     params,
                 )
             elif operation in {"release", "rollback13", "rebuilt"}:
+                if operation != "rollback13":
+                    assert (
+                        await session.scalar(text("SELECT count(google_subject) FROM users")) == 0
+                    )
+                    assert (
+                        await session.scalar(
+                            text("SELECT assistant_searchable FROM tender_documents")
+                        )
+                        is False
+                    )
+                    assert await session.scalar(text("SELECT count(*) FROM viewed_tenders")) == 0
                 watches = (
                     await session.execute(
                         text("SELECT user_id, closes_at, corrigendum_id FROM alert_watches")
@@ -148,4 +201,12 @@ async def run(operation: str) -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(run(sys.argv[1]))
+    settings = rehearsal_settings()
+    if sys.argv[1] == "alembic":
+        cli = CommandLine()
+        options = cli.parser.parse_args(sys.argv[2:])
+        cli.run_cmd(
+            Config("alembic.ini", cmd_opts=options, attributes={"settings": settings}), options
+        )
+    else:
+        asyncio.run(run(sys.argv[1], settings))

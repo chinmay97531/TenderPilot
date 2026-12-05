@@ -1,7 +1,8 @@
 import Link from 'next/link';
-import { Landmark, Menu } from 'lucide-react';
+import { Landmark, Menu, Search } from 'lucide-react';
 import { ThemeToggle } from '@/components/layout/theme-toggle';
 import { buttonClass } from '@/components/ui/button';
+import { WorkspaceMenu } from '@/components/layout/workspace-menu';
 import { Dialog } from '@/components/ui/dialog';
 
 const links = [
@@ -47,12 +48,35 @@ export function SiteHeader({ demo = false }: { demo?: boolean }) {
           </nav>
           <div className="hidden items-center gap-3 lg:flex">
             <ThemeToggle />
-            <Link
-              href={demo ? '/account/login' : catalog}
-              className={buttonClass('primary', 'whitespace-nowrap')}
-            >
-              {demo ? 'Bidder sign-in' : 'Get started'}
-            </Link>
+            {demo ? (
+              <Link href="/account/login" className={buttonClass('primary', 'whitespace-nowrap')}>
+                Bidder sign-in
+              </Link>
+            ) : (
+              <>
+                <Dialog
+                  title="Search tenders"
+                  trigger={
+                    <>
+                      <Search size={16} aria-hidden="true" /> Search
+                    </>
+                  }
+                >
+                  <form action="/tenders" className="flex flex-wrap gap-2">
+                    <input
+                      aria-label="Tender title or reference"
+                      name="q"
+                      type="search"
+                      className="control min-w-0 flex-1"
+                      maxLength={120}
+                      required
+                    />
+                    <button className="control">Search catalog</button>
+                  </form>
+                </Dialog>
+                <WorkspaceMenu />
+              </>
+            )}
           </div>
           <div className="lg:hidden">
             <Dialog
@@ -75,6 +99,19 @@ export function SiteHeader({ demo = false }: { demo?: boolean }) {
                   </a>
                 ))}
               </nav>
+              {!demo && (
+                <form action="/tenders" className="mb-4 flex flex-wrap gap-2">
+                  <input
+                    aria-label="Search tender catalog"
+                    name="q"
+                    type="search"
+                    className="control min-w-0 flex-1"
+                    maxLength={120}
+                    required
+                  />
+                  <button className="control">Search</button>
+                </form>
+              )}
               <ThemeToggle />
             </Dialog>
           </div>

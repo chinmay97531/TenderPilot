@@ -57,6 +57,11 @@ def production_settings(**overrides) -> Settings:
             SecretStr("rediss://:fixture-password@cache.example/0?ssl_cert_reqs=none"),
             "certificate",
         ),
+        (
+            "redis_url",
+            SecretStr("rediss://:fixture-password@cache.example/0?ssl_cert_reqs=CERT_REQUIRED"),
+            "ssl_cert_reqs=required",
+        ),
         ("auth_dev_outbox", True, "AUTH_DEV_OUTBOX"),
         ("gem_sync_interval_seconds", 60, "GeM"),
     ],

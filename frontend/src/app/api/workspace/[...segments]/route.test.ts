@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { POST } from './route';
+import { GET, POST } from './route';
 
 const context = { params: Promise.resolve({ segments: ['auth', 'refresh'] }) };
 
@@ -60,5 +60,58 @@ describe('account API bridge', () => {
     expect(response.headers.getSetCookie()).toEqual([expect.stringContaining('Secure; HttpOnly')]);
     expect(upstream.mock.calls[0]?.[1]?.headers.get('Cookie')).toBe('tp_access=test');
     expect(upstream.mock.calls[0]?.[1]?.headers.get('X-Request-ID')).toBe('account-test-1');
+  });
+});
+
+describe('OAuth and assistant transport', () => {
+  it('forwards only the Google callback state, code and session cookies', async () => {
+    const upstream = vi
+      .fn()
+      .mockResolvedValue(new Response(null, { status: 303, headers: { Location: '/assistant' } }));
+    vi.stubGlobal('fetch', upstream);
+    const incoming = new NextRequest(
+      'https://workspace.example.test/api/workspace/auth/google/callback?state=fixture&code=fixture&ignored=other',
+      { headers: { Cookie: 'tp_google_state=fixture; outside=other' } },
+    );
+    const response = await GET(incoming, {
+      params: Promise.resolve({ segments: ['auth', 'google', 'callback'] }),
+    });
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe('/assistant');
+    const [url, options] = upstream.mock.calls[0]!;
+    expect(url.search).toBe('?state=fixture&code=fixture');
+    expect(options.redirect).toBe('manual');
+    expect(options.headers.get('cookie')).toBe('tp_google_state=fixture');
+    expect(response.headers.get('Referrer-Policy')).toBe('no-referrer');
+  });
+
+  it('preserves the private event stream for assistant POST requests', async () => {
+    const id = 'd1bd0545-dbc7-4be8-af1c-83ae6bf5895a';
+    const incoming = new NextRequest(
+      'https://workspace.example.test/api/workspace/assistant/conversations/' + id + '/messages',
+      {
+        method: 'POST',
+        headers: {
+          Host: 'workspace.example.test',
+          Origin: 'https://workspace.example.test',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ question: 'What is the EMD?', scope: { mode: 'all' } }),
+      },
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response('event: progress\ndata: {}\n\n', {
+          headers: { 'content-type': 'text/event-stream' },
+        }),
+      ),
+    );
+    const response = await POST(incoming, {
+      params: Promise.resolve({ segments: ['assistant', 'conversations', id, 'messages'] }),
+    });
+    expect(response.headers.get('content-type')).toContain('text/event-stream');
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(await response.text()).toContain('event: progress');
   });
 });

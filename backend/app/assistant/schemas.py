@@ -1,8 +1,8 @@
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from app.eligibility.rules import Citation as RuleCitation
 
@@ -24,10 +24,35 @@ class NameInput(BaseModel):
     title: Title = "Tender conversation"
 
 
+class CatalogScope(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mode: Literal["current", "tenders", "documents", "all"] = "all"
+    tender_ids: list[UUID] = Field(default_factory=list, max_length=5)
+    document_ids: list[UUID] = Field(default_factory=list, max_length=20)
+
+    @model_validator(mode="after")
+    def validate_selection(self) -> Self:
+        valid = {
+            "current": len(self.tender_ids) == 1 and not self.document_ids,
+            "tenders": bool(self.tender_ids) and not self.document_ids,
+            "documents": bool(self.document_ids) and not self.tender_ids,
+            "all": not self.tender_ids and not self.document_ids,
+        }
+        if not valid[self.mode]:
+            raise ValueError("Select items that match the assistant scope")
+        if len(set(self.tender_ids)) != len(self.tender_ids) or len(set(self.document_ids)) != len(
+            self.document_ids
+        ):
+            raise ValueError("Select each item only once")
+        return self
+
+
 class MessageInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     question: Question
+    scope: CatalogScope | None = None
 
 
 class Selection(BaseModel):
@@ -48,6 +73,11 @@ class Citation(BaseModel):
     tender_id: UUID
     document_id: UUID
     version_id: UUID
+    tender_title: str | None = None
+    tender_reference: str | None = None
+    version_number: int | None = None
+    section: str | None = None
+    outdated: bool = False
     document_name: str
     document_type: str
     chunk_id: UUID
@@ -62,6 +92,13 @@ class Finding(BaseModel):
     source: str
 
 
+class Opportunity(BaseModel):
+    id: UUID
+    title: str
+    reference_number: str
+    closes_at: datetime | None
+
+
 class Answer(BaseModel):
     answer: str
     status: Status
@@ -69,6 +106,7 @@ class Answer(BaseModel):
     requirements: list[Finding] = Field(default_factory=list)
     financial: list[Finding] = Field(default_factory=list)
     deadlines: list[Finding] = Field(default_factory=list)
+    opportunities: list[Opportunity] = Field(default_factory=list)
     citations: list[Citation] = Field(default_factory=list)
     missing: list[str] = Field(default_factory=list)
     conflicts: list[str] = Field(default_factory=list)
@@ -85,7 +123,7 @@ class ConversationView(BaseModel):
 
     id: UUID
     title: str
-    tender_id: UUID
+    tender_id: UUID | None
     updated_at: datetime
 
 

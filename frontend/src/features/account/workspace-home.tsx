@@ -39,6 +39,7 @@ export type DashboardData = {
   profile: ProfileView;
   saved: SavedItem[];
   upcoming: Tender[];
+  recently_viewed?: Tender[];
   recommendations: RecommendationItem[];
   assessments: {
     assessment_id: string;
@@ -188,6 +189,22 @@ export function WorkspaceHome({ data, demo = false }: { data: DashboardData; dem
           Manage saved searches
         </Link>
       </section>
+      {!demo && (
+        <section className="surface space-y-2 p-5">
+          <h2 className="text-xl font-semibold">Recently viewed tenders</h2>
+          {data.recently_viewed?.length ? (
+            <ul>
+              {data.recently_viewed.map((tender) => (
+                <li key={tender.id}>
+                  <TenderLink tender={tender} base={tenderBase} />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>No recently viewed tenders.</p>
+          )}
+        </section>
+      )}
       <section className="surface space-y-2 p-5">
         <h2 className="text-xl font-semibold">Preparation</h2>
         {!data.preparations.length && (
@@ -199,7 +216,7 @@ export function WorkspaceHome({ data, demo = false }: { data: DashboardData; dem
               {item.href ? (
                 <Link
                   className="text-primary underline"
-                  href={demo ? tenderBase + item.tender_id + '/preparation' : item.href}
+                  href={(demo ? tenderBase : '/tenders/') + item.tender_id + '/preparation'}
                 >
                   {item.tender_title}
                 </Link>

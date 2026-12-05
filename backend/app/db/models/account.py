@@ -21,6 +21,7 @@ class User(UUIDPrimaryKey, CreatedAt, Base):
 
     email: Mapped[str] = mapped_column(String(254), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
+    google_subject: Mapped[str | None] = mapped_column(String(255), unique=True)
     full_name: Mapped[str] = mapped_column(String(120))
     role: Mapped[str] = mapped_column(String(12), server_default="user")
     account_type: Mapped[str] = mapped_column(String(20), server_default="individual")
@@ -30,6 +31,10 @@ class User(UUIDPrimaryKey, CreatedAt, Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+    @property
+    def google_linked(self) -> bool:
+        return self.google_subject is not None
 
 
 class UserSession(UUIDPrimaryKey, CreatedAt, Base):
@@ -88,6 +93,19 @@ class SavedTender(CreatedAt, Base):
     tender_id: Mapped[UUID] = mapped_column(
         ForeignKey("tenders.id", ondelete="CASCADE"), primary_key=True
     )
+
+
+class ViewedTender(Base):
+    __tablename__ = "viewed_tenders"
+    __table_args__ = (Index("ix_viewed_tenders_user_viewed", "user_id", "viewed_at"),)
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    tender_id: Mapped[UUID] = mapped_column(
+        ForeignKey("tenders.id", ondelete="CASCADE"), primary_key=True
+    )
+    viewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class EligibilityRelease(UUIDPrimaryKey, CreatedAt, Base):

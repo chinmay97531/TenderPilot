@@ -4,3 +4,7 @@ node_modules
 coverage
 *.tsbuildinfo
 next-env.d.ts
+**/*.log
+**/.DS_Store
+.verification
+local-data

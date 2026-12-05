@@ -401,7 +401,25 @@ async def test_preparation_end_to_end(isolated_settings):
             assert final["answer"]["preparation_status"] == "checklist_completed"
             assert "Saved owner note" not in stream.text
 
+            published = f"/api/v1/tenders/{tender}/preparation"
+            assert (await owner.get(published)).status_code == 404
+            async with sessions.begin() as session:
+                (await session.get(Tender, tender)).catalog_visible = True
+                for document in await session.scalars(
+                    select(TenderDocument).where(TenderDocument.tender_id == tender)
+                ):
+                    document.assistant_searchable = True
+            assert (await owner.get(published + "/eligibility")).json()["review"][
+                "stage"
+            ] == "reviewed"
+            assert (await owner.post(published)).json()["id"] == view["id"]
+            assert (await owner.get(published + "/" + view["id"] + "/report")).status_code == 200
+            assert (await stranger.get(published + "/" + view["id"] + "/report")).status_code == 404
+
             refs["amendment"] = await add_amendment(sessions, cfg, tender)
+            assert (await owner.get(published)).status_code == 404
+            async with sessions.begin() as session:
+                (await session.get(Tender, tender)).catalog_visible = False
             current = (await owner.get(endpoint)).json()
             assert (
                 current["stale"]

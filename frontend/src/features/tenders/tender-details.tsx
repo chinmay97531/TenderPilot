@@ -13,6 +13,7 @@ import {
 import { disclosed, remainingTime, TenderStatus } from '@/features/tenders/tender-entry';
 import { ApiError, apiFailure } from '@/lib/api-client';
 import { readDevelopmentTender, readTender } from '@/features/tenders/catalog-api';
+import { TenderActions } from './tender-actions';
 import { DocumentSection } from './document-section';
 import { Suspense } from 'react';
 import { ErrorState } from '@/components/ui/error-state';
@@ -252,14 +253,20 @@ export async function TenderDetails({
               Eligibility and bid requirements
             </h2>
             {!development && (
-              <Link className={linkStyle} href={'/tenders/' + tender.id + '/eligibility'}>
-                Check personal eligibility
-              </Link>
+              <div className="flex flex-wrap gap-3">
+                <Link className={linkStyle} href={'/tenders/' + tender.id + '/eligibility'}>
+                  Check personal eligibility
+                </Link>
+                <Link className={linkStyle} href={'/tenders/' + tender.id + '/preparation'}>
+                  Bid preparation
+                </Link>
+              </div>
             )}
+            {!development && <TenderActions tender={tender.id} />}
             <p className="leading-relaxed text-muted-foreground">
               {demo
                 ? 'Review fictional bid terms and assess the supplied bidder profile against reviewed PDF evidence.'
-                : 'Review eligibility, required documents, technical specifications, and bid terms in the official notice and its amendments. A personalized assessment is unavailable.'}
+                : 'Review eligibility, required documents, technical specifications, and bid terms in the official notice and its amendments.'}
             </p>
             <a href="#documents" className={linkStyle}>
               Review published documents
@@ -354,9 +361,9 @@ export async function TenderDetails({
                   Open AI tender intelligence
                 </Link>
               ) : (
-                <p className="text-muted-foreground">
-                  AI analysis is unavailable in the public catalog.
-                </p>
+                <Link className={linkStyle} href={'/assistant?tender=' + tender.id}>
+                  Ask AI about this tender
+                </Link>
               )}
             </section>
           )}

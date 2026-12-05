@@ -20,31 +20,80 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.accounts.security import CurrentUser, Session, protect_write, rate_limit
 from app.assistant import repository
 from app.assistant.agent import RunResult, run
+from app.assistant.discovery import discover
 from app.assistant.evidence import SUSPICIOUS, EvidenceScope, topics
-from app.assistant.schemas import Answer, ConversationView, MessageInput, MessageView, NameInput
+from app.assistant.schemas import (
+    Answer,
+    CatalogScope,
+    ConversationView,
+    MessageInput,
+    MessageView,
+    NameInput,
+)
 from app.core.config import Settings
 from app.db.models.assistant import Conversation
-from app.db.models.tender import Tender
+from app.db.models.tender import Tender, TenderDocument
 from app.eligibility.local_assessment import AccountAssessmentContext
 from app.preparation.assistant import AccountPreparationContext, requested_section
 from app.retrieval.provider import EmbeddingError
 
 router = APIRouter(dependencies=[Depends(protect_write)])
 ROOT = "/tenders/{tender_id}/assistant"
+catalog_router = APIRouter(prefix="/assistant", dependencies=[Depends(protect_write)])
+
+
+def path_scope(request: Request) -> UUID | None:
+    raw = request.path_params.get("tender_id")
+    if raw is None:
+        return None
+    try:
+        return UUID(raw)
+    except ValueError:
+        raise HTTPException(422, "Invalid tender ID") from None
+
+
+TenderScope = Annotated[UUID | None, Depends(path_scope)]
+
+
+async def validate_scope(session: Session, catalog: CatalogScope) -> None:
+    if catalog.tender_ids:
+        visible = await session.scalars(
+            select(Tender.id).where(
+                Tender.catalog_visible.is_(True), Tender.id.in_(catalog.tender_ids)
+            )
+        )
+        if set(visible) != set(catalog.tender_ids):
+            raise HTTPException(404)
+    if catalog.document_ids:
+        visible = await session.scalars(
+            select(TenderDocument.id)
+            .join(Tender, Tender.id == TenderDocument.tender_id)
+            .where(
+                *repository.visible_source(None),
+                TenderDocument.id.in_(catalog.document_ids),
+            )
+        )
+        if set(visible) != set(catalog.document_ids):
+            raise HTTPException(404)
 
 
 def configuration(request: Request) -> Settings:
     settings: Settings = request.app.state.settings
     if not settings.assistant_enabled or not settings.rag_enabled:
         raise HTTPException(404)
+    if request.path_params.get("tender_id") is None and (
+        settings.assistant_provider == "openai"
+        or (settings.app_env == "production" and settings.assistant_provider == "mock")
+    ):
+        raise HTTPException(503, "Catalog assistant provider unavailable")
     if not settings.assistant_available:
         raise HTTPException(503, "Assistant provider unavailable")
     return settings
 
 
-async def access(request: Request, session: Session, tender: UUID) -> Settings:
+async def access(request: Request, session: Session, tender: UUID | None) -> Settings:
     settings = configuration(request)
-    if await session.get(Tender, tender) is None:
+    if tender is not None and await session.get(Tender, tender) is None:
         raise HTTPException(404)
     return settings
 
@@ -53,7 +102,7 @@ async def owner(
     request: Request,
     session: Session,
     user: CurrentUser,
-    tender: UUID,
+    tender: UUID | None,
     conversation: UUID,
     *,
     lock: bool = False,
@@ -65,20 +114,28 @@ async def owner(
     return entry
 
 
+@catalog_router.get("/status")
 @router.get(ROOT + "/status")
 async def status(
-    request: Request, tender_id: UUID, user: CurrentUser, session: Session
+    request: Request, tender_id: TenderScope, user: CurrentUser, session: Session
 ) -> dict[str, bool | str]:
     cfg = await access(request, session, tender_id)
     await session.rollback()
-    model = EvidenceScope(request.app.state.sessions, cfg, tender_id, "")
+    model = EvidenceScope(
+        request.app.state.sessions,
+        cfg,
+        tender_id,
+        "",
+        catalog_scope=CatalogScope() if tender_id is None else None,
+    )
     return {"enabled": True, "mode": cfg.assistant_provider, "documents_ready": await model.ready()}
 
 
+@catalog_router.get("/conversations")
 @router.get(ROOT + "/conversations")
 async def conversations(
     request: Request,
-    tender_id: UUID,
+    tender_id: TenderScope,
     user: CurrentUser,
     session: Session,
     offset: Annotated[int, Query(ge=0, le=5000)] = 0,
@@ -97,10 +154,11 @@ async def conversations(
     return [ConversationView.model_validate(row) for row in rows]
 
 
+@catalog_router.post("/conversations", status_code=201)
 @router.post(ROOT + "/conversations", status_code=201)
 async def create(
     request: Request,
-    tender_id: UUID,
+    tender_id: TenderScope,
     user: CurrentUser,
     session: Session,
     body: NameInput,
@@ -128,10 +186,11 @@ async def create(
     return view
 
 
+@catalog_router.get("/conversations/{conversation_id}/messages")
 @router.get(ROOT + "/conversations/{conversation_id}/messages")
 async def messages(
     request: Request,
-    tender_id: UUID,
+    tender_id: TenderScope,
     conversation_id: UUID,
     user: CurrentUser,
     session: Session,
@@ -141,10 +200,11 @@ async def messages(
     return await repository.history(session, conversation_id, tender_id, offset)
 
 
+@catalog_router.patch("/conversations/{conversation_id}")
 @router.patch(ROOT + "/conversations/{conversation_id}")
 async def rename(
     request: Request,
-    tender_id: UUID,
+    tender_id: TenderScope,
     conversation_id: UUID,
     user: CurrentUser,
     session: Session,
@@ -157,10 +217,11 @@ async def rename(
     return view
 
 
+@catalog_router.delete("/conversations/{conversation_id}", status_code=204)
 @router.delete(ROOT + "/conversations/{conversation_id}", status_code=204)
 async def delete(
     request: Request,
-    tender_id: UUID,
+    tender_id: TenderScope,
     conversation_id: UUID,
     user: CurrentUser,
     session: Session,
@@ -184,10 +245,11 @@ def contextual_question(current: str, previous: list[str]) -> str:
     return current[:360]
 
 
+@catalog_router.post("/conversations/{conversation_id}/messages")
 @router.post(ROOT + "/conversations/{conversation_id}/messages")
 async def send(
     request: Request,
-    tender_id: UUID,
+    tender_id: TenderScope,
     conversation_id: UUID,
     user: CurrentUser,
     session: Session,
@@ -198,6 +260,12 @@ async def send(
         request, "assistant-message", str(user.user.id), count=cfg.assistant_requests_per_minute
     )
     row = await owner(request, session, user, tender_id, conversation_id, lock=True)
+    catalog = None
+    if tender_id is None:
+        catalog = body.scope or CatalogScope()
+        await validate_scope(session, catalog)
+    elif body.scope is not None:
+        raise HTTPException(422, "Use the catalog assistant to select a scope")
     message, previous, problem = await repository.reserve(session, row, body.question, cfg)
     if message is None:
         raise HTTPException(409, problem)
@@ -206,8 +274,8 @@ async def send(
     await session.commit()
     sessions = request.app.state.sessions
     question = contextual_question(body.question, previous)
-    eligibility = AccountAssessmentContext(sessions, user_id, tender_id)
-    preparation = AccountPreparationContext(sessions, user_id, tender_id)
+    eligibility = AccountAssessmentContext(sessions, user_id, tender_id) if tender_id else None
+    preparation = AccountPreparationContext(sessions, user_id, tender_id) if tender_id else None
 
     async def generate() -> AsyncIterator[str]:
         async def answer() -> Answer | None:
@@ -221,14 +289,22 @@ async def send(
                         external=cfg.assistant_provider != "mock",
                         eligibility=eligibility,
                         preparation=preparation,
+                        catalog_scope=catalog,
                     )
                     section = (
                         requested_section(body.question)
                         if not SUSPICIOUS.search(body.question)
                         else None
                     )
-                    if (
-                        "eligibility assessment" in body.question.casefold()
+                    discovery = None
+                    if catalog and not SUSPICIOUS.search(body.question):
+                        async with sessions() as lookup:
+                            discovery = await discover(lookup, body.question, catalog)
+                    if discovery is not None:
+                        result = RunResult(discovery, {"requests": 0, "tool_calls": 0})
+                    elif (
+                        eligibility is not None
+                        and "eligibility assessment" in body.question.casefold()
                         and not SUSPICIOUS.search(body.question)
                     ):
                         explanation = await eligibility.explanation()
@@ -246,7 +322,7 @@ async def send(
                             assessment_sources=explanation.citations if explanation else [],
                         )
                         result = RunResult(response, {"requests": 0, "tool_calls": 0})
-                    elif section:
+                    elif section and preparation is not None:
                         result = RunResult(
                             await preparation.explain(section), {"requests": 0, "tool_calls": 0}
                         )

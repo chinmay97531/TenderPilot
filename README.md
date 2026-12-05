@@ -13,6 +13,11 @@ to be prepared when the notice changes.
 | [Competition evidence pack](docs/competition/evidence-pack.md) | Development history, engineering decisions, measured results and remaining submission checks |
 | [Architecture diagrams](docs/competition/architecture.md) | System boundaries and the document, decision and alert flows |
 | [Developer runbook](docs/development.md) | Setup, local data, API, migrations, workers and troubleshooting |
+| [Full-stack user journey](docs/architecture/full-stack-user-journey.md) | Google sign-in, published sources, the catalog assistant and account workflows |
+| [Final repository audit](docs/architecture/final-repository-audit.md) | Cleanup, migration rehearsal, release verification and remaining issues |
+
+Codex is TenderPilot’s sole AI coding agent for current development. Historical
+contributions retain their original attribution. [Development and evidence policy](AGENTS.md#working-conventions)
 
 ![TenderPilot catalog on a synthetic fixture](docs/evidence/redesign/after-catalog-light-1440x900.png)
 

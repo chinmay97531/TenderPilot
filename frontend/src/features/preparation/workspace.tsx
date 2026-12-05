@@ -163,9 +163,20 @@ function Printable({ value, root }: { value: Dashboard; root: string }) {
   );
 }
 
-export function PreparationWorkspace({ tender, reportId }: { tender: string; reportId?: string }) {
-  const root = '/development/tenders/' + tender;
-  const base = root + '/assistant/data/preparation';
+export function PreparationWorkspace({
+  tender,
+  reportId,
+  catalog = false,
+}: {
+  tender: string;
+  reportId?: string;
+  catalog?: boolean;
+}) {
+  const root = (catalog ? '/tenders/' : '/development/tenders/') + tender;
+  const base = catalog
+    ? '/api/workspace' + root + '/preparation'
+    : root + '/assistant/data/preparation';
+  const eligibility = catalog ? root + '/preparation/eligibility' : root + '/eligibility';
   const [data, setData] = useState<Collection>();
   const [value, setValue] = useState<Dashboard | null>(null);
   const [pending, setPending] = useState(false);
@@ -303,7 +314,7 @@ export function PreparationWorkspace({ tender, reportId }: { tender: string; rep
               Prepare bid
             </button>
           ) : (
-            <Link className="text-primary underline" href={root + '/eligibility'}>
+            <Link className="text-primary underline" href={eligibility}>
               Review your eligibility assessment
             </Link>
           )}
@@ -312,7 +323,7 @@ export function PreparationWorkspace({ tender, reportId }: { tender: string; rep
         <>
           <ProfileAndStatus value={value} />
           <div className="flex flex-wrap gap-3 items-center">
-            <Link className="control" href={root + '/eligibility'}>
+            <Link className="control" href={eligibility}>
               Review eligibility
             </Link>
             {!archived && value.stale && (
@@ -325,7 +336,10 @@ export function PreparationWorkspace({ tender, reportId }: { tender: string; rep
               </button>
             )}
             {!archived && (
-              <Link className="control" href={root + '/assistant?prepare=1'}>
+              <Link
+                className="control"
+                href={catalog ? '/assistant?tender=' + tender : root + '/assistant?prepare=1'}
+              >
                 Ask about my preparation
               </Link>
             )}

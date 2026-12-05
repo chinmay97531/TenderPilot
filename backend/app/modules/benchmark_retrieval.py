@@ -22,12 +22,15 @@ from app.retrieval.provider import MockEmbeddings, layout, profile
 from app.retrieval.search import SearchInput, build_query, retrieve
 
 
-def isolated() -> Settings:
+def isolated(*, catalog: bool = False) -> Settings:
     configured = os.getenv("TEST_DATABASE_URL")
     if not configured:
         raise ValueError("TEST_DATABASE_URL must point to isolated loopback tenderpilot_test")
     settings = Settings(
-        _env_file=None, database_url=SecretStr(configured), rag_provider="mock", rag_dimensions=64
+        _env_file=None,
+        database_url=SecretStr(configured),
+        rag_provider="mock",
+        rag_dimensions=768 if catalog else 64,
     )
     url = database_url(settings)
     if url.database != "tenderpilot_test" or url.host not in ("127.0.0.1", "::1", "localhost"):
@@ -36,7 +39,13 @@ def isolated() -> Settings:
 
 
 async def seed(
-    session: AsyncSession, cfg: Settings, source: str, count: int, provider: MockEmbeddings
+    session: AsyncSession,
+    cfg: Settings,
+    source: str,
+    count: int,
+    provider: MockEmbeddings,
+    *,
+    catalog: bool = False,
 ) -> UUID:
     session.add(
         TenderSource(key=source, name="Synthetic benchmark", homepage="https://example.test/")
@@ -45,10 +54,9 @@ async def seed(
     target = uuid4()
     vector = await provider.one("performance bank guarantee")
     encoded = "[" + ",".join(str(value) for value in vector) + "]"
-    for tag, ident, size in (
-        ("target", target, count // 10),
-        ("other", uuid4(), count - count // 10),
-    ):
+    spread = [(f"catalog-{i}", uuid4(), count // 20) for i in range(20)]
+    narrow = [("target", target, count // 10), ("other", uuid4(), count - count // 10)]
+    for tag, ident, size in spread if catalog else narrow:
         now = datetime.now(UTC)
         session.add(
             Tender(
@@ -62,12 +70,15 @@ async def seed(
                 fingerprint="1" * 64,
                 source_observed_at=now,
                 last_synced_at=now,
-                catalog_visible=False,
+                catalog_visible=catalog,
             )
         )
         await session.flush()
         doc = TenderDocument(
-            tender_id=ident, title="Synthetic benchmark notice", url="https://example.test/"
+            tender_id=ident,
+            title="Synthetic benchmark notice",
+            url="https://example.test/",
+            assistant_searchable=catalog,
         )
         session.add(doc)
         await session.flush()
@@ -132,7 +143,9 @@ def percentiles(samples: list[float]) -> dict[str, float]:
     }
 
 
-async def measure(cfg: Settings, size: int, samples: int, concurrency: int) -> None:
+async def measure(
+    cfg: Settings, size: int, samples: int, concurrency: int, *, catalog: bool = False
+) -> None:
     engine = create_database_engine(cfg)
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     source = "bench-" + uuid4().hex[:12]
@@ -140,28 +153,34 @@ async def measure(cfg: Settings, size: int, samples: int, concurrency: int) -> N
     sem = asyncio.Semaphore(concurrency)
     try:
         async with sessions.begin() as session:
-            tender = await seed(session, cfg, source, size, mock)
+            tender = await seed(session, cfg, source, size, mock, catalog=catalog)
+        scope = None if catalog else tender
         for mode in ("keyword", "semantic", "hybrid"):
             options = SearchInput(query="performance bank guarantee", mode=mode, top_k=5)
 
             async def query(options: SearchInput) -> float:
                 async with sem, sessions() as session:
                     started = perf_counter()
-                    hits = await retrieve(session, cfg, tender, options, mock)
-                    assert len(hits) == 5 and all(hit.tender_id == tender for hit in hits)
+                    hits = await retrieve(session, cfg, scope, options, mock, catalog=catalog)
+                    assert len(hits) == 5 and (
+                        catalog or all(hit.tender_id == tender for hit in hits)
+                    )
                     return 1000 * (perf_counter() - started)
 
             await query(options)
             durations = await asyncio.gather(*(query(options) for _ in range(samples)))
             vector = None if mode == "keyword" else await mock.one(options.query)
-            statement, parameters = build_query(cfg, tender, options, vector, explain=True)
+            statement, parameters = build_query(
+                cfg, scope, options, vector, explain=True, catalog=catalog
+            )
             async with sessions() as session:
                 plan = (await session.execute(statement, parameters)).scalar_one()[0]
             print(
                 json.dumps(
                     {
                         "chunks": size,
-                        "tender_chunks": size // 10,
+                        "tender_chunks": size // 20 if catalog else size // 10,
+                        "scope": "catalog" if catalog else "tender",
                         "mode": mode,
                         "samples": samples,
                         "concurrency": concurrency,
@@ -189,10 +208,11 @@ def main() -> None:
     )
     parser.add_argument("--samples", type=int, choices=range(10, 101), default=30, metavar="10–100")
     parser.add_argument("--concurrency", type=int, choices=(1, 2, 4, 8), default=1)
+    parser.add_argument("--catalog", action="store_true")
     args = parser.parse_args()
-    cfg = isolated()
+    cfg = isolated(catalog=args.catalog)
     for size in args.chunks:
-        asyncio.run(measure(cfg, size, args.samples, args.concurrency))
+        asyncio.run(measure(cfg, size, args.samples, args.concurrency, catalog=args.catalog))
 
 
 if __name__ == "__main__":

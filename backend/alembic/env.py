@@ -38,9 +38,13 @@ async def run_migrations_online(settings: Settings) -> None:
         await engine.dispose()
 
 
-settings = Settings()
-demo = DemoSettings.from_env()
-settings.validate_process("migration", isolated_demo=demo is not None)
+settings = context.config.attributes.get("settings")
+if settings is None:
+    settings = Settings()
+    demo = DemoSettings.from_env()
+    settings.validate_process("migration", isolated_demo=demo is not None)
+else:
+    settings.validate_process("migration")
 if context.is_offline_mode():
     run_migrations_offline(settings)
 else:

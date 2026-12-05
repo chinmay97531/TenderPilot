@@ -6,7 +6,7 @@ from httpx import ASGITransport, AsyncClient
 from pydantic import SecretStr
 from sqlalchemy import func, select, text
 
-from app.core.cache import cache_set, check_cache
+from app.core.cache import check_cache
 from app.core.config import Settings
 from app.db.session import check_database, database_url
 from app.main import create_app
@@ -53,7 +53,7 @@ async def test_valkey_round_trip_and_ttl(isolated_settings):
         await check_cache(cache)
         key = f"tenderpilot:test:{uuid4()}"
         try:
-            await cache_set(cache, isolated_settings, key, "connected")
+            await cache.set(key, "connected", ex=isolated_settings.cache_default_ttl)
             assert await cache.get(key) == "connected"
             assert 0 < await cache.ttl(key) <= isolated_settings.cache_default_ttl
         finally:

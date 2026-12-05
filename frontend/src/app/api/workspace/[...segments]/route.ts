@@ -9,9 +9,21 @@ const routes: ReadonlyArray<[RegExp, string[]]> = [
     /^auth\/(register|login|logout|refresh|change-password|forgot-password|reset-password|verify-email|resend-verification)$/,
     ['POST'],
   ],
+  [/^auth\/google\/(status|start|callback)$/, ['GET']],
+  [/^auth\/google\/link$/, ['POST']],
+  [/^assistant\/(status|sources)$/, ['GET']],
+  [new RegExp('^assistant/sources/' + uuid + '(?:/' + uuid + '/' + uuid + ')?$'), ['GET']],
+  [/^assistant\/conversations$/, ['GET', 'POST']],
+  [new RegExp('^assistant/conversations/' + uuid + '$'), ['PATCH', 'DELETE']],
+  [new RegExp('^assistant/conversations/' + uuid + '/messages$'), ['GET', 'POST']],
   [/^auth\/me$/, ['GET', 'PATCH', 'DELETE']],
   [/^auth\/sessions$/, ['GET']],
   [new RegExp('^auth/sessions/' + uuid + '$'), ['DELETE']],
+  [new RegExp('^tenders/' + uuid + '/preparation$'), ['GET', 'POST']],
+  [new RegExp('^tenders/' + uuid + '/preparation/eligibility$'), ['GET', 'POST']],
+  [new RegExp('^tenders/' + uuid + '/preparation/eligibility/history$'), ['GET']],
+  [new RegExp('^tenders/' + uuid + '/preparation/' + uuid + '$'), ['GET', 'PATCH', 'DELETE']],
+  [new RegExp('^tenders/' + uuid + '/preparation/' + uuid + '/(history|report)$'), ['GET']],
   [/^business-profile$/, ['GET', 'PUT', 'DELETE']],
   [/^(account-dashboard|recommendations|saved-tenders|saved-searches|notifications)$/, ['GET']],
   [/^saved-searches$/, ['POST']],
@@ -20,6 +32,7 @@ const routes: ReadonlyArray<[RegExp, string[]]> = [
   [/^notifications\/read$/, ['POST']],
   [new RegExp('^notifications/' + uuid + '/read$'), ['POST']],
   [new RegExp('^saved-searches/' + uuid + '$'), ['PATCH', 'DELETE']],
+  [new RegExp('^viewed-tenders/' + uuid + '$'), ['PUT']],
   [new RegExp('^saved-tenders/' + uuid + '$'), ['GET', 'PUT', 'DELETE']],
   [new RegExp('^tenders/' + uuid + '/eligibility$'), ['GET', 'POST']],
   [new RegExp('^tenders/' + uuid + '/eligibility/history$'), ['GET']],
@@ -80,22 +93,37 @@ async function bridge(request: NextRequest, context: Context) {
   if (!demoDisabled() && (!demo || base !== 'http://demo-backend:8000/api/v1')) {
     return new Response(null, { status: 404, headers: noStore });
   }
+  const googleLink = path === 'auth/google/link';
+  const googleFlow = path === 'auth/google/start' || path === 'auth/google/callback';
+  if ((path.startsWith('auth/google/') || path.startsWith('assistant/')) && !demoDisabled()) {
+    return new Response(null, { status: 404, headers: noStore });
+  }
   const target = new URL((demo ? 'demo/' : '') + path, base + '/');
-  for (const key of ['offset', 'assessment_id', 'sort', 'status', 'limit']) {
+  const fields = googleFlow
+    ? path.endsWith('/start')
+      ? ['next']
+      : ['state', 'code', 'error']
+    : ['offset', 'assessment_id', 'sort', 'status', 'limit', 'q', 'page', 'version'];
+  for (const key of fields) {
     const value = request.nextUrl.searchParams.get(key);
-    if (value && value.length < 80) target.searchParams.set(key, value);
+    if (value && value.length <= (googleFlow ? 2048 : 120)) target.searchParams.set(key, value);
   }
   const headers = new Headers({ Accept: 'application/json' });
   if (demo) headers.set('Authorization', 'Bearer ' + demo.apiToken);
   const requestId = request.headers.get('X-Request-ID');
   if (requestId && requestIdPattern.test(requestId)) headers.set('X-Request-ID', requestId);
-  const cookie = ['tp_access', 'tp_refresh'].flatMap((name) => {
+  const names = googleFlow
+    ? ['tp_access', 'tp_refresh', 'tp_google_state']
+    : ['tp_access', 'tp_refresh'];
+  const cookie = names.flatMap((name) => {
     const value = request.cookies.get(name)?.value;
     return value && /^[a-zA-Z0-9._-]{1,2048}$/.test(value) ? [name + '=' + value] : [];
   });
   if (cookie.length) headers.set('Cookie', cookie.join('; '));
   if (origin) headers.set('Origin', origin);
   if (site) headers.set('Sec-Fetch-Site', site);
+  const stream =
+    request.method === 'POST' && path.startsWith('assistant/') && path.endsWith('/messages');
   try {
     const body = await readBody(request);
     if (body) {
@@ -109,19 +137,42 @@ async function bridge(request: NextRequest, context: Context) {
       method: request.method,
       headers,
       body,
-      redirect: 'error',
+      redirect: googleFlow ? 'manual' : 'error',
       cache: 'no-store',
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(12_000)]),
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(stream ? 90_000 : 12_000)]),
     });
     const outgoing = new Headers({
       ...noStore,
-      'Content-Type': 'application/json',
+      'Content-Type':
+        stream && upstream.headers.get('Content-Type')?.startsWith('text/event-stream')
+          ? 'text/event-stream; charset=utf-8'
+          : 'application/json',
       'X-Content-Type-Options': 'nosniff',
     });
+    if (stream) outgoing.set('X-Accel-Buffering', 'no');
     const upstreamId = upstream.headers.get('X-Request-ID');
     if (upstreamId && requestIdPattern.test(upstreamId)) outgoing.set('X-Request-ID', upstreamId);
+    if (googleFlow) {
+      outgoing.set('Referrer-Policy', 'no-referrer');
+      const location = upstream.headers.get('Location');
+      if (upstream.status >= 300 && upstream.status < 400) {
+        const valid =
+          location &&
+          (path.endsWith('/start')
+            ? location.startsWith('https://accounts.google.com/o/oauth2/v2/auth?')
+            : location.startsWith('/') &&
+              new URL(location, 'https://tenderpilot.invalid').origin ===
+                'https://tenderpilot.invalid');
+        if (!valid || !location) return new Response(null, { status: 502, headers: noStore });
+        outgoing.set('Location', location);
+      }
+    }
     for (const value of upstream.headers.getSetCookie()) {
-      if (/^tp_(access|refresh)=/.test(value)) outgoing.append('Set-Cookie', value);
+      if (
+        /^tp_(access|refresh)=/.test(value) ||
+        ((googleFlow || googleLink) && /^tp_google_state=/.test(value))
+      )
+        outgoing.append('Set-Cookie', value);
     }
     const retry = upstream.headers.get('Retry-After');
     if (retry) outgoing.set('Retry-After', retry);

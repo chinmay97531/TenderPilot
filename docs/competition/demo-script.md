@@ -31,7 +31,7 @@ URL parameters out of public screenshots when practical.
 | Preparation and finances | Capture checklist progress, known refundable security and printable report. |
 | Notification and reconciliation | Capture before/after states and the packaging declaration requiring review. |
 | Architecture and test evidence | Use the checked-in Mermaid diagrams and redacted test summaries with environment and fixture labels. |
-| Codex lifecycle evidence | Capture actual session prompts, explanations, diagrams and validation. Keep Cursor's Phase 10 verification attribution. |
+| Codex lifecycle evidence | Capture actual Codex prompts, explanations, diagrams and validation. Keep earlier verification credited in the [attribution record](coding-agent-attribution.md). |
 | Walkthrough video | Record the four-minute script above. Check the contest form for any actual duration or hosting constraint before uploading. |
 
 No recording is enclosed. Review the full exported media before sharing,

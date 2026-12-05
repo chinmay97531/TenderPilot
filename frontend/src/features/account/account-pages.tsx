@@ -21,12 +21,35 @@ const authTitles: Record<string, string> = {
 };
 type Session = { id: string; created_at: string; expires_at: string };
 
-function AuthForm({ screen, next, demo }: { screen: string; next: string; demo: boolean }) {
+function AuthForm({
+  screen,
+  next,
+  demo,
+  googleFailed,
+}: {
+  screen: string;
+  next: string;
+  demo: boolean;
+  googleFailed: boolean;
+}) {
   const router = useRouter();
   const [passwordVisible, setVisible] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [pending, setPending] = useState(false);
+  const [googleAvailable, setGoogleAvailable] = useState(false);
+  useEffect(() => {
+    if (demo || !['login', 'register'].includes(screen)) return;
+    let active = true;
+    void accountRequest<{ available: boolean }>('auth/google/status', 'GET', undefined, false)
+      .then(({ available }) => {
+        if (active) setGoogleAvailable(available);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [demo, screen]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
@@ -150,6 +173,19 @@ function AuthForm({ screen, next, demo }: { screen: string; next: string; demo: 
           {pending ? 'Working…' : authTitles[screen]}
         </Button>
       </form>
+      {googleFailed && (
+        <p role="alert">
+          Google sign-in did not complete. Try again or sign in with your existing account.
+        </p>
+      )}
+      {googleAvailable && (
+        <a
+          className="control inline-flex"
+          href={'/api/workspace/auth/google/start?next=' + encodeURIComponent(next)}
+        >
+          Continue with Google
+        </a>
+      )}
       {!demo && (
         <nav className="flex flex-wrap gap-4 text-sm text-primary" aria-label="Account options">
           {screen !== 'login' && (
@@ -175,6 +211,7 @@ function Settings({ user }: { user: UserAccount }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [pending, setPending] = useState(false);
+  const [canLink, setCanLink] = useState(false);
   async function load() {
     await accountRequest<Session[]>('auth/sessions')
       .then(setSessions)
@@ -182,7 +219,29 @@ function Settings({ user }: { user: UserAccount }) {
   }
   useEffect(() => {
     void load();
+    void accountRequest<{ available: boolean }>('auth/google/status', 'GET', undefined, false)
+      .then((result) => setCanLink(result.available))
+      .catch(() => undefined);
   }, []);
+  async function linkGoogle(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const input = Object.fromEntries(new FormData(event.currentTarget));
+    setPending(true);
+    setError('');
+    try {
+      const result = await accountRequest<{ authorization_url: string }>(
+        'auth/google/link',
+        'POST',
+        input,
+      );
+      if (!result.authorization_url.startsWith('https://accounts.google.com/o/oauth2/v2/auth?'))
+        throw new Error('Google sign-in is unavailable.');
+      window.location.assign(result.authorization_url);
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : 'Could not link Google.');
+      setPending(false);
+    }
+  }
   async function action(path: string, method: string, data?: object, leave = false) {
     setPending(true);
     setError('');
@@ -229,6 +288,28 @@ function Settings({ user }: { user: UserAccount }) {
           </>
         )}
       </div>
+      {user.google_linked ? (
+        <p>Google sign-in is linked to this account.</p>
+      ) : (
+        canLink && (
+          <form className="surface space-y-3 p-4" onSubmit={(event) => void linkGoogle(event)}>
+            <h2 className="text-xl font-semibold">Link Google sign-in</h2>
+            <label className="block">
+              Current password
+              <input
+                className="control block"
+                type="password"
+                name="current_password"
+                required
+                autoComplete="current-password"
+              />
+            </label>
+            <Button type="submit" disabled={pending}>
+              Link Google
+            </Button>
+          </form>
+        )
+      )}
       <section className="surface space-y-3 p-4">
         <h2 className="text-xl font-semibold">Active sessions</h2>
         {sessions.map((session) => (
@@ -415,16 +496,18 @@ function PrivateAccount({ screen, demo }: { screen: string; demo: boolean }) {
 }
 
 export function AccountPages({
+  googleFailed = false,
   screen,
   next,
   demo = false,
 }: {
+  googleFailed?: boolean;
   screen: string;
   next: string;
   demo?: boolean;
 }) {
   return screen in authTitles ? (
-    <AuthForm screen={screen} next={next} demo={demo} />
+    <AuthForm screen={screen} next={next} demo={demo} googleFailed={googleFailed} />
   ) : (
     <PrivateAccount screen={screen} demo={demo} />
   );

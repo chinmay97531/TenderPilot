@@ -27,7 +27,3 @@ def create_cache(settings: Settings) -> Redis:
 async def check_cache(cache: Redis) -> None:
     if not await cast(Awaitable[bool], cache.ping()):
         raise ConnectionError("Cache did not acknowledge PING")
-
-
-async def cache_set(cache: Redis, settings: Settings, key: str, value: str) -> None:
-    await cache.set(key, value, ex=settings.cache_default_ttl)

@@ -9,7 +9,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from app.accounts.profile import ProfileView
 from app.accounts.schemas import Acknowledgment
-from app.accounts.security import CurrentUser, Session, configuration, protect_write
+from app.accounts.security import CurrentUser, Session, configuration, protect_write, rate_limit
 from app.alerts.schemas import (
     NotificationView,
     PreparationSummary,
@@ -20,7 +20,7 @@ from app.alerts.service import list_saved, preparation_summaries, track_saved, u
 from app.api.v1.endpoints.alerts import _search_view, list_notices
 from app.api.v1.endpoints.profile import view
 from app.core.config import Settings
-from app.db.models.account import EligibilityAssessment, SavedTender
+from app.db.models.account import EligibilityAssessment, SavedTender, ViewedTender
 from app.db.models.alerts import Notification, SavedSearch
 from app.db.models.tender import Tender
 from app.eligibility.recommendations import Recommendation, cached_recommendations
@@ -32,6 +32,7 @@ from app.eligibility.repository import (
     public_tender,
 )
 from app.eligibility.rules import Result
+from app.repositories.tenders import tender_rows
 from app.schemas.tenders import TenderSummary
 
 router = APIRouter(tags=["account workspace"], dependencies=[Depends(protect_write)])
@@ -53,6 +54,7 @@ class Dashboard(BaseModel):
     profile: ProfileView
     saved: list[SavedTenderView]
     upcoming: list[TenderSummary]
+    recently_viewed: list[TenderSummary]
     recommendations: list[Recommendation]
     assessments: list[AssessmentSummary]
     preparations: list[PreparationSummary]
@@ -104,6 +106,37 @@ async def unsave_tender(
         )
     )
     await untrack_saved(session, principal.user.id, tender_id)
+    await session.commit()
+    return Acknowledgment()
+
+
+@router.put("/viewed-tenders/{tender_id}")
+async def record_view(
+    tender_id: UUID, request: Request, principal: CurrentUser, session: Session
+) -> Acknowledgment:
+    await rate_limit(request, "tender-view", str(principal.user.id), count=60)
+    await public_tender(session, tender_id)
+    await session.refresh(principal.user, with_for_update={"key_share": True})
+    user_id = principal.user.id
+    await session.execute(
+        insert(ViewedTender)
+        .values(user_id=user_id, tender_id=tender_id)
+        .on_conflict_do_update(
+            index_elements=[ViewedTender.user_id, ViewedTender.tender_id],
+            set_={"viewed_at": func.now()},
+        )
+    )
+    expired = (
+        select(ViewedTender.tender_id)
+        .where(ViewedTender.user_id == user_id)
+        .order_by(ViewedTender.viewed_at.desc(), ViewedTender.tender_id)
+        .offset(50)
+    )
+    await session.execute(
+        delete(ViewedTender).where(
+            ViewedTender.user_id == user_id, ViewedTender.tender_id.in_(expired)
+        )
+    )
     await session.commit()
     return Acknowledgment()
 
@@ -219,10 +252,18 @@ async def dashboard(
         .select_from(Notification)
         .where(Notification.user_id == principal.user.id, Notification.read_at.is_(None))
     )
+    views = await session.execute(
+        tender_rows()
+        .join(ViewedTender, ViewedTender.tender_id == Tender.id)
+        .where(ViewedTender.user_id == principal.user.id)
+        .order_by(ViewedTender.viewed_at.desc(), ViewedTender.tender_id)
+        .limit(8)
+    )
     return Dashboard(
         profile=view(profile),
         saved=entries,
         upcoming=upcoming,
+        recently_viewed=[TenderSummary.model_validate(row) for row in views.mappings()],
         recommendations=await cached_recommendations(
             session, profile, request.app.state.cache, settings
         ),

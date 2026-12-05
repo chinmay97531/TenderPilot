@@ -5,6 +5,7 @@ from uuid import UUID
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.assistant.agent import PROMPT_VERSION, RunResult
 from app.assistant.schemas import Answer, Citation, MessageView
@@ -12,12 +13,27 @@ from app.core.config import Settings
 from app.db.models.assistant import AssistantCitation, AssistantMessage, Conversation
 from app.db.models.document import DocumentVersion
 from app.db.models.retrieval import DocumentChunk, IndexJob
-from app.db.models.tender import TenderDocument
+from app.db.models.tender import Tender, TenderDocument
 from app.retrieval.provider import layout, profile
 
 
+def visible_source(tender: UUID | None) -> tuple[ColumnElement[bool], ...]:
+    if tender is not None:
+        return (TenderDocument.tender_id == tender,)
+    return (
+        Tender.catalog_visible.is_(True),
+        TenderDocument.assistant_searchable.is_(True),
+        TenderDocument.processing_status != "unverified",
+    )
+
+
 async def owned(
-    session: AsyncSession, user: UUID, tender: UUID, conversation: UUID, *, lock: bool = False
+    session: AsyncSession,
+    user: UUID,
+    tender: UUID | None,
+    conversation: UUID,
+    *,
+    lock: bool = False,
 ) -> Conversation | None:
     request = select(Conversation).where(
         Conversation.id == conversation,
@@ -106,10 +122,29 @@ def filter_sources(answer: Answer, citations: list[Citation]) -> Answer:
     return answer
 
 
+async def redact_opportunities(session: AsyncSession, answers: list[Answer]) -> None:
+    ids = {row.id for answer in answers for row in answer.opportunities}
+    if not ids:
+        return
+    visible = set(
+        await session.scalars(
+            select(Tender.id).where(Tender.id.in_(ids), Tender.catalog_visible.is_(True))
+        )
+    )
+    for answer in answers:
+        original = len(answer.opportunities)
+        answer.opportunities = [row for row in answer.opportunities if row.id in visible]
+        if len(answer.opportunities) < original:
+            answer.answer = "Some catalog records are no longer available. Run the search again."
+            answer.status = (
+                "partially_answered" if answer.opportunities else "insufficient_evidence"
+            )
+
+
 async def finish(
     sessions: async_sessionmaker[AsyncSession],
     message: UUID,
-    tender: UUID,
+    tender: UUID | None,
     settings: Settings,
     result: RunResult,
 ) -> Answer | None:
@@ -136,12 +171,14 @@ async def finish(
                         DocumentChunk.page_start,
                         DocumentChunk.page_end,
                         DocumentChunk.content,
+                        TenderDocument.tender_id,
                     )
                     .join(DocumentVersion, DocumentVersion.id == DocumentChunk.version_id)
                     .join(TenderDocument, TenderDocument.id == DocumentVersion.document_id)
                     .join(IndexJob, IndexJob.version_id == DocumentVersion.id)
+                    .join(Tender, Tender.id == TenderDocument.tender_id)
                     .where(
-                        TenderDocument.tender_id == tender,
+                        *visible_source(tender),
                         DocumentChunk.id.in_(wanted),
                         DocumentVersion.status.in_(("completed", "partial")),
                         IndexJob.chunks_built.is_(True),
@@ -160,8 +197,8 @@ async def finish(
             else []
         )
         metadata = {
-            chunk: (version, doc, start, end, original)
-            for chunk, version, doc, start, end, original in current
+            chunk: (version, doc, start, end, original, tender_id)
+            for chunk, version, doc, start, end, original, tender_id in current
         }
         from app.assistant.evidence import sentences
 
@@ -170,7 +207,7 @@ async def finish(
             source = metadata.get(citation.chunk_id)
             if (
                 source
-                and citation.tender_id == tender
+                and citation.tender_id == source[5]
                 and source[:4]
                 == (
                     citation.version_id,
@@ -191,6 +228,7 @@ async def finish(
                     )
                 )
         answer = filter_sources(result.answer, valid)
+        await redact_opportunities(session, [answer])
         row.status = "completed"
         row.result = answer.model_dump(mode="json", exclude={"citations"})
         row.usage = result.usage
@@ -218,7 +256,7 @@ async def fail(
 async def history(
     session: AsyncSession,
     conversation: UUID,
-    tender: UUID,
+    tender: UUID | None,
     offset: int,
 ) -> list[MessageView]:
     rows = list(
@@ -234,21 +272,31 @@ async def history(
     )
     citations: dict[UUID, list[Citation]] = defaultdict(list)
     if rows:
-        for row in await session.scalars(
-            select(AssistantCitation)
-            .join(
-                TenderDocument,
-                TenderDocument.id == AssistantCitation.document_id,
+        newer = aliased(DocumentVersion)
+        outdated = (
+            select(newer.id)
+            .where(
+                newer.document_id == DocumentVersion.document_id,
+                newer.version_number > DocumentVersion.version_number,
             )
+            .exists()
+        )
+        stored = await session.execute(
+            select(AssistantCitation, outdated.label("outdated"))
+            .join(TenderDocument, TenderDocument.id == AssistantCitation.document_id)
+            .join(DocumentVersion, DocumentVersion.id == AssistantCitation.version_id)
+            .join(Tender, Tender.id == TenderDocument.tender_id)
             .where(
                 AssistantCitation.message_id.in_([message.id for message in rows]),
-                TenderDocument.tender_id == tender,
+                *visible_source(tender),
             )
-        ):
+        )
+        for row, outdated_value in stored:
             citation = Citation.model_validate(row.snapshot)
-            if citation.tender_id == tender and citation.version_id == row.version_id:
+            if citation.version_id == row.version_id:
+                citation.outdated = outdated_value
                 citations[row.message_id].append(citation)
-    return [
+    result = [
         MessageView(
             id=row.id,
             question=row.question,
@@ -265,3 +313,5 @@ async def history(
         )
         for row in reversed(rows)
     ]
+    await redact_opportunities(session, [row.answer for row in result if row.answer is not None])
+    return result

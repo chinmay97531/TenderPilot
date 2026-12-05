@@ -80,7 +80,10 @@ async def login(
         user = await session.scalar(select(User).where(User.email == body.email).with_for_update())
         raw = body.password.get_secret_value()
         if (
-            not await verifies(raw, user.password_hash if user else DUMMY_HASH)
+            not await verifies(
+                raw,
+                user.password_hash if user and user.password_hash != "google-only" else DUMMY_HASH,
+            )
             or user is None
             or user.status != "active"
         ):

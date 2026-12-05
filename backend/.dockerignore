@@ -5,4 +5,11 @@ __pycache__
 .pytest_cache
 .ruff_cache
 .mypy_cache
+.coverage
+*.py[cod]
+**/*.py[cod]
+**/*.log
+**/.DS_Store
+.verification
+local-data
 tests

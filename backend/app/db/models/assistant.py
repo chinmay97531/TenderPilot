@@ -16,7 +16,7 @@ class Conversation(UUIDPrimaryKey, CreatedAt, Base):
     )
 
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
-    tender_id: Mapped[UUID] = mapped_column(ForeignKey("tenders.id", ondelete="CASCADE"))
+    tender_id: Mapped[UUID | None] = mapped_column(ForeignKey("tenders.id", ondelete="CASCADE"))
     title: Mapped[str] = mapped_column(String(100))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

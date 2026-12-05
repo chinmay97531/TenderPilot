@@ -25,11 +25,20 @@ export function Sources({ root, sources }: { root: string; sources: Citation[] }
   return (
     <div className="space-y-1">
       {sources
-        .filter((item) => item.url.startsWith(root + '/documents/'))
+        .filter(
+          (item) =>
+            item.url.startsWith(root + '/documents/') ||
+            (root.startsWith('/tenders/') &&
+              item.url.startsWith('/development' + root + '/documents/')),
+        )
         .map((item, index) => (
           <Link
             key={item.url + index}
-            href={item.url}
+            href={
+              root.startsWith('/tenders/')
+                ? item.url.replace(/^\/development(?=\/tenders\/)/, '')
+                : item.url
+            }
             className="block text-sm text-primary underline"
           >
             {item.title} · Page {item.page}

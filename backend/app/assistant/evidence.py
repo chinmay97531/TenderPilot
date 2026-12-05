@@ -3,13 +3,15 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from decimal import Decimal
+from itertools import zip_longest
 from typing import TYPE_CHECKING
 from uuid import UUID
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.sql.elements import ColumnElement
 
-from app.assistant.schemas import Answer, Category, Citation, Finding, ProposedAnswer
+from app.assistant.schemas import Answer, CatalogScope, Category, Citation, Finding, ProposedAnswer
 from app.core.config import Settings
 from app.db.models.document import DocumentVersion
 from app.db.models.retrieval import IndexJob
@@ -60,7 +62,8 @@ STOP = frozenset(
     ).split()
 )
 BROAD = re.compile(
-    r"\b(summar|eligibility|financial obligations|documents do i need|major risks|how much money)"
+    r"\b(compar|summar|eligibility|financial obligations|documents do i need|major risks"
+    r"|how much money)"
 )
 
 
@@ -94,7 +97,7 @@ def relevant(question: str, quote: str) -> bool:
 class EvidenceScope:
     sessions: async_sessionmaker[AsyncSession]
     settings: Settings
-    tender_id: UUID
+    tender_id: UUID | None
     question: str
     external: bool = False
     evidence: dict[str, Passage] = field(default_factory=dict)
@@ -103,6 +106,26 @@ class EvidenceScope:
     preparation: AccountPreparationContext | None = None
     query_vectors: dict[str, list[float]] = field(default_factory=dict)
     search_completed: bool = False
+    catalog_scope: CatalogScope | None = None
+
+    def coverage(self) -> list[UUID | None]:
+        return (
+            list(self.catalog_scope.tender_ids)
+            if self.catalog_scope and self.catalog_scope.tender_ids
+            else [self.tender_id]
+        )
+
+    def constraints(self) -> tuple[ColumnElement[bool], ...]:
+        scope = self.catalog_scope
+        if scope is None:
+            return (TenderDocument.tender_id == self.tender_id,)
+        return (
+            Tender.catalog_visible.is_(True),
+            TenderDocument.assistant_searchable.is_(True),
+            TenderDocument.processing_status != "unverified",
+            *([TenderDocument.tender_id.in_(scope.tender_ids)] if scope.tender_ids else []),
+            *([TenderDocument.id.in_(scope.document_ids)] if scope.document_ids else []),
+        )
 
     async def search(self, query: str, kind: str | None = None) -> list[dict[str, object]]:
         if SUSPICIOUS.search(query) or len(self.evidence) >= self.settings.assistant_chunk_limit:
@@ -117,22 +140,29 @@ class EvidenceScope:
         search = SearchInput(
             query=query.strip()[:360],
             mode="hybrid" if provider else "keyword",
-            top_k=self.settings.assistant_chunk_limit,
+            top_k=max(2, self.settings.assistant_chunk_limit // len(self.coverage())),
             document_type=kind,
         )
+        catalog = self.catalog_scope
         async with self.sessions() as session:
-            passages = await retrieve(
-                session,
-                self.settings,
-                self.tender_id,
-                search,
-                provider,
-                query_vectors=self.query_vectors,
-            )
+            groups = [
+                await retrieve(
+                    session,
+                    self.settings,
+                    tender,
+                    search,
+                    provider,
+                    query_vectors=self.query_vectors,
+                    catalog=catalog is not None,
+                    documents=(catalog.document_ids or None) if catalog else None,
+                )
+                for tender in self.coverage()
+            ]
+        passages = [item for level in zip_longest(*groups) for item in level if item is not None]
         seen = {item.chunk_id for item in self.evidence.values()}
         results: list[dict[str, object]] = []
         for item in passages:
-            if item.chunk_id in seen or item.tender_id != self.tender_id:
+            if item.chunk_id in seen:
                 continue
             permitted = [line for line in sentences(item.content) if relevant(self.question, line)]
             if not permitted:
@@ -152,12 +182,15 @@ class EvidenceScope:
                     "evidence": ident,
                     "text": shown,
                     "type": item.document_type,
+                    "tender": item.tender_reference,
                     "pages": [item.page_start, item.page_end],
                 }
             )
         return results
 
     async def metadata(self) -> dict[str, object]:
+        if self.tender_id is None:
+            return {"scope": self.catalog_scope.mode if self.catalog_scope else "all"}
         async with self.sessions() as session:
             row = await session.get(Tender, self.tender_id)
             return {"reference": row.reference_number, "title": row.title[:160]} if row else {}
@@ -174,7 +207,8 @@ class EvidenceScope:
                     )
                     .join(DocumentVersion, DocumentVersion.document_id == TenderDocument.id)
                     .outerjoin(IndexJob, IndexJob.version_id == DocumentVersion.id)
-                    .where(TenderDocument.tender_id == self.tender_id)
+                    .join(Tender, Tender.id == TenderDocument.tender_id)
+                    .where(*self.constraints())
                     .order_by(DocumentVersion.created_at.desc())
                     .limit(16)
                 )
@@ -194,8 +228,9 @@ class EvidenceScope:
                     select(IndexJob.id)
                     .join(DocumentVersion, IndexJob.version_id == DocumentVersion.id)
                     .join(TenderDocument, TenderDocument.id == DocumentVersion.document_id)
+                    .join(Tender, Tender.id == TenderDocument.tender_id)
                     .where(
-                        TenderDocument.tender_id == self.tender_id,
+                        *self.constraints(),
                         DocumentVersion.status.in_(("completed", "partial")),
                         DocumentVersion.version_number == newest,
                         IndexJob.profile == profile(self.settings),
@@ -208,9 +243,9 @@ class EvidenceScope:
 
 
 def detect_conflicts(scope: EvidenceScope) -> set[str]:
-    amounts: dict[str, set[Decimal]] = {}
+    amounts: dict[tuple[UUID, str], set[Decimal]] = {}
     units = {"lakh": 100000, "crore": 10000000}
-    qualifiers: dict[str, set[bool]] = {}
+    qualifiers: dict[tuple[UUID, str], set[bool]] = {}
     for passage in scope.evidence.values():
         for quote in passage.content.splitlines():
             for topic in topics(scope.question) & topics(quote) - {"corrigendum"}:
@@ -219,7 +254,7 @@ def detect_conflicts(scope: EvidenceScope) -> set[str]:
                     for amount, scale in AMOUNT.findall(quote)
                 }
                 if len(found) == 1:
-                    amounts.setdefault(topic, set()).update(found)
+                    amounts.setdefault((passage.tender_id, topic), set()).update(found)
                 if topic in {"emd", "experience", "msme", "startup", "oem", "exemptions"}:
                     conditional = re.search(
                         r"if|subject to|may claim|eligible|for\s+\w+\s+bidders", quote, re.I
@@ -227,11 +262,11 @@ def detect_conflicts(scope: EvidenceScope) -> set[str]:
                     if conditional:
                         continue
                     if re.search(r"not required|not mandatory|optional|waived", quote, re.I):
-                        qualifiers.setdefault(topic, set()).add(False)
+                        qualifiers.setdefault((passage.tender_id, topic), set()).add(False)
                     elif re.search(r"must|required|mandatory", quote, re.I):
-                        qualifiers.setdefault(topic, set()).add(True)
-    return {k for k, values in amounts.items() if len(values) > 1} | {
-        k for k, values in qualifiers.items() if len(values) > 1
+                        qualifiers.setdefault((passage.tender_id, topic), set()).add(True)
+    return {topic for (_, topic), values in amounts.items() if len(values) > 1} | {
+        topic for (_, topic), values in qualifiers.items() if len(values) > 1
     }
 
 
@@ -257,7 +292,6 @@ def validate_answer(scope: EvidenceScope, proposal: ProposedAnswer) -> Answer:
         row = scope.evidence.get(evidence)
         if (
             row is None
-            or row.tender_id != scope.tender_id
             or quote not in row.content.splitlines()
             or not relevant(scope.question, quote)
             or (evidence, quote) in accepted
@@ -274,6 +308,10 @@ def validate_answer(scope: EvidenceScope, proposal: ProposedAnswer) -> Answer:
             Citation(
                 id=source,
                 tender_id=row.tender_id,
+                tender_title=row.tender_title,
+                tender_reference=row.tender_reference,
+                version_number=row.version_number,
+                section=row.section,
                 document_id=row.document_id,
                 version_id=row.version_id,
                 document_name=row.document_name,

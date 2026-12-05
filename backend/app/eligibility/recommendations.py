@@ -1,21 +1,22 @@
-import json
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 from uuid import UUID
 
+from pydantic import TypeAdapter, ValidationError
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.accounts.profile import ProfileData
-from app.alerts.ranking import Ranked, rank_tenders
+from app.ai.repository import digest
+from app.alerts.ranking import Ranked, open_for_recommendation, rank_tenders
 from app.alerts.spec import CANDIDATE_LIMIT, PAGE_LIMIT
 from app.core.config import Settings
 from app.db.models.account import BusinessProfile, EligibilityAssessment
 from app.db.models.alerts import SavedSearch
 from app.db.models.tender import Tender, TenderCategory
-from app.eligibility.repository import fingerprint
+from app.eligibility.repository import current_releases, fingerprint, today
 from app.eligibility.rules import Result
 from app.repositories.tenders import tender_rows
 from app.schemas.tenders import TenderFilters, TenderSummary
@@ -27,6 +28,9 @@ RecommendationKind = Literal[
 
 class Recommendation(Ranked):
     kind: RecommendationKind = "relevant"
+
+
+_RECOMMENDATION_PAGE = TypeAdapter(list[Recommendation])
 
 
 def _tokens(data: ProfileData) -> set[str]:
@@ -80,9 +84,8 @@ def _apply_assessment(item: Ranked, result: Result | None, current: bool) -> Rec
 
 
 async def _candidates(
-    session: AsyncSession, profile: BusinessProfile, data: ProfileData, searches: list[SavedSearch]
+    session: AsyncSession, data: ProfileData, searches: list[SavedSearch], *, now: datetime
 ) -> list[TenderSummary]:
-    now = datetime.now(UTC)
     tokens = _tokens(data)
     identifiers: list[UUID] = []
     if tokens:
@@ -127,6 +130,7 @@ async def _candidates(
         filters.page_size = 20
         page = await search_tenders(session, filters)
         identifiers.extend(item.id for item in page.items)
+    # Recommendations are a capped shortlist, not an exhaustive saved-search delivery scan.
     chosen = list(dict.fromkeys(identifiers))[:CANDIDATE_LIMIT]
     if not chosen:
         return []
@@ -141,11 +145,13 @@ async def recommendations(
     *,
     offset: int = 0,
     limit: int = 10,
+    now: datetime | None = None,
 ) -> list[Recommendation]:
     if profile is None:
         return []
     limit = min(max(limit, 1), PAGE_LIMIT)
     offset = max(offset, 0)
+    moment = now or datetime.now(UTC)
     data = ProfileData.model_validate(profile.data)
     searches = list(
         await session.scalars(
@@ -154,12 +160,12 @@ async def recommendations(
             .order_by(SavedSearch.id)
         )
     )
-    found = await _candidates(session, profile, data, searches)
+    found = await _candidates(session, data, searches, now=moment)
     ranked = rank_tenders(
         data,
         found,
         [TenderFilters.model_validate(item.filters) for item in searches],
-        now=datetime.now(UTC),
+        now=moment,
     )
     if not ranked:
         return []
@@ -174,6 +180,7 @@ async def recommendations(
             .order_by(
                 EligibilityAssessment.tender_id,
                 EligibilityAssessment.created_at.desc(),
+                EligibilityAssessment.id.desc(),
             )
         )
     ).scalars()
@@ -184,8 +191,6 @@ async def recommendations(
             select(Tender).where(Tender.id.in_(list(prior)), Tender.catalog_visible.is_(True))
         )
     }
-    from app.eligibility.repository import current_releases
-
     releases = await current_releases(session, list(tenders.values()))
     output: list[Recommendation] = []
     for item in ranked:
@@ -200,8 +205,33 @@ async def recommendations(
     return output[offset : offset + limit]
 
 
-def cache_key(user_id: UUID, version: int, digest: str, offset: int, limit: int) -> str:
-    return f"recommendations:{user_id}:{version}:{digest}:{offset}:{limit}"
+def cache_key(
+    user_id: UUID, profile_id: UUID, version: int, signature: str, offset: int, limit: int
+) -> str:
+    return f"recommendations:{user_id}:{profile_id}:{version}:{signature}:{offset}:{limit}"
+
+
+async def _cached_page_is_current(
+    session: AsyncSession, profile: BusinessProfile, rows: list[Recommendation], *, limit: int
+) -> bool:
+    ids = {row.tender.id for row in rows}
+    if len(rows) > limit or len(ids) != len(rows):
+        return False
+    if not ids:
+        return True
+    visible = {
+        row["id"]: TenderSummary.model_validate(row)
+        for row in (await session.execute(tender_rows().where(Tender.id.in_(ids)))).mappings()
+    }
+    now = datetime.now(UTC)
+    minimum_days = ProfileData.model_validate(profile.data).preferences.minimum_days_to_close
+    cutoff = now + timedelta(days=minimum_days)
+    return all(
+        tender == visible.get(tender.id)
+        and open_for_recommendation(tender.status, tender.closes_at, now)
+        and (tender.closes_at is None or tender.closes_at > cutoff)
+        for tender in (row.tender for row in rows)
+    )
 
 
 async def cached_recommendations(
@@ -213,47 +243,38 @@ async def cached_recommendations(
     offset: int = 0,
     limit: int = 10,
 ) -> list[Recommendation]:
-    version = profile.version if profile else 0
-    user_id = profile.user_id if profile else None
-    digest = "none"
-    if profile:
-        stamp = await session.scalar(
-            select(func.max(EligibilityAssessment.created_at)).where(
-                EligibilityAssessment.profile_id == profile.id
-            )
+    if profile is None:
+        return []
+    if cache is None:
+        return await recommendations(session, profile, offset=offset, limit=limit)
+    limit = min(max(limit, 1), PAGE_LIMIT)
+    offset = max(offset, 0)
+    stamp = await session.scalar(
+        select(func.max(EligibilityAssessment.created_at)).where(
+            EligibilityAssessment.profile_id == profile.id
         )
-        searches = (
-            await session.execute(
-                select(SavedSearch.id, SavedSearch.updated_at, SavedSearch.enabled)
-                .where(SavedSearch.user_id == profile.user_id)
-                .order_by(SavedSearch.id)
-            )
-        ).all()
-        digest = json.dumps(
-            {
-                "assessment": stamp.isoformat() if stamp else None,
-                "searches": [
-                    (str(item.id), item.updated_at.isoformat(), item.enabled) for item in searches
-                ],
-            },
-            separators=(",", ":"),
+    )
+    searches = (
+        await session.execute(
+            select(SavedSearch.id, SavedSearch.updated_at, SavedSearch.enabled)
+            .where(SavedSearch.user_id == profile.user_id)
+            .order_by(SavedSearch.id)
         )
-    key = cache_key(user_id or UUID(int=0), version, digest, offset, limit)
-    if cache is not None and user_id is not None:
-        try:
-            stored = await cache.get(key)
-        except RedisError:
-            stored = None
-        if stored:
-            return [Recommendation.model_validate(item) for item in json.loads(stored)]
+    ).all()
+    signature = digest(
+        (today(), stamp, [(item.id, item.updated_at, item.enabled) for item in searches])
+    )
+    key = cache_key(profile.user_id, profile.id, profile.version, signature, offset, limit)
+    try:
+        stored = await cache.get(key)
+        cached = _RECOMMENDATION_PAGE.validate_json(stored) if stored is not None else None
+    except (RedisError, UnicodeDecodeError, ValidationError):
+        cached = None
+    if cached is not None and await _cached_page_is_current(session, profile, cached, limit=limit):
+        return cached
     rows = await recommendations(session, profile, offset=offset, limit=limit)
-    if cache is not None and user_id is not None:
-        try:
-            await cache.set(
-                key,
-                json.dumps([row.model_dump(mode="json") for row in rows]),
-                ex=settings.cache_default_ttl,
-            )
-        except RedisError:
-            pass
+    try:
+        await cache.set(key, _RECOMMENDATION_PAGE.dump_json(rows), ex=settings.cache_default_ttl)
+    except RedisError:
+        pass
     return rows

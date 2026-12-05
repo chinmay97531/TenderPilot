@@ -17,7 +17,7 @@ from app.alerts.schemas import (
     SavedTenderView,
 )
 from app.alerts.service import list_saved, preparation_summaries, track_saved, untrack_saved
-from app.api.v1.endpoints.alerts import _notice, _search_view
+from app.api.v1.endpoints.alerts import _search_view, list_notices
 from app.api.v1.endpoints.profile import view
 from app.core.config import Settings
 from app.db.models.account import EligibilityAssessment, SavedTender
@@ -213,15 +213,7 @@ async def dashboard(
             .limit(8)
         )
     ]
-    notices = [
-        _notice(row)
-        for row in await session.scalars(
-            select(Notification)
-            .where(Notification.user_id == principal.user.id)
-            .order_by(Notification.created_at.desc())
-            .limit(5)
-        )
-    ]
+    notices = await list_notices(session, principal.user.id, limit=5)
     unread = await session.scalar(
         select(func.count())
         .select_from(Notification)

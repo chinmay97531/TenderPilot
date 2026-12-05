@@ -1,0 +1,58 @@
+# Use a new -p project name per run. No host ports, external network, or named volumes.
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg17-bookworm
+    pull_policy: never
+    network_mode: none
+    command:
+      - postgres
+      - -c
+      - listen_addresses=127.0.0.1
+      - -c
+      - port=55432
+      - -c
+      - cluster_name=tenderpilot-performance-disposable
+    environment:
+      POSTGRES_DB: tenderpilot_test
+      POSTGRES_USER: benchmark
+      POSTGRES_HOST_AUTH_METHOD: trust
+    tmpfs:
+      - /var/lib/postgresql/data:size=768m
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-p", "55432", "-U", "benchmark", "-d", "tenderpilot_test"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+
+  valkey:
+    image: valkey/valkey:8.1.12
+    pull_policy: never
+    network_mode: "service:postgres"
+    command: ["valkey-server", "--bind", "127.0.0.1", "--port", "6391", "--save", "", "--appendonly", "no"]
+    tmpfs:
+      - /data:size=32m
+    healthcheck:
+      test: ["CMD", "valkey-cli", "-p", "6391", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+
+  runner:
+    image: ${BENCHMARK_BACKEND_IMAGE:-tenderpilot-phase8-backend:verification}
+    pull_policy: never
+    network_mode: "service:postgres"
+    environment:
+      APP_ENV: testing
+      LOG_LEVEL: WARNING
+      DATABASE_URL: postgresql+asyncpg://benchmark@127.0.0.1:55432/tenderpilot_test
+      TEST_DATABASE_URL: postgresql+asyncpg://benchmark@127.0.0.1:55432/tenderpilot_test
+      DATABASE_SSL_MODE: disable
+    volumes:
+      - ../app:/app/app:ro
+      - ../alembic:/app/alembic:ro
+      - ../alembic.ini:/app/alembic.ini:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy

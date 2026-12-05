@@ -6,8 +6,8 @@ import { developmentConnection } from './catalog-api';
 import { indexStatus, passages, type SearchState } from './retrieval-schema';
 
 async function request(path: string, body?: object) {
-  const { address, token } = await developmentConnection();
-  return fetch(address + '/development/tenders/' + path, {
+  const { address, token, scope } = await developmentConnection();
+  return fetch(address + '/' + scope + '/tenders/' + path, {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     body: body ? JSON.stringify(body) : undefined,

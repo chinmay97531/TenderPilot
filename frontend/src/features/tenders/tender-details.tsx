@@ -16,6 +16,7 @@ import { readDevelopmentTender, readTender } from '@/features/tenders/catalog-ap
 import { DocumentSection } from './document-section';
 import { Suspense } from 'react';
 import { ErrorState } from '@/components/ui/error-state';
+import { demoDisabled } from '@/lib/development-auth';
 
 const sections = [
   ['overview', 'Overview'],
@@ -37,6 +38,7 @@ export async function TenderDetails({
   development?: boolean;
 }) {
   const base = development ? '/development/tenders' : '/tenders';
+  const demo = development && !demoDisabled();
   const id = z.uuid().safeParse(tenderId);
   if (!id.success) notFound();
 
@@ -106,7 +108,7 @@ export async function TenderDetails({
         aria-label="Breadcrumb"
         className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
       >
-        <Link href="/" className="hover:text-primary">
+        <Link href={demo ? '/development' : '/'} className="hover:text-primary">
           Home
         </Link>
         <span aria-hidden="true">/</span>
@@ -169,14 +171,25 @@ export async function TenderDetails({
               </div>
             </div>
           </dl>
-          <a href={tender.official_url} className={buttonClass('primary', 'mt-5 w-full')}>
-            {new URL(tender.official_url).pathname === '/'
-              ? 'Visit ' + tender.source_name
-              : 'View tender on ' + tender.source_name}
-          </a>
-          <a href={tender.listing_url} className={linkStyle}>
-            Issuer’s published listing
-          </a>
+          {demo ? (
+            <Link
+              href={base + '/' + tender.id + '/documents'}
+              className={buttonClass('primary', 'mt-5 w-full')}
+            >
+              Search synthetic evidence
+            </Link>
+          ) : (
+            <>
+              <a href={tender.official_url} className={buttonClass('primary', 'mt-5 w-full')}>
+                {new URL(tender.official_url).pathname === '/'
+                  ? 'Visit ' + tender.source_name
+                  : 'View tender on ' + tender.source_name}
+              </a>
+              <a href={tender.listing_url} className={linkStyle}>
+                Issuer’s published listing
+              </a>
+            </>
+          )}
           <p className="mt-1 text-sm text-muted-foreground">
             Imported {closingDate(tender.last_synced_at)}
           </p>
@@ -184,11 +197,13 @@ export async function TenderDetails({
 
         <div className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-1">
           <nav aria-label="On this page" className="surface flex flex-wrap gap-x-4 px-4">
-            {sections.map(([anchor, name]) => (
-              <a key={anchor} href={'#' + anchor} className={linkStyle}>
-                {name}
-              </a>
-            ))}
+            {sections
+              .filter(([anchor]) => !demo || anchor !== 'insights')
+              .map(([anchor, name]) => (
+                <a key={anchor} href={'#' + anchor} className={linkStyle}>
+                  {name}
+                </a>
+              ))}
           </nav>
           <section id="overview" className={sectionClass} aria-labelledby="overview-heading">
             <h2 id="overview-heading" className="text-xl font-semibold">
@@ -242,8 +257,9 @@ export async function TenderDetails({
               </Link>
             )}
             <p className="leading-relaxed text-muted-foreground">
-              Review eligibility, required documents, technical specifications, and bid terms in the
-              official notice and its amendments. A personalized assessment is unavailable.
+              {demo
+                ? 'Review fictional bid terms and assess the supplied bidder profile against reviewed PDF evidence.'
+                : 'Review eligibility, required documents, technical specifications, and bid terms in the official notice and its amendments. A personalized assessment is unavailable.'}
             </p>
             <a href="#documents" className={linkStyle}>
               Review published documents
@@ -251,13 +267,16 @@ export async function TenderDetails({
           </section>
           <section id="documents" className={sectionClass} aria-labelledby="documents-heading">
             <h2 id="documents-heading" className="text-xl font-semibold">
-              Official documents
+              {demo ? 'Synthetic evidence' : 'Official documents'}
             </h2>
             {tender.documents.length ? (
               <ul className="divide-y divide-border">
                 {tender.documents.map((doc) => (
                   <li key={doc.url}>
-                    <a href={doc.url} className={linkStyle}>
+                    <a
+                      href={demo ? base + '/' + tender.id + '/documents' : doc.url}
+                      className={linkStyle}
+                    >
                       <FileText size={17} className="shrink-0" aria-hidden="true" />
                       {doc.title}
                       <span className="text-sm text-muted-foreground">· Linked</span>
@@ -299,7 +318,10 @@ export async function TenderDetails({
               <ul className="divide-y divide-border">
                 {tender.corrigenda.map((item) => (
                   <li key={item.url}>
-                    <a href={item.url} className={linkStyle}>
+                    <a
+                      href={demo ? base + '/' + tender.id + '/documents' : item.url}
+                      className={linkStyle}
+                    >
                       {item.title}
                     </a>
                     {item.published_on && (
@@ -312,28 +334,32 @@ export async function TenderDetails({
               </ul>
             ) : (
               <p className="text-muted-foreground">
-                Check the official source for the latest amendments.
+                {demo
+                  ? 'No synthetic amendment has been added yet.'
+                  : 'Check the official source for the latest amendments.'}
               </p>
             )}
           </section>
-          <section
-            id="insights"
-            className="glass space-y-2 p-5 sm:p-7"
-            aria-labelledby="insights-heading"
-          >
-            <h2 id="insights-heading" className="flex items-center gap-2 text-xl font-semibold">
-              <Sparkles size={19} className="text-primary" aria-hidden="true" /> AI insights
-            </h2>
-            {development ? (
-              <Link className={linkStyle} href={base + '/' + id.data + '/analysis'}>
-                Open AI tender intelligence
-              </Link>
-            ) : (
-              <p className="text-muted-foreground">
-                AI analysis is unavailable in the public catalog.
-              </p>
-            )}
-          </section>
+          {!demo && (
+            <section
+              id="insights"
+              className="glass space-y-2 p-5 sm:p-7"
+              aria-labelledby="insights-heading"
+            >
+              <h2 id="insights-heading" className="flex items-center gap-2 text-xl font-semibold">
+                <Sparkles size={19} className="text-primary" aria-hidden="true" /> AI insights
+              </h2>
+              {development ? (
+                <Link className={linkStyle} href={base + '/' + id.data + '/analysis'}>
+                  Open AI tender intelligence
+                </Link>
+              ) : (
+                <p className="text-muted-foreground">
+                  AI analysis is unavailable in the public catalog.
+                </p>
+              )}
+            </section>
+          )}
         </div>
       </div>
     </main>

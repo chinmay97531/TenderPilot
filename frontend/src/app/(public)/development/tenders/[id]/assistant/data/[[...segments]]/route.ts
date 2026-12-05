@@ -24,7 +24,7 @@ async function body(request: NextRequest) {
 }
 
 async function bridge(request: NextRequest, context: Context) {
-  const { address, token } = await developmentConnection();
+  const { address, token, scope } = await developmentConnection();
   const { id, segments = [] } = await context.params;
   const [collection, conversation, suffix] = segments;
   const method = request.method;
@@ -58,7 +58,7 @@ async function bridge(request: NextRequest, context: Context) {
   if (
     method !== 'GET' &&
     (!host ||
-      (origin !== 'http://' + host && origin !== 'https://' + host) ||
+      (origin !== 'https://' + host && (scope === 'demo' || origin !== 'http://' + host)) ||
       (site && site !== 'same-origin'))
   ) {
     return new Response(null, { status: 403, headers });
@@ -76,7 +76,9 @@ async function bridge(request: NextRequest, context: Context) {
   }
   const target = new URL(
     address +
-      '/development/tenders/' +
+      '/' +
+      scope +
+      '/tenders/' +
       id +
       (eligibility || preparation ? '/' : '/assistant/') +
       segments.join('/'),

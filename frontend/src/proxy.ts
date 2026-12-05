@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { checkDevelopmentAccess, localCatalogToken } from '@/lib/development-auth';
+import { protectedCatalogAccess } from '@/lib/development-auth';
 
 export function proxy(request: NextRequest) {
-  const status = checkDevelopmentAccess(request.headers, localCatalogToken());
+  const status = protectedCatalogAccess(request.headers);
   const response =
     status === 200
       ? NextResponse.next()

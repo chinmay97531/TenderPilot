@@ -31,6 +31,55 @@ def test_configuration_validation_hides_secret_values():
     assert "example-secret" not in repr(settings)
 
 
+def production_settings(**overrides) -> Settings:
+    values = {
+        "app_env": "production",
+        "database_url": SecretStr("postgresql://db.example/tenderpilot?sslmode=verify-full"),
+        "migration_database_url": SecretStr("postgresql://direct.example/tp?sslmode=verify-full"),
+        "redis_url": SecretStr("rediss://:fixture-password@cache.example/0"),
+        "celery_broker_url": SecretStr("rediss://:fixture-password@cache.example/1"),
+        "celery_result_backend": SecretStr("rediss://:fixture-password@cache.example/2"),
+        "cors_origins": ["https://frontend.example"],
+        "auth_signing_key": SecretStr(bytes(range(32)).hex()),
+    }
+    return Settings(_env_file=None, **(values | overrides))
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("auth_signing_key", SecretStr("b" * 64), "AUTH_SIGNING_KEY"),
+        ("cors_origins", ["http://localhost:3000"], "HTTPS"),
+        ("database_ssl_mode", "require", "verify-full"),
+        ("redis_url", SecretStr("redis://:fixture-password@cache.example/0"), "TLS"),
+        (
+            "redis_url",
+            SecretStr("rediss://:fixture-password@cache.example/0?ssl_cert_reqs=none"),
+            "certificate",
+        ),
+        ("auth_dev_outbox", True, "AUTH_DEV_OUTBOX"),
+        ("gem_sync_interval_seconds", 60, "GeM"),
+    ],
+)
+def test_production_api_rejects_unsafe_settings(field, value, message):
+    with pytest.raises(ValueError, match=message) as exc:
+        production_settings(**{field: value}).validate_process("api")
+    assert "fixture-password" not in str(exc.value)
+
+
+def test_production_processes_require_only_their_own_credentials():
+    settings = production_settings(auth_signing_key=None, cors_origins=[])
+    settings.validate_process("worker")
+    settings.validate_process("migration")
+    production_settings().validate_process("api")
+    with pytest.raises(ValueError, match="MIGRATION_DATABASE_URL"):
+        production_settings(migration_database_url=None).validate_process("migration")
+    with pytest.raises(ValueError, match="CELERY_BROKER_URL"):
+        production_settings(
+            celery_broker_url=SecretStr("redis://worker.example/1")
+        ).validate_process("worker")
+
+
 def test_cloud_timeouts_and_legacy_environment_aliases(monkeypatch):
     monkeypatch.setenv("DB_CONNECT_TIMEOUT", "8")
     monkeypatch.setenv("CACHE_CONNECT_TIMEOUT", "4")

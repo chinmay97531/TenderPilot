@@ -1,4 +1,4 @@
-.PHONY: setup infra-up infra-down infra-logs backend frontend worker migrate migration test test-integration lint format typecheck build
+.PHONY: setup infra-up infra-down infra-logs backend frontend worker scheduler migrate migration test test-integration lint format typecheck build
 
 setup:
 	./scripts/setup.sh
@@ -7,7 +7,7 @@ infra-up:
 	docker compose up -d --wait
 
 infra-down:
-	docker compose --profile api --profile web --profile worker down
+	docker compose --profile api --profile web --profile worker --profile scheduler down
 
 infra-logs:
 	docker compose logs -f postgres valkey
@@ -19,7 +19,11 @@ frontend:
 	cd frontend && npm run dev
 
 worker:
-	cd backend && uv run --locked celery -A app.workers.celery_app:celery_app worker --loglevel=WARNING
+	cd backend && uv run --locked celery -A app.workers.celery_app:celery_app worker --loglevel=INFO
+
+scheduler:
+	mkdir -p local-data
+	cd backend && uv run --locked celery -A app.workers.celery_app:celery_app beat --loglevel=INFO --schedule=../local-data/tenderpilot-beat
 
 migrate:
 	cd backend && uv run --locked alembic upgrade head
@@ -48,4 +52,4 @@ typecheck:
 	cd frontend && npm run typecheck
 
 build:
-	docker compose --profile api --profile web --profile worker build
+	docker compose --profile api --profile web --profile worker --profile scheduler build

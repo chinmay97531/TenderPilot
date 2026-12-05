@@ -1,25 +1,48 @@
 """Saved-tender status and idempotent in-app alert delivery."""
 
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
-from sqlalchemy import delete, func, select, text
+from sqlalchemy import Row, Select, delete, literal, select, text, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import InstrumentedAttribute
 
 from app.accounts.profile import ProfileData
 from app.alerts.ranking import rank_tenders
 from app.alerts.schemas import PreparationSummary, SavedTenderView
-from app.alerts.spec import ALERT_BATCH, ALERT_BEAT_SECONDS, ALERT_LOCK, ALERT_TYPES, REMINDER_DAYS
-from app.db.models.account import BusinessProfile, EligibilityAssessment, SavedTender
-from app.db.models.alerts import AlertWatch, Notification, NotificationPreference, SavedSearch
+from app.alerts.spec import ALERT_BATCH, ALERT_LOCK, ALERT_TYPES, REMINDER_DAYS
+from app.db.models.account import (
+    BusinessProfile,
+    EligibilityAssessment,
+    EligibilityRelease,
+    SavedTender,
+)
+from app.db.models.alerts import (
+    AlertScanCursor,
+    AlertWatch,
+    Notification,
+    NotificationPreference,
+    SavedSearch,
+)
 from app.db.models.preparation import PreparationWorkspace
 from app.db.models.requirements import LocalAssessment
 from app.db.models.tender import Tender, TenderCorrigendum
-from app.eligibility.repository import current_releases, fingerprint, get_profile
+from app.eligibility.repository import (
+    current_releases,
+    fingerprint,
+    get_profile,
+    source_fingerprints,
+)
 from app.repositories.tenders import search_tenders, tender_rows
 from app.schemas.tenders import TenderFilters, TenderSummary
+
+SEARCH_ALERT_PAGE_SIZE = 20
+RECOMMENDATION_ALERT_LIMIT = 5
+PRIVATE_NOTIFICATION_MESSAGE = "Details for this tender are not available in the public catalog."
 
 
 def public_href(tender_id: UUID, *, eligibility: bool = False, visible: bool = True) -> str | None:
@@ -33,10 +56,10 @@ def _stamp(value: datetime) -> str:
     return value.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _same_time(left: datetime | None, right: datetime | None) -> bool:
-    if left is None or right is None:
-        return left is right
-    return _stamp(left) == _stamp(right)
+def _deadline_change_stamp(value: datetime | None) -> str:
+    if value is None:
+        return "none"
+    return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
 def reminder_day(closes_at: datetime, now: datetime, days: list[int]) -> int | None:
@@ -104,7 +127,9 @@ async def emit(
             user_id=user_id,
             type=kind,
             title=title[:160],
-            message=message[:500],
+            message=(
+                PRIVATE_NOTIFICATION_MESSAGE if tender_id is not None and href is None else message
+            )[:500],
             tender_id=tender_id,
             href=href,
             dedup_key=dedup_key[:200],
@@ -228,7 +253,11 @@ async def _preparation(
                     LocalAssessment.tender_id.in_(identifiers),
                 )
                 .distinct(LocalAssessment.tender_id)
-                .order_by(LocalAssessment.tender_id, LocalAssessment.created_at.desc())
+                .order_by(
+                    LocalAssessment.tender_id,
+                    LocalAssessment.created_at.desc(),
+                    LocalAssessment.id.desc(),
+                )
             )
         ).all()
     }
@@ -267,17 +296,18 @@ async def preparation_summaries(
         return []
     rows = (
         await session.execute(
-            select(PreparationWorkspace, Tender.title, Tender.catalog_visible)
+            select(PreparationWorkspace, Tender.title)
             .join(Tender, Tender.id == PreparationWorkspace.tender_id)
             .where(
                 PreparationWorkspace.profile_id == profile.id,
                 PreparationWorkspace.archived_at.is_(None),
+                Tender.catalog_visible.is_(True),
             )
             .order_by(PreparationWorkspace.updated_at.desc())
             .limit(8)
         )
     ).all()
-    states = await _preparation(session, profile, [row.tender_id for row, _, _ in rows])
+    states = await _preparation(session, profile, [row.tender_id for row, _ in rows])
     return [
         PreparationSummary(
             tender_id=row.tender_id,
@@ -285,10 +315,47 @@ async def preparation_summaries(
             status="needs_reconciliation"
             if states.get(row.tender_id) == "needs_reconciliation"
             else "active",
-            href=public_href(row.tender_id, visible=visible),
+            href=public_href(row.tender_id),
         )
-        for row, title, visible in rows
+        for row, title in rows
     ]
+
+
+async def _scan[T: tuple[Any, ...]](
+    session: AsyncSession,
+    stream: str,
+    query: Select[T],
+    keys: tuple[InstrumentedAttribute[UUID], ...],
+    position: Callable[[Row[T]], tuple[UUID, ...]],
+    batch: int,
+) -> Sequence[Row[T]]:
+    """Scan on immutable keys and wrap without processing the same parent twice."""
+    cursor = await session.get(AlertScanCursor, stream)
+    rows: Sequence[Row[T]]
+    if cursor is None:
+        rows = (await session.execute(query.limit(batch))).all()
+    else:
+        values = [literal(cursor.after_id)]
+        if cursor.after_secondary_id is not None:
+            values.append(literal(cursor.after_secondary_id))
+        marker = tuple_(*values)
+        key = tuple_(*keys)
+        rows = (await session.execute(query.where(key > marker).limit(batch))).all()
+        if len(rows) < batch:
+            wrapped = (
+                await session.execute(query.where(key <= marker).limit(batch - len(rows)))
+            ).all()
+            rows = [*rows, *wrapped]
+    if rows:
+        first, *rest = position(rows[-1])
+        secondary = rest[0] if rest else None
+        if cursor is None:
+            session.add(
+                AlertScanCursor(stream=stream, after_id=first, after_secondary_id=secondary)
+            )
+        else:
+            cursor.after_id, cursor.after_secondary_id = first, secondary
+    return rows
 
 
 async def dispatch_alerts(
@@ -306,6 +373,8 @@ async def dispatch_alerts(
 
 async def _dispatch(session: AsyncSession, *, batch: int, now: datetime) -> dict[str, int]:
     counts = dict.fromkeys(ALERT_TYPES, 0)
+    if batch <= 0:
+        return counts
     counts.update(await _search_alerts(session, batch=batch, now=now))
     counts.update(await _watch_alerts(session, batch=batch, now=now))
     counts.update(await _recommendation_alerts(session, batch=batch, now=now))
@@ -316,52 +385,78 @@ async def _dispatch(session: AsyncSession, *, batch: int, now: datetime) -> dict
 
 async def _search_alerts(session: AsyncSession, *, batch: int, now: datetime) -> dict[str, int]:
     counts: dict[str, int] = {}
-    searches = (
-        await session.scalars(
-            select(SavedSearch)
-            .where(SavedSearch.enabled.is_(True), SavedSearch.notify.is_(True))
-            .order_by(SavedSearch.id)
-            .limit(batch)
-        )
-    ).all()
-    for search in searches:
+    searches = await _scan(
+        session,
+        "saved_searches",
+        select(SavedSearch)
+        .where(SavedSearch.enabled.is_(True), SavedSearch.notify.is_(True))
+        .order_by(SavedSearch.id)
+        .with_for_update(),
+        (SavedSearch.id,),
+        lambda row: (row[0].id,),
+        batch,
+    )
+    for (search,) in searches:
         filters = TenderFilters.model_validate(search.filters)
-        filters.page = 1
-        filters.page_size = 20
+        filters.page = search.next_alert_page
+        filters.page_size = SEARCH_ALERT_PAGE_SIZE
+        filters.status = filters.status or "active"
         page = await search_tenders(session, filters)
-        for item in page.items:
-            if filters.status is None and item.status != "active":
-                continue
-            if await emit(
-                session,
-                search.user_id,
-                kind="saved_search",
-                title="A saved search matched a tender",
-                message=f'"{item.title}" matches your saved search "{search.name}".',
-                tender_id=item.id,
-                href=public_href(item.id),
-                dedup_key=f"search:{search.id}:{item.id}",
-            ):
-                counts["saved_search"] = counts.get("saved_search", 0) + 1
-        search.last_matched_at = now
+        if page.items and await _enabled(session, search.user_id, "saved_search"):
+            # One bounded insert per search page rather than two round trips per match
+            # (preference lookup and insert). Uniqueness still handles overlapping searches.
+            created = await session.scalars(
+                insert(Notification)
+                .values(
+                    [
+                        {
+                            "user_id": search.user_id,
+                            "type": "saved_search",
+                            "title": "A saved search matched a tender",
+                            "message": f'"{item.title}" matches your saved search "{search.name}".'[
+                                :500
+                            ],
+                            "tender_id": item.id,
+                            "href": public_href(item.id),
+                            "dedup_key": f"search:{search.id}:{item.id}",
+                        }
+                        for item in page.items
+                    ]
+                )
+                .on_conflict_do_nothing(constraint="uq_notifications_user_dedup")
+                .returning(Notification.id)
+            )
+            counts["saved_search"] = counts.get("saved_search", 0) + len(created.all())
+        # Scan bookkeeping is not a user edit and should not invalidate recommendation caches.
+        await session.execute(
+            update(SavedSearch)
+            .where(SavedSearch.id == search.id)
+            .values(
+                last_matched_at=now,
+                next_alert_page=page.page + 1 if page.page * page.page_size < page.total else 1,
+                updated_at=SavedSearch.updated_at,
+            )
+        )
     return counts
 
 
 async def _watch_alerts(session: AsyncSession, *, batch: int, now: datetime) -> dict[str, int]:
     counts: dict[str, int] = {}
-    rows = (
-        await session.execute(
-            select(AlertWatch, Tender, NotificationPreference)
-            .join(Tender, Tender.id == AlertWatch.tender_id)
-            .outerjoin(NotificationPreference, NotificationPreference.user_id == AlertWatch.user_id)
-            .order_by(AlertWatch.updated_at, AlertWatch.tender_id)
-            .limit(batch)
-        )
-    ).all()
+    rows = await _scan(
+        session,
+        "watches",
+        select(AlertWatch, Tender, NotificationPreference)
+        .join(Tender, Tender.id == AlertWatch.tender_id)
+        .outerjoin(NotificationPreference, NotificationPreference.user_id == AlertWatch.user_id)
+        .order_by(AlertWatch.user_id, AlertWatch.tender_id),
+        (AlertWatch.user_id, AlertWatch.tender_id),
+        lambda row: (row[0].user_id, row[0].tender_id),
+        batch,
+    )
     for watch, tender, preference in rows:
         days = list(preference.reminder_days) if preference else list(REMINDER_DAYS)
         href = public_href(tender.id, visible=tender.catalog_visible)
-        if tender.source_status == "cancelled" or (
+        if tender.source_status in {"cancelled", "closed"} or (
             tender.closes_at is not None and tender.closes_at <= now
         ):
             status = "cancelled" if tender.source_status == "cancelled" else "expired"
@@ -389,8 +484,8 @@ async def _watch_alerts(session: AsyncSession, *, batch: int, now: datetime) -> 
                 dedup_key=f"deadline:{tender.id}:{_stamp(tender.closes_at)}:{day}",
             ):
                 counts["deadline"] = counts.get("deadline", 0) + 1
-        deadline_stamp = _stamp(tender.closes_at) if tender.closes_at else "none"
-        if not _same_time(watch.closes_at, tender.closes_at) and await emit(
+        deadline_changed = watch.closes_at != tender.closes_at
+        if deadline_changed and await emit(
             session,
             watch.user_id,
             kind="deadline_changed",
@@ -398,7 +493,7 @@ async def _watch_alerts(session: AsyncSession, *, batch: int, now: datetime) -> 
             message=f'The closing time for "{tender.title}" changed.',
             tender_id=tender.id,
             href=href,
-            dedup_key=f"deadline-changed:{tender.id}:{deadline_stamp}",
+            dedup_key=f"deadline-changed:{tender.id}:{_deadline_change_stamp(tender.closes_at)}",
         ):
             counts["deadline_changed"] = counts.get("deadline_changed", 0) + 1
         latest = await session.scalar(
@@ -422,7 +517,7 @@ async def _watch_alerts(session: AsyncSession, *, batch: int, now: datetime) -> 
             )
         ):
             counts["corrigendum"] = counts.get("corrigendum", 0) + 1
-        if latest != watch.corrigendum_id or not _same_time(watch.closes_at, tender.closes_at):
+        if latest != watch.corrigendum_id or deadline_changed:
             watch.corrigendum_id = latest
             watch.closes_at = tender.closes_at
             watch.updated_at = now
@@ -435,17 +530,18 @@ async def _recommendation_alerts(
     from app.eligibility.recommendations import recommendations
 
     counts: dict[str, int] = {}
-    total = await session.scalar(select(func.count()).select_from(BusinessProfile)) or 0
-    if not total:
-        return counts
-    offset = (int(now.timestamp()) // ALERT_BEAT_SECONDS * batch) % total
-    profiles = (
-        await session.scalars(
-            select(BusinessProfile).order_by(BusinessProfile.user_id).offset(offset).limit(batch)
-        )
-    ).all()
-    for profile in profiles:
-        for item in await recommendations(session, profile, limit=5):
+    profiles = await _scan(
+        session,
+        "profiles",
+        select(BusinessProfile).order_by(BusinessProfile.user_id),
+        (BusinessProfile.user_id,),
+        lambda row: (row[0].user_id,),
+        batch,
+    )
+    for (profile,) in profiles:
+        for item in await recommendations(
+            session, profile, limit=RECOMMENDATION_ALERT_LIMIT, now=now
+        ):
             if await emit(
                 session,
                 profile.user_id,
@@ -462,27 +558,49 @@ async def _recommendation_alerts(
 
 async def _assessment_alerts(session: AsyncSession, *, batch: int) -> dict[str, int]:
     counts: dict[str, int] = {}
-    rows = (
-        await session.execute(
-            select(EligibilityAssessment, BusinessProfile, Tender)
-            .join(BusinessProfile, BusinessProfile.id == EligibilityAssessment.profile_id)
-            .join(Tender, Tender.id == EligibilityAssessment.tender_id)
-            .where(Tender.catalog_visible.is_(True))
-            .distinct(EligibilityAssessment.profile_id, EligibilityAssessment.tender_id)
-            .order_by(
-                EligibilityAssessment.profile_id,
-                EligibilityAssessment.tender_id,
-                EligibilityAssessment.created_at.desc(),
-            )
-            .limit(batch)
+    rows = await _scan(
+        session,
+        "assessments",
+        select(EligibilityAssessment, BusinessProfile, Tender)
+        .join(BusinessProfile, BusinessProfile.id == EligibilityAssessment.profile_id)
+        .join(Tender, Tender.id == EligibilityAssessment.tender_id)
+        .where(Tender.catalog_visible.is_(True))
+        .distinct(EligibilityAssessment.profile_id, EligibilityAssessment.tender_id)
+        .order_by(
+            EligibilityAssessment.profile_id,
+            EligibilityAssessment.tender_id,
+            EligibilityAssessment.created_at.desc(),
+            EligibilityAssessment.id.desc(),
+        ),
+        (EligibilityAssessment.profile_id, EligibilityAssessment.tender_id),
+        lambda row: (row[0].profile_id, row[0].tender_id),
+        batch,
+    )
+    if not rows:
+        return counts
+    tenders = {tender.id: tender for _, _, tender in rows}
+    sources = await source_fingerprints(session, list(tenders.values()))
+    releases = {
+        row.tender_id: row
+        for row in await session.scalars(
+            select(EligibilityRelease)
+            .where(EligibilityRelease.tender_id.in_(tenders))
+            .distinct(EligibilityRelease.tender_id)
+            .order_by(EligibilityRelease.tender_id, EligibilityRelease.revision.desc())
         )
-    ).all()
-    releases = await current_releases(session, [tender for _, _, tender in rows])
+    }
     for assessment, profile, tender in rows:
         release = releases.get(tender.id)
         if release is None:
             continue
-        if assessment.release_id == release.id and assessment.profile_version == profile.version:
+        source = sources[tender.id]
+        # A missing current release can itself be a source change. Ignore the assessment's
+        # day-dependent fingerprint here so a new calendar day does not emit a notice.
+        if (
+            assessment.release_id == release.id
+            and assessment.profile_version == profile.version
+            and release.source_fingerprint == source
+        ):
             continue
         if await emit(
             session,
@@ -491,11 +609,8 @@ async def _assessment_alerts(session: AsyncSession, *, batch: int) -> dict[str, 
             title="An eligibility assessment needs review",
             message=f'Run the eligibility assessment for "{tender.title}" again.',
             tender_id=tender.id,
-            href=public_href(tender.id, eligibility=True, visible=True),
-            dedup_key=(
-                f"stale-assessment:{assessment.id}:{release.id}:{profile.version}:"
-                f"{release.source_fingerprint}"
-            ),
+            href=public_href(tender.id, eligibility=True),
+            dedup_key=(f"stale-assessment:{assessment.id}:{release.id}:{profile.version}:{source}"),
         ):
             counts["stale_assessment"] = counts.get("stale_assessment", 0) + 1
     return counts
@@ -503,16 +618,18 @@ async def _assessment_alerts(session: AsyncSession, *, batch: int) -> dict[str, 
 
 async def _preparation_alerts(session: AsyncSession, *, batch: int) -> dict[str, int]:
     counts: dict[str, int] = {}
-    rows = (
-        await session.execute(
-            select(PreparationWorkspace, Tender, BusinessProfile.user_id)
-            .join(Tender, Tender.id == PreparationWorkspace.tender_id)
-            .join(BusinessProfile, BusinessProfile.id == PreparationWorkspace.profile_id)
-            .where(PreparationWorkspace.archived_at.is_(None))
-            .order_by(PreparationWorkspace.updated_at)
-            .limit(batch)
-        )
-    ).all()
+    rows = await _scan(
+        session,
+        "preparations",
+        select(PreparationWorkspace, Tender, BusinessProfile.user_id)
+        .join(Tender, Tender.id == PreparationWorkspace.tender_id)
+        .join(BusinessProfile, BusinessProfile.id == PreparationWorkspace.profile_id)
+        .where(PreparationWorkspace.archived_at.is_(None))
+        .order_by(PreparationWorkspace.id),
+        (PreparationWorkspace.id,),
+        lambda row: (row[0].id,),
+        batch,
+    )
     if not rows:
         return counts
     pairs = [(row.profile_id, row.tender_id) for row, _, _ in rows]
@@ -521,15 +638,13 @@ async def _preparation_alerts(session: AsyncSession, *, batch: int) -> dict[str,
         for profile_id, tender_id, ident in (
             await session.execute(
                 select(LocalAssessment.profile_id, LocalAssessment.tender_id, LocalAssessment.id)
-                .where(
-                    LocalAssessment.profile_id.in_({profile_id for profile_id, _ in pairs}),
-                    LocalAssessment.tender_id.in_({tender_id for _, tender_id in pairs}),
-                )
+                .where(tuple_(LocalAssessment.profile_id, LocalAssessment.tender_id).in_(pairs))
                 .distinct(LocalAssessment.profile_id, LocalAssessment.tender_id)
                 .order_by(
                     LocalAssessment.profile_id,
                     LocalAssessment.tender_id,
                     LocalAssessment.created_at.desc(),
+                    LocalAssessment.id.desc(),
                 )
             )
         ).all()

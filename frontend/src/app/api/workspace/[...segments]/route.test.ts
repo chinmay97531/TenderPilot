@@ -41,4 +41,24 @@ describe('account API bridge', () => {
     );
     expect(upstream).not.toHaveBeenCalled();
   });
+
+  it('correlates account errors without caching and preserves only account cookies', async () => {
+    const headers = new Headers({ 'X-Request-ID': 'account-test-1' });
+    headers.append('Set-Cookie', 'tp_access=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax');
+    headers.append('Set-Cookie', 'other=fixture; Path=/');
+    const upstream = vi.fn().mockResolvedValue(new Response(null, { status: 401, headers }));
+    vi.stubGlobal('fetch', upstream);
+    const incoming = request('https://workspace.example.test');
+    incoming.headers.set('X-Request-ID', 'account-test-1');
+    incoming.cookies.set('tp_access', 'test');
+    incoming.cookies.set('unrelated', 'fixture');
+    const response = await POST(incoming, context);
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get('X-Request-ID')).toBe('account-test-1');
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(response.headers.getSetCookie()).toEqual([expect.stringContaining('Secure; HttpOnly')]);
+    expect(upstream.mock.calls[0]?.[1]?.headers.get('Cookie')).toBe('tp_access=test');
+    expect(upstream.mock.calls[0]?.[1]?.headers.get('X-Request-ID')).toBe('account-test-1');
+  });
 });

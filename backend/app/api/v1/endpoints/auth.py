@@ -50,6 +50,8 @@ Config = Annotated[Settings, Depends(configuration)]
 async def register(
     request: Request, body: Register, session: Session, settings: Config
 ) -> Acknowledgment:
+    if settings.app_env == "production":
+        raise reject(403)
     await rate_limit(request, "register", body.email, count=5)
     password = await make_hash(body.password.get_secret_value())
     async with session.begin():
@@ -219,6 +221,8 @@ async def change_password(
 async def send_action(
     request: Request, body: EmailRequest, session: Session, settings: Settings, kind: str
 ) -> Acknowledgment:
+    if settings.app_env == "production":
+        raise reject(503)
     await rate_limit(request, kind, body.email, count=4)
     async with session.begin():
         user = await session.scalar(

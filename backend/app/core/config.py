@@ -2,14 +2,65 @@ import re
 from decimal import Decimal
 from pathlib import Path
 from typing import Literal, Self
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import ArgumentError
 
 SslMode = Literal["disable", "allow", "prefer", "require", "verify-ca", "verify-full"]
+Process = Literal["api", "worker", "migration"]
 GEMINI_GENERATION_MODEL = "gemini-3.5-flash-lite"
 GEMINI_EMBEDDING_MODEL = "gemini-embedding-001"
+
+LOOPBACK = {"localhost", "127.0.0.1", "::1"}
+SIGNING_KEY = re.compile(r"(?:[0-9a-f]{2}){32,64}")
+
+
+def _check_database(
+    secret: SecretStr | None, mode: SslMode | None, name: str, *, demo: bool
+) -> None:
+    if secret is None:
+        raise ValueError(f"{name} is required")
+    try:
+        url = make_url(secret.get_secret_value())
+    except (ArgumentError, ValueError):
+        raise ValueError(f"{name} must be a PostgreSQL connection URL") from None
+    if url.drivername not in {"postgres", "postgresql", "postgresql+asyncpg"} or not url.host:
+        raise ValueError(f"{name} must be a PostgreSQL connection URL with a host")
+    if demo and url.host != "demo-postgres":
+        raise ValueError(f"{name} must point to the isolated demo-postgres service")
+    if (
+        not demo
+        and url.host not in LOOPBACK
+        and (mode or url.query.get("sslmode")) != "verify-full"
+    ):
+        raise ValueError(f"{name} requires verify-full TLS for a hosted connection")
+
+
+def _check_redis(secret: SecretStr, name: str, *, demo: bool) -> None:
+    try:
+        url = urlsplit(secret.get_secret_value())
+        _ = url.port
+    except ValueError:
+        raise ValueError(f"{name} must be a Redis connection URL") from None
+    if url.scheme not in {"redis", "rediss"} or not url.hostname:
+        raise ValueError(f"{name} must be a Redis connection URL with a host")
+    options = parse_qs(url.query)
+    if demo and url.hostname != "demo-valkey":
+        raise ValueError(f"{name} must point to the isolated demo-valkey service")
+    if not demo and url.hostname not in LOOPBACK and (url.scheme != "rediss" or not url.password):
+        raise ValueError(f"{name} requires authenticated TLS for a hosted connection")
+    if url.scheme == "rediss" and any(
+        option.lower() not in permitted
+        for key, permitted in (
+            ("ssl_cert_reqs", {"required", "cert_required"}),
+            ("ssl_check_hostname", {"true", "1", "yes", "on"}),
+        )
+        for option in options.get(key, [])
+    ):
+        raise ValueError(f"{name} must verify the TLS certificate and hostname")
 
 
 class Settings(BaseSettings):
@@ -193,6 +244,43 @@ class Settings(BaseSettings):
     aws_region: str | None = None
     aws_s3_bucket: str | None = None
 
+    def validate_process(self, process: Process, *, isolated_demo: bool = False) -> None:
+        if self.app_env != "production":
+            return
+        if process == "migration":
+            _check_database(
+                self.migration_database_url,
+                self.database_ssl_mode,
+                "MIGRATION_DATABASE_URL",
+                demo=isolated_demo,
+            )
+            return
+        _check_database(
+            self.database_url, self.database_ssl_mode, "DATABASE_URL", demo=isolated_demo
+        )
+        if self.storage_backend != "local":
+            raise ValueError("STORAGE_BACKEND=s3 is not implemented")
+        if self.gem_sync_interval_seconds:
+            raise ValueError("Scheduled GeM imports are disabled in production")
+        if "redis_url" not in self.model_fields_set:
+            raise ValueError("REDIS_URL is required in production")
+        _check_redis(self.redis_url, "REDIS_URL", demo=isolated_demo)
+        if process == "worker":
+            if not {"celery_broker_url", "celery_result_backend"} <= self.model_fields_set:
+                raise ValueError("CELERY_BROKER_URL and CELERY_RESULT_BACKEND are required")
+            _check_redis(self.celery_broker_url, "CELERY_BROKER_URL", demo=isolated_demo)
+            _check_redis(self.celery_result_backend, "CELERY_RESULT_BACKEND", demo=isolated_demo)
+            return
+        if not self.cors_origins or any(
+            not origin.startswith("https://") for origin in self.cors_origins
+        ):
+            raise ValueError("CORS_ORIGINS must contain exact HTTPS origins in production")
+        key = self.auth_signing_key.get_secret_value() if self.auth_signing_key else ""
+        if not SIGNING_KEY.fullmatch(key) or len(set(bytes.fromhex(key))) < 16:
+            raise ValueError("AUTH_SIGNING_KEY must be 32–64 random bytes encoded in lowercase hex")
+        if self.auth_dev_outbox:
+            raise ValueError("AUTH_DEV_OUTBOX is unavailable in production")
+
     @field_validator("api_v1_prefix")
     @classmethod
     def validate_api_prefix(cls, value: str) -> str:
@@ -205,6 +293,7 @@ class Settings(BaseSettings):
     def validate_cors_origins(cls, values: list[str]) -> list[str]:
         for value in values:
             url = urlsplit(value)
+            _ = url.port
             if (
                 url.scheme not in {"http", "https"}
                 or not url.hostname

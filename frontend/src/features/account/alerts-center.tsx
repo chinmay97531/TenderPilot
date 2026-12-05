@@ -10,7 +10,7 @@ import type { Notice, SavedSearch } from './workspace-home';
 
 type SearchRecord = SavedSearch & { filters: { q?: string | null; state?: string | null } };
 
-export function NotificationCenter() {
+export function NotificationCenter({ demo = false }: { demo?: boolean }) {
   const [rows, setRows] = useState<Notice[]>();
   const [error, setError] = useState('');
   useEffect(() => {
@@ -52,7 +52,14 @@ export function NotificationCenter() {
             <p className="font-medium">{notice.title}</p>
             <p>{notice.message}</p>
             {notice.href && (
-              <Link className="text-primary underline" href={notice.href}>
+              <Link
+                className="text-primary underline"
+                href={
+                  demo && notice.href.startsWith('/tenders/')
+                    ? '/development' + notice.href
+                    : notice.href
+                }
+              >
                 Open tender
               </Link>
             )}

@@ -1,4 +1,5 @@
 import type { NextRequest } from 'next/server';
+import { demoAccess, demoDisabled } from '@/lib/development-auth';
 import { parseApiBaseUrl, publicEnv } from '@/lib/env';
 
 type Context = RouteContext<'/api/workspace/[...segments]'>;
@@ -26,6 +27,7 @@ const routes: ReadonlyArray<[RegExp, string[]]> = [
 ];
 const noStore = { 'Cache-Control': 'private, no-store' };
 const maxBytes = 128 * 1024;
+const requestIdPattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
 function sameOrigin(origin: string | null, host: string | null) {
   return host !== null && (origin === 'https://' + host || origin === 'http://' + host);
@@ -74,12 +76,19 @@ async function bridge(request: NextRequest, context: Context) {
 
   const configured = process.env.API_INTERNAL_BASE_URL;
   const base = configured ? parseApiBaseUrl(configured) : publicEnv.apiBaseUrl;
-  const target = new URL(path, base + '/');
+  const demo = demoDisabled() ? null : demoAccess(request.headers);
+  if (!demoDisabled() && (!demo || base !== 'http://demo-backend:8000/api/v1')) {
+    return new Response(null, { status: 404, headers: noStore });
+  }
+  const target = new URL((demo ? 'demo/' : '') + path, base + '/');
   for (const key of ['offset', 'assessment_id', 'sort', 'status', 'limit']) {
     const value = request.nextUrl.searchParams.get(key);
     if (value && value.length < 80) target.searchParams.set(key, value);
   }
   const headers = new Headers({ Accept: 'application/json' });
+  if (demo) headers.set('Authorization', 'Bearer ' + demo.apiToken);
+  const requestId = request.headers.get('X-Request-ID');
+  if (requestId && requestIdPattern.test(requestId)) headers.set('X-Request-ID', requestId);
   const cookie = ['tp_access', 'tp_refresh'].flatMap((name) => {
     const value = request.cookies.get(name)?.value;
     return value && /^[a-zA-Z0-9._-]{1,2048}$/.test(value) ? [name + '=' + value] : [];
@@ -104,7 +113,13 @@ async function bridge(request: NextRequest, context: Context) {
       cache: 'no-store',
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(12_000)]),
     });
-    const outgoing = new Headers({ ...noStore, 'Content-Type': 'application/json' });
+    const outgoing = new Headers({
+      ...noStore,
+      'Content-Type': 'application/json',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    const upstreamId = upstream.headers.get('X-Request-ID');
+    if (upstreamId && requestIdPattern.test(upstreamId)) outgoing.set('X-Request-ID', upstreamId);
     for (const value of upstream.headers.getSetCookie()) {
       if (/^tp_(access|refresh)=/.test(value)) outgoing.append('Set-Cookie', value);
     }

@@ -2,13 +2,14 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import TYPE_CHECKING
 
 from httpx import AsyncBaseTransport, AsyncClient
-from pydantic_ai.models.google import GoogleModel
-from pydantic_ai.providers.google import GoogleProvider
 
-from app.ai.gemini_quota import GeminiQuotaTransport
 from app.core.config import Settings
+
+if TYPE_CHECKING:
+    from pydantic_ai.models.google import GoogleModel
 
 
 @asynccontextmanager
@@ -18,7 +19,12 @@ async def gemini_model(
     request_timeout: float,
     *,
     transport: AsyncBaseTransport | None = None,
-) -> AsyncIterator[GoogleModel]:
+) -> AsyncIterator["GoogleModel"]:
+    from pydantic_ai.models.google import GoogleModel
+    from pydantic_ai.providers.google import GoogleProvider
+
+    from app.ai.gemini_quota import GeminiQuotaTransport
+
     key = settings.gemini_api_key
     if not key:
         raise ValueError("Gemini credentials unavailable")

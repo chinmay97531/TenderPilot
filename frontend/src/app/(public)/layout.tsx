@@ -1,10 +1,15 @@
 import type { ReactNode } from 'react';
+import { headers } from 'next/headers';
+import { notFound } from 'next/navigation';
 import { SiteHeader } from '@/components/layout/site-header';
+import { demoAccess, demoDisabled } from '@/lib/development-auth';
 
-export default function PublicLayout({ children }: { children: ReactNode }) {
+export default async function PublicLayout({ children }: { children: ReactNode }) {
+  const demo = !demoDisabled();
+  if (demo && !demoAccess(await headers())) notFound();
   return (
     <>
-      <SiteHeader />
+      <SiteHeader demo={demo} />
       {children}
     </>
   );

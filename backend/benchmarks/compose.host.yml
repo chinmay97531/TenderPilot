@@ -1,0 +1,20 @@
+# Optional host virtualenv runner; launch only postgres and valkey with this overlay.
+# The fixture ports are reserved for this invocation and never bind to the LAN.
+services:
+  postgres:
+    network_mode: !reset null
+    command:
+      - postgres
+      - -c
+      - listen_addresses=*
+      - -c
+      - port=55432
+      - -c
+      - cluster_name=tenderpilot-performance-disposable
+    ports:
+      - "127.0.0.1:55432:55432"
+  valkey:
+    network_mode: !reset null
+    command: ["valkey-server", "--bind", "0.0.0.0", "--port", "6391", "--save", "", "--appendonly", "no", "--protected-mode", "no"]
+    ports:
+      - "127.0.0.1:6391:6391"

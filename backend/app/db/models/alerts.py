@@ -7,6 +7,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     String,
     Text,
     UniqueConstraint,
@@ -37,6 +38,7 @@ class SavedSearch(UUIDPrimaryKey, CreatedAt, Base):
     notify: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     filters: Mapped[dict[str, Any]] = mapped_column(JSONB)
     last_matched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    next_alert_page: Mapped[int] = mapped_column(Integer, server_default=text("1"))
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
@@ -91,3 +93,11 @@ class AlertWatch(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class AlertScanCursor(Base):
+    __tablename__ = "alert_scan_cursors"
+
+    stream: Mapped[str] = mapped_column(String(32), primary_key=True)
+    after_id: Mapped[UUID]
+    after_secondary_id: Mapped[UUID | None]

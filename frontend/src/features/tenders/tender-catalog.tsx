@@ -7,6 +7,7 @@ import { listDevelopmentTenders, listTenders } from '@/features/tenders/catalog-
 import { CatalogSearch } from '@/features/tenders/catalog-search';
 import { TenderEntry } from '@/features/tenders/tender-entry';
 import { apiFailure } from '@/lib/api-client';
+import { demoDisabled } from '@/lib/development-auth';
 
 export async function TenderCatalog({
   searchParams,
@@ -16,6 +17,7 @@ export async function TenderCatalog({
   development?: boolean;
 }) {
   const base = development ? '/development/tenders' : '/tenders';
+  const demo = development && !demoDisabled();
   const { filters, view } = catalogLocation(await searchParams);
   const href = (params: URLSearchParams, mode = view, changes = {}) =>
     catalogHref(params, mode, changes, base);
@@ -38,12 +40,18 @@ export async function TenderCatalog({
     <main id="main-content" className="shell space-y-6 pt-10 pb-14">
       <header>
         <h1 className="text-[clamp(2rem,5vw,2.5rem)] font-semibold tracking-tight">
-          {development ? 'Development tender catalog' : 'Explore tenders'}
+          {demo
+            ? 'Synthetic tender catalog'
+            : development
+              ? 'Development tender catalog'
+              : 'Explore tenders'}
         </h1>
         <p className="mt-1.5 max-w-2xl text-muted-foreground">
-          {development
-            ? 'Search stored procurement notices by keyword, reference, or deadline.'
-            : 'Search published Indian procurement notices by keyword, reference, or deadline.'}
+          {demo
+            ? 'Search fictional procurement notices for the judge walkthrough.'
+            : development
+              ? 'Search stored procurement notices by keyword, reference, or deadline.'
+              : 'Search published Indian procurement notices by keyword, reference, or deadline.'}
         </p>
       </header>
       <CatalogSearch

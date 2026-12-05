@@ -6,6 +6,7 @@ import { extractedPages, pageNumber } from '@/features/tenders/documents';
 import { ApiError, apiFailure } from '@/lib/api-client';
 import { IndexPanel } from '@/features/tenders/retrieval-panel';
 import { indexStatus } from '@/features/tenders/retrieval-schema';
+import { demoDisabled } from '@/lib/development-auth';
 
 export default async function ExtractedVersion({
   params,
@@ -42,7 +43,15 @@ export default async function ExtractedVersion({
         Document versions
       </Link>
       <h1 className="text-3xl font-semibold">Extracted document</h1>
-      {index && <IndexPanel tender={id} document={document} version={version} index={index} />}
+      {index && (
+        <IndexPanel
+          tender={id}
+          document={document}
+          version={version}
+          index={index}
+          readOnly={!demoDisabled()}
+        />
+      )}
       <form className="glass flex flex-wrap items-end gap-3 p-4" action={view}>
         <label className="space-y-1">
           <span>Search extracted text</span>

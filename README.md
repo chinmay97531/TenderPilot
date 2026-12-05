@@ -569,12 +569,21 @@ glass surfaces, theme behavior, and review workflow. Set
 to review the illustrative authenticated screens. The gallery is disabled by
 default and its example interactions use local state.
 
-## Deployment and next phase
+## Production release and judge demo
 
-See the [deployment guide](docs/architecture/deployment.md) for Vercel, EC2,
-ECS, RDS, Neon, ElastiCache, Valkey, and S3. Architectural decisions are recorded
-in [docs/decisions](docs/decisions).
+See the [release audit](docs/architecture/production-readiness.md) and
+[deployment guide](docs/architecture/deployment.md) for configuration,
+worker/Beat startup, health and zero-cost hosting limits. Use the
+[Neon runbook](docs/architecture/neon-release.md) before an approved cloud
+migration. The [local performance benchmark](docs/architecture/production-performance.md)
+reports observed synthetic workloads, not hosted capacity.
 
-The next phase is authentication and personalization, including business
-onboarding, saved tenders, and recommendations. The roadmap also tracks the
-remaining work to verify broader source access and expand public coverage.
+To rehearse an empty install, populated upgrades and rollback on a disposable
+database, run `./scripts/test-integration.sh --migrations`. `make scheduler`
+starts the local Beat process; `make worker` alone does not dispatch periodic
+alerts. Never run two active schedulers for the same environment.
+
+The authenticated judge demo uses a separate database and clearly fictional
+evidence. It does not publish private preview tenders or make external AI
+calls. Follow the [judge demo runbook](docs/judge-demo.md) for
+loopback HTTPS setup and the walkthrough.

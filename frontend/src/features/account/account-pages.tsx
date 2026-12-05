@@ -21,7 +21,7 @@ const authTitles: Record<string, string> = {
 };
 type Session = { id: string; created_at: string; expires_at: string };
 
-function AuthForm({ screen, next }: { screen: string; next: string }) {
+function AuthForm({ screen, next, demo }: { screen: string; next: string; demo: boolean }) {
   const router = useRouter();
   const [passwordVisible, setVisible] = useState(false);
   const [error, setError] = useState('');
@@ -51,7 +51,15 @@ function AuthForm({ screen, next }: { screen: string; next: string }) {
               : 'Password updated. Sign in again.',
         );
     } catch (problem) {
-      setError(problem instanceof Error ? problem.message : 'The request failed.');
+      const message =
+        problem instanceof AccountError && screen === 'register' && problem.status === 403
+          ? 'Self-service registration is unavailable. Use an account provided by the operator.'
+          : problem instanceof AccountError && screen === 'forgot' && problem.status === 503
+            ? 'Reset email is unavailable. Contact the operator for account access.'
+            : problem instanceof Error
+              ? problem.message
+              : 'The request failed.';
+      setError(message);
     } finally {
       setPending(false);
     }
@@ -60,7 +68,10 @@ function AuthForm({ screen, next }: { screen: string; next: string }) {
   const password = ['login', 'register', 'reset'].includes(screen);
   return (
     <section className="glass mx-auto max-w-lg space-y-5 p-6 sm:p-8">
-      <h1 className="text-3xl font-semibold">{authTitles[screen]}</h1>
+      <h1 className="text-3xl font-semibold">
+        {demo ? 'Synthetic bidder sign-in' : authTitles[screen]}
+      </h1>
+      {demo && <p>Use the supplied bidder credentials. Do not enter a personal account.</p>}
       <form className="space-y-4" onSubmit={submit}>
         {screen === 'register' && (
           <>
@@ -139,17 +150,21 @@ function AuthForm({ screen, next }: { screen: string; next: string }) {
           {pending ? 'Working…' : authTitles[screen]}
         </Button>
       </form>
-      <nav className="flex flex-wrap gap-4 text-sm text-primary" aria-label="Account options">
-        {screen !== 'login' && (
-          <Link href={'/account/login?next=' + encodeURIComponent(next)}>Sign in</Link>
-        )}
-        {screen !== 'register' && (
-          <Link href={'/account/register?next=' + encodeURIComponent(next)}>Create an account</Link>
-        )}
-        <Link href="/account/forgot">Forgot password</Link>
-        <Link href="/account/reset">Enter reset code</Link>
-        <Link href="/account/verify">Verify email</Link>
-      </nav>
+      {!demo && (
+        <nav className="flex flex-wrap gap-4 text-sm text-primary" aria-label="Account options">
+          {screen !== 'login' && (
+            <Link href={'/account/login?next=' + encodeURIComponent(next)}>Sign in</Link>
+          )}
+          {screen !== 'register' && (
+            <Link href={'/account/register?next=' + encodeURIComponent(next)}>
+              Create an account
+            </Link>
+          )}
+          <Link href="/account/forgot">Forgot password</Link>
+          <Link href="/account/reset">Enter reset code</Link>
+          <Link href="/account/verify">Verify email</Link>
+        </nav>
+      )}
     </section>
   );
 }
@@ -313,7 +328,7 @@ function Settings({ user }: { user: UserAccount }) {
   );
 }
 
-function Dashboard({ user }: { user: UserAccount }) {
+function Dashboard({ user, demo }: { user: UserAccount; demo: boolean }) {
   const [data, setData] = useState<DashboardData>();
   const [error, setError] = useState('');
   useEffect(() => {
@@ -335,12 +350,12 @@ function Dashboard({ user }: { user: UserAccount }) {
       <p>Signed in as {user.full_name}</p>
       {error && <ErrorState message={error} />}
       {!data && !error && <LoadingState label="Loading workspace…" />}
-      {data && <WorkspaceHome data={data} />}
+      {data && <WorkspaceHome data={data} demo={demo} />}
     </div>
   );
 }
 
-function PrivateAccount({ screen }: { screen: string }) {
+function PrivateAccount({ screen, demo }: { screen: string; demo: boolean }) {
   const router = useRouter();
   const [user, setUser] = useState<UserAccount>();
   const [error, setError] = useState('');
@@ -368,27 +383,49 @@ function PrivateAccount({ screen }: { screen: string }) {
         <Link href="/account/searches">Saved searches</Link>
         <Link href="/account/notifications">Notifications</Link>
         <Link href="/account/onboarding">Business profile</Link>
-        <Link href="/account/settings">Account settings</Link>
+        {demo ? (
+          <button
+            type="button"
+            className="underline"
+            onClick={() => {
+              void accountRequest('auth/logout', 'POST')
+                .then(() => router.replace('/account/login'))
+                .catch((e: Error) => setError(e.message));
+            }}
+          >
+            Sign out
+          </button>
+        ) : (
+          <Link href="/account/settings">Account settings</Link>
+        )}
       </nav>
       {screen === 'settings' ? (
         <Settings user={user} />
       ) : screen === 'onboarding' ? (
         <Onboarding account={user} />
       ) : screen === 'notifications' ? (
-        <NotificationCenter />
+        <NotificationCenter demo={demo} />
       ) : screen === 'searches' ? (
         <SavedSearches />
       ) : (
-        <Dashboard user={user} />
+        <Dashboard user={user} demo={demo} />
       )}
     </>
   );
 }
 
-export function AccountPages({ screen, next }: { screen: string; next: string }) {
+export function AccountPages({
+  screen,
+  next,
+  demo = false,
+}: {
+  screen: string;
+  next: string;
+  demo?: boolean;
+}) {
   return screen in authTitles ? (
-    <AuthForm screen={screen} next={next} />
+    <AuthForm screen={screen} next={next} demo={demo} />
   ) : (
-    <PrivateAccount screen={screen} />
+    <PrivateAccount screen={screen} demo={demo} />
   );
 }

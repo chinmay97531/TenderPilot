@@ -11,9 +11,9 @@ export async function GET(
   const parsed = ids.safeParse(await context.params);
   if (!parsed.success) return new Response(null, { status: 404, headers: noStore });
   const { id, document, version } = parsed.data;
-  const { address, token } = await developmentConnection();
+  const { address, token, scope } = await developmentConnection();
   const uri = new URL(
-    'development/tenders/' + id + '/documents/' + document + '/' + version + '/content',
+    scope + '/tenders/' + id + '/documents/' + document + '/' + version + '/content',
     address + '/',
   );
   if (new URL(request.url).searchParams.get('download') === '1')

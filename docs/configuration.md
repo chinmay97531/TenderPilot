@@ -22,6 +22,18 @@ local service addresses and loads `backend/.env` into the API and worker only.
 Use secret injection for deployment. Never put the Gemini key in a
 `NEXT_PUBLIC_*` variable or the Compose root file.
 
+Production validates configuration at each entrypoint. The API requires
+exact HTTPS frontend origins, a signing key from `openssl rand -hex 32`,
+and explicit PostgreSQL and Redis URLs. Worker/Beat additionally require
+explicit broker and result URLs; the worker does not need the account key.
+Alembic requires a separate direct `MIGRATION_DATABASE_URL` and does not
+load an account session. Hosted PostgreSQL requires `verify-full` TLS, and
+hosted Redis endpoints require authenticated `rediss://` with certificate
+and hostname checks. Loopback-only verification and the isolated demo's
+private container network are documented exceptions, not hosted defaults.
+The [Neon release runbook](architecture/neon-release.md) covers the migration
+role and the [deployment guide](architecture/deployment.md) covers startup.
+
 ## Optional deployment overrides
 
 Defaults below are for an unset value. Durations are in seconds unless noted.

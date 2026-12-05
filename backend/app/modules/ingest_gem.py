@@ -16,13 +16,16 @@ from app.services.gem_ingestion import GemReport, GemRunOptions, run_gem
 
 
 async def execute(options: GemRunOptions) -> GemReport:
+    settings = Settings()
+    if settings.app_env != "development":
+        raise ValueError("Live GeM ingestion is not enabled for this environment")
     task = asyncio.current_task()
     assert task is not None
     loop = asyncio.get_running_loop()
     loop.add_signal_handler(signal.SIGTERM, task.cancel)
     try:
         return await run_gem(
-            Settings(), GemConnector(authorized=True, request_delay=options.request_delay), options
+            settings, GemConnector(authorized=True, request_delay=options.request_delay), options
         )
     finally:
         loop.remove_signal_handler(signal.SIGTERM)

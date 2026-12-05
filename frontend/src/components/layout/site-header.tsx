@@ -12,13 +12,21 @@ const links = [
   { href: '/account/dashboard', label: 'Workspace' },
 ];
 
-export function SiteHeader() {
+export function SiteHeader({ demo = false }: { demo?: boolean }) {
+  const home = demo ? '/development' : '/';
+  const catalog = demo ? '/development/tenders' : '/tenders';
+  const navigation = demo
+    ? [
+        { href: catalog, label: 'Synthetic tenders' },
+        { href: '/account/dashboard', label: 'Bidder workspace' },
+      ]
+    : links;
   return (
     <>
       <header className="sticky top-3 z-40 shell pt-3">
         <div className="glass-elevated flex min-h-16 items-center justify-between gap-3 px-3 sm:px-4">
           <Link
-            href="/"
+            href={home}
             className="flex shrink-0 items-center gap-2.5 rounded-md font-semibold tracking-tight"
           >
             <span className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground">
@@ -27,7 +35,7 @@ export function SiteHeader() {
             TenderPilot
           </Link>
           <nav aria-label="Main navigation" className="hidden items-center gap-5 lg:flex xl:gap-7">
-            {links.map(({ href, label }) => (
+            {navigation.map(({ href, label }) => (
               <Link
                 key={href}
                 href={href}
@@ -39,8 +47,11 @@ export function SiteHeader() {
           </nav>
           <div className="hidden items-center gap-3 lg:flex">
             <ThemeToggle />
-            <Link href="/tenders" className={buttonClass('primary', 'whitespace-nowrap')}>
-              Get started
+            <Link
+              href={demo ? '/account/login' : catalog}
+              className={buttonClass('primary', 'whitespace-nowrap')}
+            >
+              {demo ? 'Bidder sign-in' : 'Get started'}
             </Link>
           </div>
           <div className="lg:hidden">
@@ -53,7 +64,7 @@ export function SiteHeader() {
               }
             >
               <nav aria-label="Mobile navigation" className="mb-5 grid gap-1">
-                {links.map(({ href, label }) => (
+                {navigation.map(({ href, label }) => (
                   <a
                     key={href}
                     href={href}

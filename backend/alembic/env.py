@@ -10,6 +10,7 @@ from app.db.models import alerts as _alerts  # noqa: F401
 from app.db.models import preparation as _preparation  # noqa: F401
 from app.db.models import tender as _tender  # noqa: F401
 from app.db.session import create_database_engine, database_url
+from app.demo.config import DemoSettings
 
 
 def run_migrations_offline(settings: Settings) -> None:
@@ -38,6 +39,8 @@ async def run_migrations_online(settings: Settings) -> None:
 
 
 settings = Settings()
+demo = DemoSettings.from_env()
+settings.validate_process("migration", isolated_demo=demo is not None)
 if context.is_offline_mode():
     run_migrations_offline(settings)
 else:

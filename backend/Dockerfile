@@ -11,10 +11,11 @@ FROM python:3.12-slim-bookworm AS runtime
 RUN groupadd --gid 10001 tenderpilot && useradd --uid 10001 --gid 10001 --no-create-home tenderpilot
 WORKDIR /app
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+RUN install -d -o 10001 -g 10001 -m 0700 /local-data
 COPY --from=build /app/.venv /app/.venv
 COPY app ./app
 COPY alembic ./alembic
 COPY alembic.ini ./
 USER 10001:10001
 EXPOSE 8000
-CMD ["uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers", "--no-access-log"]

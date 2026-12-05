@@ -9,7 +9,16 @@ TEST_TOKEN = "a" * 64
 
 
 def test_development_catalog_disabled_by_default_and_in_production():
-    app = create_app(Settings(_env_file=None, app_env="production"))
+    app = create_app(
+        Settings(
+            _env_file=None,
+            app_env="production",
+            database_url=SecretStr("postgresql://localhost/tenderpilot"),
+            redis_url=SecretStr("redis://localhost/0"),
+            cors_origins=["https://frontend.example"],
+            auth_signing_key=SecretStr(bytes(range(32)).hex()),
+        )
+    )
     assert not any("/development/" in path for path in app.openapi()["paths"])
     with pytest.raises(ValidationError, match="APP_ENV=development"):
         Settings(

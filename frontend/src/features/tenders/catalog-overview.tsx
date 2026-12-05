@@ -3,7 +3,13 @@ import { apiFailure } from '@/lib/api-client';
 import { readOverview } from './catalog-api';
 import { TenderEntry } from './tender-entry';
 
-export async function CatalogOverview({ development = false }: { development?: boolean }) {
+export async function CatalogOverview({
+  development = false,
+  demo = false,
+}: {
+  development?: boolean;
+  demo?: boolean;
+}) {
   const base = development ? '/development/tenders' : '/tenders';
   let result;
   try {
@@ -22,7 +28,14 @@ export async function CatalogOverview({ development = false }: { development?: b
     );
   }
   const metrics = [
-    [development ? 'Accessible development tenders' : 'Public catalog tenders', result.total],
+    [
+      demo
+        ? 'Synthetic tenders'
+        : development
+          ? 'Accessible development tenders'
+          : 'Public catalog tenders',
+      result.total,
+    ],
     ['Regular bids', result.bids],
     ['Reverse auctions', result.reverse_auctions],
     ['Upcoming deadlines', result.upcoming_deadlines],

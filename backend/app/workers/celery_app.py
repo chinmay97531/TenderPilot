@@ -1,23 +1,44 @@
 import asyncio
+import logging
+import ssl
+from time import perf_counter
 
+from asyncpg.exceptions import CannotConnectNowError, PostgresConnectionError  # type: ignore[import-untyped]
 from celery import Celery
 from sqlalchemy.exc import InterfaceError, OperationalError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.alerts.spec import ALERT_BEAT_SECONDS
 from app.core.config import Settings
+from app.core.logging import configure_logging
 from app.db.session import create_database_engine
+from app.demo.config import DemoSettings
 from app.services.document_jobs import process_one
 from app.services.tender_ingestion import ingest_gem_snapshot
 
+logger = logging.getLogger(__name__)
+
 
 def create_celery(settings: Settings) -> Celery:
+    demo = DemoSettings.from_env()
+    if demo:
+        demo.validate_app(settings)
+    settings.validate_process("worker", isolated_demo=demo is not None)
+    configure_logging(settings.log_level)
+    broker = settings.celery_broker_url.get_secret_value()
+    result_backend = settings.celery_result_backend.get_secret_value()
+    tls = {"ssl_cert_reqs": ssl.CERT_REQUIRED, "ssl_check_hostname": True}
     app = Celery(
         "tenderpilot",
-        broker=settings.celery_broker_url.get_secret_value(),
-        backend=settings.celery_result_backend.get_secret_value(),
+        broker=broker,
+        backend=result_backend,
     )
     app.conf.update(
+        broker_use_ssl=tls if broker.startswith("rediss://") else False,
+        redis_backend_use_ssl=tls if result_backend.startswith("rediss://") else None,
+        broker_connection_timeout=settings.cache_connect_timeout,
+        redis_socket_connect_timeout=settings.cache_connect_timeout,
+        redis_socket_timeout=settings.cache_socket_timeout or settings.cache_connect_timeout,
         accept_content=["json"],
         task_serializer="json",
         result_serializer="json",
@@ -76,14 +97,40 @@ def create_celery(settings: Settings) -> Celery:
 
         asyncio.run(execute())
 
-    @app.task(name="tenderpilot.dispatch_alerts", shared=False, ignore_result=True)
+    @app.task(
+        name="tenderpilot.dispatch_alerts",
+        shared=False,
+        ignore_result=True,
+        autoretry_for=(
+            OperationalError,
+            InterfaceError,
+            CannotConnectNowError,
+            PostgresConnectionError,
+        ),
+        retry_backoff=True,
+    )
     def dispatch_alerts() -> None:
         from app.alerts.service import dispatch_alerts as deliver
 
         async def execute() -> None:
+            started = perf_counter()
             engine = create_database_engine(settings)
             try:
-                await deliver(async_sessionmaker(engine, expire_on_commit=False))
+                counts = await deliver(async_sessionmaker(engine, expire_on_commit=False))
+                logger.info(
+                    "alerts.dispatched",
+                    extra={
+                        "event_fields": {
+                            "duration_ms": round((perf_counter() - started) * 1000, 2),
+                            "created": counts,
+                        }
+                    },
+                )
+            except Exception as exc:
+                logger.error(
+                    "alerts.failed", extra={"event_fields": {"error_type": type(exc).__name__}}
+                )
+                raise
             finally:
                 await engine.dispose()
 

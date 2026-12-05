@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 
 export default async function Preview({ params }: PageProps<'/preview/[[...screen]]'>) {
   await connection();
-  if (process.env.ENABLE_UI_PREVIEWS !== '1') notFound();
+  if (process.env.NODE_ENV !== 'development' || process.env.ENABLE_UI_PREVIEWS !== '1') notFound();
   const segments = (await params).screen ?? [];
   const key = segments[0] ?? 'overview';
   if (segments.length > 1 || !Object.hasOwn(screens, key)) notFound();

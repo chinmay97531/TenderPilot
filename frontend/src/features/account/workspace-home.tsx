@@ -65,15 +65,16 @@ const preparationCopy = {
   needs_reconciliation: 'Preparation workspace needs reconciliation.',
 };
 
-function TenderLink({ tender }: { tender: Tender }) {
+function TenderLink({ tender, base }: { tender: Tender; base: string }) {
   return (
-    <Link className="text-primary hover:underline" href={'/tenders/' + tender.id}>
+    <Link className="text-primary hover:underline" href={base + tender.id}>
       {tender.title}
     </Link>
   );
 }
 
-export function WorkspaceHome({ data }: { data: DashboardData }) {
+export function WorkspaceHome({ data, demo = false }: { data: DashboardData; demo?: boolean }) {
+  const tenderBase = demo ? '/development/tenders/' : '/tenders/';
   const stale = data.assessments.filter((item) => item.stale);
   return (
     <div className="grid gap-4 md:grid-cols-2">
@@ -83,6 +84,7 @@ export function WorkspaceHome({ data }: { data: DashboardData }) {
           {data.profile.complete_sections.length} of {data.profile.available_sections} sections
           contain information.
         </p>
+        {demo && <p>Use fictional business details only.</p>}
         <Link className="text-primary underline" href="/account/onboarding">
           {data.profile.data.completed ? 'Edit profile' : 'Continue onboarding'}
         </Link>
@@ -118,7 +120,7 @@ export function WorkspaceHome({ data }: { data: DashboardData }) {
         <ul className="space-y-3">
           {data.recommendations.map((item) => (
             <li key={item.tender.id}>
-              <TenderLink tender={item.tender} />
+              <TenderLink tender={item.tender} base={tenderBase} />
               <ul>
                 {item.reasons.map((reason) => (
                   <li className="text-sm" key={reason}>
@@ -128,7 +130,7 @@ export function WorkspaceHome({ data }: { data: DashboardData }) {
               </ul>
               <Link
                 className="text-sm text-primary underline"
-                href={'/tenders/' + item.tender.id + '/eligibility'}
+                href={tenderBase + item.tender.id + '/eligibility'}
               >
                 Review eligibility
               </Link>
@@ -144,7 +146,7 @@ export function WorkspaceHome({ data }: { data: DashboardData }) {
         <ul className="space-y-3">
           {data.saved.map((item) => (
             <li key={item.tender.id}>
-              <TenderLink tender={item.tender} />
+              <TenderLink tender={item.tender} base={tenderBase} />
               <p className="text-sm">{item.tender.status ?? 'Status unavailable'}</p>
               <p className="text-sm">{eligibilityCopy[item.eligibility]}</p>
               <p className="text-sm">{preparationCopy[item.preparation]}</p>
@@ -162,7 +164,7 @@ export function WorkspaceHome({ data }: { data: DashboardData }) {
         <ul>
           {data.upcoming.map((tender) => (
             <li key={tender.id}>
-              <TenderLink tender={tender} />
+              <TenderLink tender={tender} base={tenderBase} />
             </li>
           ))}
         </ul>
@@ -195,7 +197,10 @@ export function WorkspaceHome({ data }: { data: DashboardData }) {
           {data.preparations.map((item) => (
             <li key={item.tender_id}>
               {item.href ? (
-                <Link className="text-primary underline" href={item.href}>
+                <Link
+                  className="text-primary underline"
+                  href={demo ? tenderBase + item.tender_id + '/preparation' : item.href}
+                >
                   {item.tender_title}
                 </Link>
               ) : (
@@ -220,7 +225,7 @@ export function WorkspaceHome({ data }: { data: DashboardData }) {
             <li key={item.assessment_id}>
               <Link
                 className="text-primary underline"
-                href={'/tenders/' + item.tender_id + '/eligibility'}
+                href={tenderBase + item.tender_id + '/eligibility'}
               >
                 {item.tender_title}
               </Link>

@@ -73,11 +73,13 @@ export function IndexPanel({
   document,
   version,
   index,
+  readOnly = false,
 }: {
   tender: string;
   document: string;
   version: string;
   index: Index;
+  readOnly?: boolean;
 }) {
   const [notice, action, pending] = useActionState(
     rebuildIndex.bind(null, tender, document, version),
@@ -99,7 +101,8 @@ export function IndexPanel({
       </p>
       {job?.error_code && <p role="alert">{job.error_code.replaceAll('_', ' ')}</p>}
       {!index.provider_available && <p role="status">The embedding provider is unavailable.</p>}
-      {index.provider_available &&
+      {!readOnly &&
+        index.provider_available &&
         !busy &&
         (job?.status !== 'ready' || index.can_rebuild_ready) &&
         ['completed', 'partial'].includes(index.extraction) && (

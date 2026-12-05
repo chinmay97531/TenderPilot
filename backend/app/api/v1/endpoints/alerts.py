@@ -5,6 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.accounts.security import CurrentUser, Session, protect_write, reject
 from app.alerts.schemas import (
@@ -15,8 +16,10 @@ from app.alerts.schemas import (
     SavedSearchWrite,
     UnreadCount,
 )
+from app.alerts.service import PRIVATE_NOTIFICATION_MESSAGE
 from app.alerts.spec import SAVED_SEARCH_LIMIT
 from app.db.models.alerts import Notification, NotificationPreference, SavedSearch
+from app.db.models.tender import Tender
 
 router = APIRouter(tags=["account alerts"], dependencies=[Depends(protect_write)])
 Offset = Annotated[int, Query(ge=0, le=5000)]
@@ -26,8 +29,32 @@ def _search_view(row: SavedSearch) -> SavedSearchView:
     return SavedSearchView.model_validate(row, from_attributes=True)
 
 
-def _notice(row: Notification) -> NotificationView:
-    return NotificationView.model_validate(row, from_attributes=True)
+def _notice(row: Notification, visible: bool | None) -> NotificationView:
+    view = NotificationView.model_validate(row, from_attributes=True)
+    if row.tender_id is not None and not visible:
+        return view.model_copy(
+            update={
+                "title": "Tender update",
+                "message": PRIVATE_NOTIFICATION_MESSAGE,
+                "tender_id": None,
+                "href": None,
+            }
+        )
+    return view
+
+
+async def list_notices(
+    session: AsyncSession, user_id: UUID, *, offset: int = 0, limit: int
+) -> list[NotificationView]:
+    rows = await session.execute(
+        select(Notification, Tender.catalog_visible)
+        .outerjoin(Tender, Tender.id == Notification.tender_id)
+        .where(Notification.user_id == user_id)
+        .order_by(Notification.created_at.desc(), Notification.id)
+        .offset(offset)
+        .limit(limit)
+    )
+    return [_notice(row, visible) for row, visible in rows]
 
 
 @router.get("/saved-searches")
@@ -72,9 +99,14 @@ async def create_search(
 async def update_search(
     search_id: UUID, body: SavedSearchPatch, principal: CurrentUser, session: Session
 ) -> SavedSearchView:
-    row = await session.get(SavedSearch, search_id)
-    if row is None or row.user_id != principal.user.id:
+    row = await session.scalar(
+        select(SavedSearch)
+        .where(SavedSearch.id == search_id, SavedSearch.user_id == principal.user.id)
+        .with_for_update()
+    )
+    if row is None:
         raise reject(404)
+    was_delivering = row.enabled and row.notify
     if body.name is not None:
         row.name = body.name
     if body.enabled is not None:
@@ -84,6 +116,8 @@ async def update_search(
     if body.filters is not None:
         stored = SavedSearchWrite(name=row.name, filters=body.filters)
         row.filters = stored.filters.model_dump(mode="json")
+    if body.filters is not None or (not was_delivering and row.enabled and row.notify):
+        row.next_alert_page = 1
     row.updated_at = datetime.now(UTC)
     try:
         await session.commit()
@@ -136,14 +170,7 @@ async def write_preferences(
 async def notifications(
     principal: CurrentUser, session: Session, offset: Offset = 0
 ) -> list[NotificationView]:
-    rows = await session.scalars(
-        select(Notification)
-        .where(Notification.user_id == principal.user.id)
-        .order_by(Notification.created_at.desc(), Notification.id)
-        .offset(offset)
-        .limit(20)
-    )
-    return [_notice(row) for row in rows]
+    return await list_notices(session, principal.user.id, offset=offset, limit=20)
 
 
 @router.get("/notifications/unread-count")
@@ -178,4 +205,9 @@ async def read_one(
         row.read_at = datetime.now(UTC)
         await session.commit()
         await session.refresh(row)
-    return _notice(row)
+    visible = (
+        await session.scalar(select(Tender.catalog_visible).where(Tender.id == row.tender_id))
+        if row.tender_id is not None
+        else None
+    )
+    return _notice(row, visible)

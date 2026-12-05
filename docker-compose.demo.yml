@@ -1,0 +1,137 @@
+name: tenderpilot-judge-demo
+
+services:
+  demo-postgres:
+    image: pgvector/pgvector:0.8.7-pg17-bookworm
+    environment:
+      POSTGRES_DB: tenderpilot_demo
+      POSTGRES_USER: tenderpilot_demo
+      POSTGRES_PASSWORD: ${DEMO_POSTGRES_PASSWORD:?Set a dedicated demo database password}
+    networks: [demo-data]
+    volumes:
+      - demo-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "tenderpilot_demo", "-d", "tenderpilot_demo"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  demo-valkey:
+    image: valkey/valkey:8.1.12
+    networks: [demo-data]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  demo-backend:
+    image: tenderpilot-judge-backend:local
+    build: ./backend
+    # The named volume is owned by UID 10001 in the image.
+    volumes:
+      - demo-documents:/local-data
+    networks: [demo-app, demo-data]
+    environment:
+      APP_ENV: production
+      DEMO_ENABLED: "1"
+      DEMO_HOST: ${DEMO_HOST:?Set the exact demo HTTPS authority}
+      DEMO_API_TOKEN: ${DEMO_API_TOKEN:?Set a private demo API token}
+      AUTH_SIGNING_KEY: ${DEMO_AUTH_SIGNING_KEY:?Set an isolated signing key}
+      CORS_ORIGINS: '["https://${DEMO_HOST:?Set the exact demo HTTPS authority}"]'
+      DATABASE_URL: postgresql+asyncpg://demo-postgres:5432/tenderpilot_demo
+      MIGRATION_DATABASE_URL: postgresql+asyncpg://tenderpilot_demo:${DEMO_POSTGRES_PASSWORD:?Set a dedicated demo database password}@demo-postgres:5432/tenderpilot_demo
+      DB_USER: tenderpilot_demo
+      DB_PASSWORD: ${DEMO_POSTGRES_PASSWORD:?Set a dedicated demo database password}
+      DATABASE_SSL_MODE: disable
+      REDIS_URL: redis://demo-valkey:6379/0
+      CELERY_BROKER_URL: redis://demo-valkey:6379/1
+      CELERY_RESULT_BACKEND: redis://demo-valkey:6379/2
+      DOCUMENT_STORAGE_PATH: /local-data/judge-demo
+      RAG_ENABLED: "true"
+      RAG_PROVIDER: mock
+      ASSISTANT_ENABLED: "true"
+      ASSISTANT_PROVIDER: mock
+    depends_on:
+      demo-postgres:
+        condition: service_healthy
+      demo-valkey:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/ready', timeout=5).close()"]
+      interval: 5s
+      timeout: 6s
+      retries: 20
+
+  demo-web:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_BASE_URL: https://${DEMO_HOST:?Set the exact demo HTTPS authority}/api/v1
+    environment:
+      API_INTERNAL_BASE_URL: http://demo-backend:8000/api/v1
+      DEMO_ENABLED: "1"
+      DEMO_HOST: ${DEMO_HOST:?Set the exact demo HTTPS authority}
+      DEMO_GATEWAY_TOKEN: ${DEMO_GATEWAY_TOKEN:?Set a private gateway token}
+      DEMO_API_TOKEN: ${DEMO_API_TOKEN:?Set a private demo API token}
+    networks: [demo-web, demo-app]
+    depends_on:
+      demo-backend:
+        condition: service_healthy
+
+  demo-worker:
+    extends:
+      service: demo-backend
+    profiles: [jobs]
+    command: ["celery", "-A", "app.workers.celery_app:celery_app", "worker", "--loglevel=INFO"]
+    healthcheck:
+      disable: true
+    stop_grace_period: 11m
+
+  demo-scheduler:
+    extends:
+      service: demo-backend
+    profiles: [jobs]
+    command: ["celery", "-A", "app.workers.celery_app:celery_app", "beat", "--loglevel=INFO", "--schedule=/tmp/tenderpilot-beat"]
+    healthcheck:
+      disable: true
+
+  demo-gateway:
+    image: nginx:1.28.3-alpine
+    entrypoint:
+      - /bin/sh
+      - -eu
+      - -c
+      - /bin/sh /etc/nginx/validate-demo.sh && exec /docker-entrypoint.sh nginx -g 'daemon off;'
+    ports:
+      - "${DEMO_BIND_ADDRESS:-127.0.0.1}:${DEMO_HTTPS_PORT:-8443}:443"
+    networks: [demo-edge, demo-web]
+    environment:
+      DEMO_HOST: ${DEMO_HOST:?Set the exact demo HTTPS authority}
+      DEMO_GATEWAY_TOKEN: ${DEMO_GATEWAY_TOKEN:?Set a private gateway token}
+      NGINX_ENVSUBST_FILTER: '^(DEMO_HOST|DEMO_GATEWAY_TOKEN)$$'
+    volumes:
+      - ./deploy/demo/gateway.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./deploy/demo/05-validate-demo.sh:/etc/nginx/validate-demo.sh:ro
+      - type: bind
+        source: ./local-data/judge-demo-gateway
+        target: /run/demo
+        read_only: true
+        bind:
+          create_host_path: false
+    depends_on:
+      demo-web:
+        condition: service_started
+
+networks:
+  demo-edge: {}
+  demo-web:
+    internal: true
+  demo-app:
+    internal: true
+  demo-data:
+    internal: true
+
+volumes:
+  demo-postgres: {}
+  demo-documents: {}

@@ -280,9 +280,12 @@ async def get_tender(
 
 
 async def catalog_overview(
-    session: AsyncSession, *, include_private: bool = False
+    session: AsyncSession, *, include_private: bool = False, source_key: str | None = None
 ) -> CatalogOverview:
-    rows = tender_rows(include_private=include_private).subquery()
+    query = tender_rows(include_private=include_private)
+    if source_key is not None:
+        query = query.where(Tender.source_key == source_key)
+    rows = query.subquery()
     counts = (
         (
             await session.execute(

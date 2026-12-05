@@ -68,7 +68,18 @@ services:
   worker:
     <<: *backend
     profiles: [worker]
-    command: ["celery", "-A", "app.workers.celery_app:celery_app", "worker", "--loglevel=WARNING"]
+    command: ["celery", "-A", "app.workers.celery_app:celery_app", "worker", "--loglevel=INFO"]
+    stop_grace_period: 11m
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+
+  scheduler:
+    <<: *backend
+    profiles: [scheduler]
+    command: ["celery", "-A", "app.workers.celery_app:celery_app", "beat", "--loglevel=INFO", "--schedule=/tmp/tenderpilot-beat"]
     depends_on:
       valkey:
         condition: service_healthy

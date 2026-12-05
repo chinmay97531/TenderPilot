@@ -130,6 +130,8 @@ async def test_offline_retrieval_evaluation_and_access(isolated_settings):
             "dev_catalog_enabled": True,
             "dev_catalog_token": SecretStr("a" * 64),
             "rag_enabled": True,
+            "rag_provider": "mock",
+            "rag_dimensions": 256,
             "rag_batch_size": 2,
             "rag_model": "offline-eval",
         }
@@ -269,7 +271,13 @@ async def test_offline_retrieval_evaluation_and_access(isolated_settings):
 @pytest.mark.integration
 async def test_jobs_resume_failed_batch_and_stale_lease(isolated_settings):
     config = isolated_settings.model_copy(
-        update={"rag_enabled": True, "rag_batch_size": 1, "rag_model": "retry-test"}
+        update={
+            "rag_enabled": True,
+            "rag_provider": "mock",
+            "rag_dimensions": 256,
+            "rag_batch_size": 1,
+            "rag_model": "retry-test",
+        }
     )
     engine = create_database_engine(config)
     sessions = async_sessionmaker(engine, expire_on_commit=False)

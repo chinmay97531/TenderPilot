@@ -8,11 +8,13 @@ from pydantic import AliasChoices, Field, SecretStr, field_validator, model_vali
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 SslMode = Literal["disable", "allow", "prefer", "require", "verify-ca", "verify-full"]
+GEMINI_GENERATION_MODEL = "gemini-3.5-flash-lite"
+GEMINI_EMBEDDING_MODEL = "gemini-embedding-001"
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=Path(__file__).resolve().parents[2] / ".env",
         env_ignore_empty=True,
         extra="ignore",
         hide_input_in_errors=True,
@@ -89,6 +91,10 @@ class Settings(BaseSettings):
     gem_snapshot_path: Path | None = None
     gem_sync_interval_seconds: int = Field(0, ge=0)
 
+    # Provider keys and generation budgets
+    gemini_api_key: SecretStr | None = None
+    gemini_requests_per_minute: int = Field(15, ge=1, le=120)
+    gemini_quota_pause_seconds: int = Field(86400, ge=60, le=86400)
     ai_enabled: bool = False
     ai_allow_external: bool = False
     ai_allow_private_documents: bool = False
@@ -100,9 +106,8 @@ class Settings(BaseSettings):
     ai_input_price_per_million: Decimal | None = Field(None, ge=0)
     ai_output_price_per_million: Decimal | None = Field(None, ge=0)
     ai_max_cost_per_analysis: Decimal | None = Field(None, gt=0)
-    ai_provider: str | None = None
-    llm_model: str | None = None
-    embedding_model: str | None = None
+    ai_provider: str = "gemini"
+    llm_model: str | None = GEMINI_GENERATION_MODEL
     ai_api_key: SecretStr | None = Field(
         None, validation_alias=AliasChoices("AI_API_KEY", "OPENAI_API_KEY")
     )
@@ -118,9 +123,9 @@ class Settings(BaseSettings):
     document_worker_concurrency: int = Field(2, ge=1, le=8)
 
     rag_enabled: bool = False
-    rag_provider: Literal["mock", "openai"] = "mock"
-    rag_model: str = Field("mock-v1", min_length=1, max_length=150)
-    rag_dimensions: int = Field(256, ge=1, le=3072)
+    rag_provider: Literal["mock", "gemini", "openai"] = "gemini"
+    rag_model: str = Field(GEMINI_EMBEDDING_MODEL, pattern=r"^[a-zA-Z0-9_.:-]{1,150}$")
+    rag_dimensions: int = Field(768, ge=1, le=3072)
     rag_chunk_tokens: int = Field(600, ge=64, le=1500)
     rag_overlap_tokens: int = Field(100, ge=0, le=500)
     rag_batch_size: int = Field(16, ge=1, le=32)
@@ -128,16 +133,18 @@ class Settings(BaseSettings):
     rag_request_timeout: float = Field(15, gt=0, le=45)
     rag_request_retries: int = Field(2, ge=0, le=3)
     rag_search_timeout: float = Field(12, gt=0, le=30)
+    rag_query_concurrency: int = Field(2, ge=1, le=8)
     rag_embedding_url: str = "https://api.openai.com/v1/embeddings"
     rag_embedding_key: SecretStr | None = None
     rag_allow_external_private: bool = False
     rag_allow_external_queries: bool = False
 
     assistant_enabled: bool = False
-    assistant_provider: Literal["mock", "openai"] = "mock"
-    assistant_model: str = Field("assistant-offline-v1", pattern=r"^[a-zA-Z0-9_.:-]{1,140}$")
+    assistant_provider: Literal["mock", "gemini", "openai"] = "gemini"
+    assistant_model: str = Field(GEMINI_GENERATION_MODEL, pattern=r"^[a-zA-Z0-9_.:-]{1,140}$")
     assistant_api_key: SecretStr | None = None
     assistant_allow_external_private: bool = False
+    requirement_allow_external: bool = False
     assistant_input_price_per_million: Decimal | None = Field(None, ge=0)
     assistant_output_price_per_million: Decimal | None = Field(None, ge=0)
     assistant_context_tokens: int = Field(6000, ge=1000, le=24000)
@@ -153,6 +160,12 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_retrieval(self) -> Self:
+        if "rag_model" not in self.model_fields_set and self.rag_provider == "mock":
+            self.rag_model = "mock-v1"
+        if "rag_dimensions" not in self.model_fields_set and self.rag_provider == "mock":
+            self.rag_dimensions = 256
+        if "assistant_model" not in self.model_fields_set and self.assistant_provider == "mock":
+            self.assistant_model = "assistant-offline-v1"
         if self.rag_overlap_tokens >= self.rag_chunk_tokens:
             raise ValueError("RAG_OVERLAP_TOKENS must be less than RAG_CHUNK_TOKENS")
         if self.rag_enabled and self.rag_provider == "openai":
@@ -161,6 +174,20 @@ class Settings(BaseSettings):
                     "External indexing requires explicit authorization and credentials"
                 )
         return self
+
+    @property
+    def embedding_available(self) -> bool:
+        if self.rag_provider == "mock":
+            return True
+        key = self.gemini_api_key if self.rag_provider == "gemini" else self.rag_embedding_key
+        return bool(self.rag_allow_external_private and key)
+
+    @property
+    def assistant_available(self) -> bool:
+        if self.assistant_provider == "mock":
+            return True
+        key = self.gemini_api_key if self.assistant_provider == "gemini" else self.assistant_api_key
+        return bool(self.assistant_allow_external_private and key)
 
     storage_backend: Literal["local", "s3"] = "local"
     aws_region: str | None = None

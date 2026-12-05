@@ -3,15 +3,24 @@ import logging
 from typing import Annotated, Any
 from uuid import UUID
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import Field, ValidationError
+from pydantic_ai.exceptions import (
+    ModelHTTPError,
+    ModelRequestRejectedError,
+    UnexpectedModelBehavior,
+    UsageLimitExceeded,
+)
 from pydantic_ai.models.function import FunctionModel
 
 from app.accounts.schemas import Input
 from app.accounts.security import CurrentUser, Session, protect_write, rate_limit
+from app.ai.gemini import gemini_model
 from app.assistant.agent import offline_response, run
 from app.assistant.evidence import EvidenceScope
 from app.db.models.requirements import RequirementRevision
+from app.eligibility import gemini_extraction
 from app.eligibility.local_assessment import (
     Assessment,
     coverage,
@@ -25,6 +34,7 @@ from app.eligibility.private_review import (
     Contents,
     QuoteRef,
     ReviewInput,
+    RuleDraft,
     candidate,
     latest,
     resolve_sources,
@@ -32,6 +42,8 @@ from app.eligibility.private_review import (
     tender_for,
 )
 from app.eligibility.repository import get_profile, opportunity, source_fingerprint
+from app.retrieval.chunking import normalize
+from app.retrieval.provider import EmbeddingError
 
 router = APIRouter(dependencies=[Depends(protect_write)], tags=["local eligibility"])
 ROOT = "/tenders/{tender_id}/eligibility"
@@ -99,32 +111,83 @@ async def extract(
     previous = await latest(session, tender_id)
     old_review = previous.id if previous else None
     await session.rollback()
-    scope = EvidenceScope(request.app.state.sessions, cfg, tender_id, body.query)
+    real = cfg.requirement_allow_external
+    if real and (
+        cfg.assistant_provider != "gemini"
+        or not cfg.assistant_allow_external_private
+        or not cfg.rag_allow_external_private
+        or cfg.rag_provider != "gemini"
+        or not cfg.gemini_api_key
+    ):
+        raise HTTPException(503, "Gemini requirement extraction unavailable")
+    scope = EvidenceScope(request.app.state.sessions, cfg, tender_id, body.query, external=real)
+    proposals: list[tuple[RuleDraft, QuoteRef, QuoteRef | None]] = []
+    usage: dict[str, int] = {}
+    refs: list[QuoteRef] = []
     try:
         async with asyncio.timeout(cfg.assistant_timeout), request.app.state.assistant_slots:
-            answer = await run(scope, override=FunctionModel(offline_response))
-    except (TimeoutError, ValueError):
+            if real and cfg.gemini_api_key:
+                async with gemini_model(cfg, cfg.assistant_model, cfg.assistant_timeout) as model:
+                    proposals, usage = await gemini_extraction.extract_proposals(scope, model)
+                refs = [
+                    reference
+                    for _, quote, waiver in proposals
+                    for reference in (quote, waiver)
+                    if reference
+                ]
+            else:
+                answer = await run(scope, override=FunctionModel(offline_response))
+                refs = [
+                    QuoteRef(chunk_id=item.chunk_id, passage=item.passage)
+                    for item in answer.answer.citations
+                ]
+    except ModelHTTPError as exc:
+        if exc.status_code == 429:
+            raise HTTPException(429, "Gemini generation quota reached") from None
         raise HTTPException(503, "Candidate extraction unavailable") from None
-    if not answer.answer.citations:
+    except EmbeddingError as exc:
+        if exc.code == "embedding_rate_limit":
+            raise HTTPException(429, "Gemini embedding quota reached") from None
+        raise HTTPException(503, "Candidate extraction unavailable") from None
+    except (
+        TimeoutError,
+        ValueError,
+        httpx.TransportError,
+        UnexpectedModelBehavior,
+        UsageLimitExceeded,
+        ModelRequestRejectedError,
+    ):
+        raise HTTPException(503, "Candidate extraction unavailable") from None
+    if not refs:
         raise HTTPException(409, "No relevant indexed clauses were found")
     tender = await tender_for(session, tender_id, lock=True)
     signature = await source_fingerprint(session, tender)
     previous = await latest(session, tender_id)
     if signature != old_source or old_review != (previous.id if previous else None):
         raise HTTPException(409, "Tender evidence or review changed during extraction")
-    refs = [
-        QuoteRef(chunk_id=item.chunk_id, passage=item.passage) for item in answer.answer.citations
-    ]
     sources = await resolve_sources(session, tender_id, refs)
-    contents = Contents(
-        method=METHOD,
-        items=[
+    if real:
+        items = [
+            gemini_extraction.candidate(
+                rule,
+                sources[quote.chunk_id, normalize(quote.passage)],
+                sources[waiver.chunk_id, normalize(waiver.passage)] if waiver else None,
+            )
+            for rule, quote, waiver in proposals
+        ]
+    else:
+        items = [
             candidate(source)
             for source in sorted(
                 sources.values(),
                 key=lambda row: (str(row.document_id), row.page_start, row.passage),
             )
-        ],
+        ]
+    contents = Contents(
+        method=gemini_extraction.METHOD if real else METHOD,
+        model=cfg.assistant_model if real else None,
+        usage=usage,
+        items=list({item.id: item for item in items}.values()),
     )
     if previous and previous.source_fingerprint == signature:
         old_contents = Contents.model_validate(previous.contents)

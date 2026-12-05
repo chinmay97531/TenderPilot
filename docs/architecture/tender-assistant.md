@@ -83,8 +83,8 @@ process.
 | Variable | Default or effect |
 | --- | --- |
 | `ASSISTANT_ENABLED` | False |
-| `ASSISTANT_PROVIDER`, `ASSISTANT_MODEL` | `mock`, `assistant-offline-v1` |
-| `ASSISTANT_API_KEY`, `ASSISTANT_ALLOW_EXTERNAL_PRIVATE` | Unset and false. Both are required for external assistant use. |
+| `ASSISTANT_PROVIDER`, `ASSISTANT_MODEL` | `gemini`, `gemini-3.5-flash-lite`. Choose `mock` for offline use. |
+| `GEMINI_API_KEY`, `ASSISTANT_ALLOW_EXTERNAL_PRIVATE` | Unset and false. Both are required for Gemini assistant use. |
 | `ASSISTANT_CONTEXT_TOKENS`, `ASSISTANT_OUTPUT_TOKENS` | 6,000 and 1,200 |
 | `ASSISTANT_MAX_REQUESTS`, `ASSISTANT_TOOL_CALLS`, `ASSISTANT_RETRIES` | 4 requests, 6 tool calls, 1 model output retry |
 | `ASSISTANT_CHUNK_LIMIT`, `ASSISTANT_HISTORY_TURNS` | 8 chunks, 4 prior questions available for follow-ups |
@@ -92,10 +92,10 @@ process.
 | `ASSISTANT_REQUESTS_PER_MINUTE` | 8 per account |
 | `ASSISTANT_INPUT_PRICE_PER_MILLION`, `ASSISTANT_OUTPUT_PRICE_PER_MILLION` | Unset. Costs are estimated only when both prices are configured. |
 
-The mock is a PydanticAI FunctionModel and its UI is visibly labelled. The
-external adapter uses the existing OpenAI client against the official
-endpoint. An external embedding lookup also requires the retrieval flags.
-No paid or external scenarios ran during this implementation.
+The mock is a PydanticAI FunctionModel and its UI is visibly labelled. Gemini
+uses the Developer API and the same backend key as the embedding service.
+External embedding lookups require the retrieval flags. See the [Gemini guide](gemini.md)
+for the bounded Phase 9.5 provider checks.
 
 ## Evaluation and benchmark
 
@@ -114,6 +114,10 @@ and model flags in the backend environment, and run:
 TENDERPILOT_EXTERNAL_EVALUATION=approved-synthetic-only \
 PYTEST_ADDOPTS='-s -k real_provider_evaluation' make test-integration
 ```
+
+For a reduced authorized live run set `TENDERPILOT_EXTERNAL_CASES` to a
+positive case count. The Gemini request governor remains active. Full provider
+evaluations require approval separate from the Phase 9.5 smoke test.
 
 The offline labelled set has 51 factual questions and four no-answer
 questions, with separate superseded-version, cross-tender, and contradiction

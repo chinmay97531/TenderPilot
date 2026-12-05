@@ -32,6 +32,9 @@ PREVIEW = "Bearer " + "8" * 64
 
 
 def config(source, **kwargs):
+    kwargs.setdefault("rag_provider", "mock")
+    kwargs.setdefault("assistant_provider", "mock")
+    kwargs.setdefault("rag_dimensions", 256)
     return settings(
         source,
         app_env="development",
@@ -339,21 +342,24 @@ async def test_conversations_stream_scope_rate_and_cancellation(isolated_setting
 
 
 async def test_real_provider_evaluation(isolated_settings):
+    import asyncio
     import os
 
     from app.core.config import Settings
-    from app.retrieval.provider import OpenAIEmbeddings
+    from app.retrieval.provider import embedding_provider
 
     if os.environ.get("TENDERPILOT_EXTERNAL_EVALUATION") != "approved-synthetic-only":
         pytest.skip("Explicit approval is required to send synthetic fixtures externally")
     configured = Settings()
-    assert configured.rag_provider == "openai" and configured.rag_allow_external_private
+    assert configured.rag_provider != "mock" and configured.embedding_available
     cfg = config(
         isolated_settings,
-        rag_provider="openai",
+        rag_provider=configured.rag_provider,
         rag_dimensions=configured.rag_dimensions,
         rag_embedding_url=configured.rag_embedding_url,
         rag_embedding_key=configured.rag_embedding_key,
+        gemini_api_key=configured.gemini_api_key,
+        gemini_requests_per_minute=configured.gemini_requests_per_minute,
         rag_allow_external_private=True,
         rag_allow_external_queries=True,
         assistant_provider=configured.assistant_provider,
@@ -363,31 +369,92 @@ async def test_real_provider_evaluation(isolated_settings):
     ).model_copy(update={"rag_model": configured.rag_model})
     engine = create_database_engine(cfg)
     sessions = async_sessionmaker(engine, expire_on_commit=False)
+    questions = [
+        (index, expected, question)
+        for index, (_, expected, questions) in enumerate(CASES, 1)
+        for question in questions
+    ]
+    maximum = int(os.getenv("TENDERPILOT_EXTERNAL_CASES", str(len(questions))))
+    assert 1 <= maximum <= len(questions)
     try:
         tender, _, version, _ = await fixture(sessions, cfg)
-        hits = 0
-        provider = OpenAIEmbeddings(cfg)
+        provider = embedding_provider(cfg, "search")
+        modes = ("keyword", "semantic", "hybrid")
+        ranks = {mode: [] for mode in modes}
+        latencies = {mode: [] for mode in modes}
+        citations = 0
         async with sessions() as session:
-            for index, (_, _, questions) in enumerate(CASES, 1):
-                result = await retrieve(
-                    session, cfg, tender, SearchInput(query=questions[0]), provider
-                )
-                hits += any(row.version_id == version and row.page_start == index for row in result)
-        print(f"Real embedding Recall@10: {hits}/{len(CASES)} on annotated synthetic questions")
-        if cfg.assistant_provider != "mock":
-            results = [
-                await run(EvidenceScope(sessions, cfg, tender, questions[0], external=True))
-                for _, _, questions in CASES
-            ]
-            grounded = sum(
-                any(citation.passage == expected for citation in result.answer.citations)
-                for (_, expected, _), result in zip(CASES, results, strict=True)
-            )
-            print(f"Real assistant supporting clauses: {grounded}/{len(CASES)}")
+            for index, expected, question in questions[:maximum]:
+                vectors = {}
+                for mode in modes:
+                    started = monotonic()
+                    results = await retrieve(
+                        session,
+                        cfg,
+                        tender,
+                        SearchInput(query=question, mode=mode, top_k=5),
+                        provider if mode != "keyword" else None,
+                        query_vectors=vectors,
+                    )
+                    latencies[mode].append(1000 * (monotonic() - started))
+                    ranks[mode].append(
+                        next(
+                            (
+                                rank
+                                for rank, row in enumerate(results, 1)
+                                if row.page_start == index and expected in row.content
+                            ),
+                            0,
+                        )
+                    )
+                    for row in results:
+                        assert row.version_id == version and row.tender_id == tender
+                        assert row.source_ref.endswith(f"?page={row.page_start}")
+                        assert CASES[row.page_start - 1][1] in row.content
+                        citations += 1
+                await session.rollback()
+                if cfg.rag_provider == "gemini":
+                    await asyncio.sleep(60 / cfg.gemini_requests_per_minute)
+        for mode, observed in ranks.items():
+            recall = sum(bool(rank) for rank in observed) / len(observed)
+            mrr = sum(1 / rank for rank in observed if rank) / len(observed)
             print(
-                "Provider tokens:",
-                sum(result.usage.get("input_tokens", 0) or 0 for result in results),
-                sum(result.usage.get("output_tokens", 0) or 0 for result in results),
+                f"{mode}: Recall@5={recall:.3f} MRR@5={mrr:.3f} "
+                f"median_ms={median(latencies[mode]):.2f}"
             )
+        print(f"Validated retrieval citations: {citations}")
+        if cfg.assistant_provider == "mock":
+            return
+        assert cfg.assistant_available
+        supported = abstained = 0
+        usage = {"requests": 0, "input_tokens": 0, "output_tokens": 0}
+        generation_latency = []
+        evaluation = [(expected, question) for _, expected, question in questions[:maximum]]
+        evaluation += [(None, question) for question in UNANSWERED]
+        for expected, question in evaluation:
+            started = monotonic()
+            scope = EvidenceScope(sessions, cfg, tender, question, external=True)
+            result = await run(scope)
+            generation_latency.append(1000 * (monotonic() - started))
+            if expected is None:
+                abstained += int(
+                    result.answer.status == "insufficient_evidence" and not result.answer.citations
+                )
+            else:
+                supported += int(
+                    any(citation.passage == expected for citation in result.answer.citations)
+                )
+            for item in result.answer.citations:
+                assert item.version_id == version and item.tender_id == tender
+            for key in usage:
+                usage[key] += result.usage.get(key) or 0
+            if cfg.assistant_provider == "gemini":
+                await asyncio.sleep(
+                    60 * (cfg.assistant_max_requests + 2) / cfg.gemini_requests_per_minute
+                )
+        print(
+            f"Assistant support: {supported}/{maximum}; abstention: {abstained}/{len(UNANSWERED)}"
+        )
+        print(f"Generation median ms: {median(generation_latency):.2f}; recorded usage: {usage}")
     finally:
         await engine.dispose()

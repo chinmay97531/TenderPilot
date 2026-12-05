@@ -98,13 +98,17 @@ export function IndexPanel({
         {job?.status === 'ready' && ' · Search ready'}
       </p>
       {job?.error_code && <p role="alert">{job.error_code.replaceAll('_', ' ')}</p>}
-      {!busy && ['completed', 'partial'].includes(index.extraction) && (
-        <form action={action}>
-          <button className="control" disabled={pending}>
-            {pending ? 'Queuing…' : job ? 'Rebuild index' : 'Build index'}
-          </button>
-        </form>
-      )}
+      {!index.provider_available && <p role="status">The embedding provider is unavailable.</p>}
+      {index.provider_available &&
+        !busy &&
+        (job?.status !== 'ready' || index.can_rebuild_ready) &&
+        ['completed', 'partial'].includes(index.extraction) && (
+          <form action={action}>
+            <button className="control" disabled={pending}>
+              {pending ? 'Queuing…' : job ? 'Rebuild index' : 'Build index'}
+            </button>
+          </form>
+        )}
       {notice && <p role="status">{notice}</p>}
     </section>
   );

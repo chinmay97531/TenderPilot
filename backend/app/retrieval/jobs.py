@@ -226,7 +226,7 @@ async def process_index(
     settings: Settings,
     provider: Embeddings | None = None,
 ) -> bool:
-    if not settings.rag_enabled:
+    if not settings.rag_enabled or (provider is None and not settings.embedding_available):
         return False
     async with sessions.begin() as session:
         claim = await claim_one(session, settings)

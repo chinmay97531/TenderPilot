@@ -129,6 +129,7 @@ async def test_versions_jobs_and_document_authorization(isolated_settings):
             "dev_catalog_token": SecretStr("a" * 64),
             "app_env": "development",
             "rag_enabled": True,
+            "rag_provider": "mock",
             "rag_model": "synthetic-pdf-extraction",
         }
     )

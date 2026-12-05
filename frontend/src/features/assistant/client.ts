@@ -55,10 +55,12 @@ export class AssistantError extends Error {
   constructor(readonly status: number) {
     super(
       status === 429
-        ? 'Too many requests. Wait a minute and try again.'
+        ? 'The request limit was reached. Try again later.'
         : status === 409
           ? 'This conversation is busy or has reached its limit.'
-          : 'The assistant could not complete the request.',
+          : status === 503
+            ? 'The AI provider is currently unavailable.'
+            : 'The assistant could not complete the request.',
     );
   }
 }
@@ -105,7 +107,15 @@ export async function streamAnswer(response: Response, onProgress: () => void): 
         if (frame.startsWith('event: answer\ndata: ')) {
           return answerSchema.parse(JSON.parse(frame.slice('event: answer\ndata: '.length)).answer);
         }
-        if (frame.startsWith('event: failure\n')) throw new AssistantError(503);
+        const failureEvent = 'event: failure\ndata: ';
+        if (frame.startsWith(failureEvent)) {
+          const failure = z
+            .object({ code: z.string() })
+            .safeParse(JSON.parse(frame.slice(failureEvent.length)));
+          throw new AssistantError(
+            failure.success && failure.data.code === 'provider_rate_limited' ? 429 : 502,
+          );
+        }
         end = buffer.indexOf('\n\n');
       }
     }

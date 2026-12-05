@@ -1,5 +1,6 @@
 x-backend: &backend
   build: ./backend
+  # The API and worker share backend-only credentials and typed defaults.
   env_file:
     - path: ./backend/.env
       required: false

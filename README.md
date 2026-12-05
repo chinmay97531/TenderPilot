@@ -137,29 +137,12 @@ uv export --locked --only-group dev --no-emit-project --format requirements.txt 
 
 ## Configuration
 
-| Location | Setting | Usage |
-| --- | --- | --- |
-| Root `.env` | `POSTGRES_PASSWORD` | Required for Compose. Use a unique local password. |
-| Root `.env` | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PORT`, `VALKEY_PORT` | Defaults are `tenderpilot`, `tenderpilot`, `5432`, and `6379`. |
-| Root `.env` | `BACKEND_PORT`, `FRONTEND_PORT`, `NEXT_PUBLIC_API_BASE_URL`, `CORS_ORIGINS` | Optional app profile ports and browser settings. Change the last two when changing published ports. |
-| `backend/.env` | `DATABASE_URL` | Required for FastAPI and, by default, Alembic. Format is `postgresql+asyncpg://USER:PASSWORD@HOST:PORT/DATABASE`. Percent-encode reserved characters in credentials. |
-| `backend/.env` | `MIGRATION_DATABASE_URL`, `DATABASE_SSL_MODE`, `DATABASE_SSL_ROOT_CERT` | Optional direct migration connection, TLS mode override, and custom CA path for verified TLS. |
-| `backend/.env` | `APP_ENV`, `APP_NAME`, `API_V1_PREFIX`, `LOG_LEVEL`, `CORS_ORIGINS` | Process environment, identity, versioned route prefix, log verbosity, and JSON array of exact allowed browser origins. |
-| `backend/.env` | `DATABASE_CONNECT_TIMEOUT_SECONDS`, `DATABASE_QUERY_TIMEOUT_SECONDS`, `READINESS_TIMEOUT_SECONDS` | PostgreSQL handshake and authentication timeout, runtime database command timeout, and the readiness deadline for each dependency. |
-| `backend/.env` | `DATABASE_POOL_MODE`, `DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `DB_POOL_TIMEOUT`, `DB_POOL_RECYCLE` | Per-process SQLAlchemy connection reuse, pool limits, checkout wait in seconds, and connection recycle interval. |
-| `backend/.env` | `REDIS_URL`, `REDIS_CONNECT_TIMEOUT_SECONDS`, `REDIS_SOCKET_TIMEOUT_SECONDS`, `CACHE_MAX_CONNECTIONS`, `CACHE_DEFAULT_TTL` | Cache endpoint, separate connect and socket timeouts, connection limit, and TTL in seconds. |
-| `backend/.env` | `CELERY_BROKER_URL`, `CELERY_RESULT_BACKEND`, `CELERY_QUEUE`, `CELERY_WORKER_CONCURRENCY`, `CELERY_TASK_SOFT_TIME_LIMIT`, `CELERY_TASK_TIME_LIMIT`, `CELERY_TASK_MAX_RETRIES`, `CELERY_TASK_RETRY_DELAY` | Worker queue, runtime, retries, and endpoints. Local Valkey uses DB 0 for cache, DB 1 for the broker, and DB 2 for results. |
-| `backend/.env` | `AI_PROVIDER`, `LLM_MODEL`, `EMBEDDING_MODEL`, `AI_API_KEY`, `AI_REQUEST_TIMEOUT`, `AI_MAX_RETRIES` | Reserved AI configuration. Provider, models, and credentials may remain empty. |
-| `backend/.env` | `STORAGE_BACKEND`, `AWS_REGION`, `AWS_S3_BUCKET` | Reserved storage configuration. |
-| `backend/.env` | `GEM_SNAPSHOT_PATH`, `GEM_SYNC_INTERVAL_SECONDS` | Optional operator-supplied NICSI HTML snapshot and Celery Beat interval. Zero disables scheduling. |
-| `frontend/.env.local` | `API_INTERNAL_BASE_URL` | Optional server-only API URL for catalog requests on a private network. |
-| `frontend/.env.local` | `NEXT_PUBLIC_API_BASE_URL` | Browser-visible URL including the API version prefix. Required at production build time. |
-
-Local environment files are Git-ignored. Use deployment secret injection for
-credentials and never place secrets in `NEXT_PUBLIC_*` variables. Host-mode
-services read their own files. Compose profiles inject internal database and
-Valkey endpoints and pass database credentials separately through
-`DB_USER` and `DB_PASSWORD`.
+Use the minimal environment templates for Compose, the backend, and the
+frontend. The database URL and local Compose password are populated on a fresh
+setup. Set the backend account signing key when testing account workflows.
+Gemini uses one optional backend-only key and explicit feature and data-access
+flags. See the [configuration reference](docs/configuration.md) for optional
+settings, hosted infrastructure, and configuration precedence.
 
 ## Docker
 
@@ -435,8 +418,8 @@ PYDANTIC_AI_NO_BANNER=1 .venv/bin/python -m app.modules.evaluate_ai
 
 Use **Open AI tender intelligence** from the authorized tender detail to request,
 view and reuse analysis. Document links open the corresponding protected
-page. OpenAI requires the configured API key and explicit external and private
-document-processing authorization before starting a paid analysis.
+page. Gemini uses the backend key after explicit external and private document
+processing authorization. See the [Gemini setup](docs/architecture/gemini.md).
 [Architecture and provider setup](docs/architecture/ai-intelligence.md)
 
 [Context and citations](docs/architecture/ai-context-preparation.md) ·
@@ -447,7 +430,7 @@ document-processing authorization before starting a paid analysis.
 ## Document indexing and search
 
 The loopback preview supports versioned passage search over extracted tender
-documents. Enable `RAG_ENABLED=true` with the default offline mock provider,
+documents. Set `RAG_ENABLED=true` and `RAG_PROVIDER=mock` for offline use,
 apply migration `0009_document_retrieval` to a local database, and start the
 existing document worker. See the [retrieval guide](docs/architecture/document-retrieval.md)
 for API routes, operator access, configurations, and verification.

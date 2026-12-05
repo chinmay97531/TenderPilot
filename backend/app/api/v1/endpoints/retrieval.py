@@ -1,4 +1,5 @@
 import asyncio
+from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
@@ -10,7 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.api.v1.endpoints.tenders import Session
 from app.core.config import Settings
 from app.db.models.document import DocumentVersion
-from app.db.models.retrieval import IndexJob
+from app.db.models.retrieval import ChunkEmbedding, DocumentChunk, IndexJob
 from app.db.models.tender import Tender, TenderDocument
 from app.repositories.documents import find_version
 from app.retrieval.jobs import EXTRACTED, enqueue
@@ -36,6 +37,8 @@ class JobStatus(BaseModel):
 class IndexStatus(BaseModel):
     extraction: str
     job: JobStatus | None
+    provider_available: bool = True
+    can_rebuild_ready: bool = True
 
 
 class IndexStats(BaseModel):
@@ -74,7 +77,10 @@ async def status(
         )
     )
     return IndexStatus(
-        extraction=version.status, job=JobStatus.model_validate(job) if job else None
+        extraction=version.status,
+        job=JobStatus.model_validate(job) if job else None,
+        provider_available=settings.embedding_available,
+        can_rebuild_ready=settings.rag_provider != "gemini",
     )
 
 
@@ -83,6 +89,8 @@ async def reprocess(
     request: Request, tender_id: UUID, document_id: UUID, version_id: UUID, session: Session
 ) -> IndexStatus:
     settings = configuration(request)
+    if not settings.embedding_available:
+        raise HTTPException(503, "Embedding provider unavailable")
     version = await version_for(session, tender_id, document_id, version_id)
     # Serialize concurrent reprocessing with extraction and with other operator requests.
     await session.refresh(version, with_for_update=True)
@@ -91,7 +99,40 @@ async def reprocess(
     job = await session.scalar(
         select(IndexJob).where(IndexJob.version_id == version.id).with_for_update()
     )
+    active_profile = profile(settings)
     if (
+        settings.rag_provider == "gemini"
+        and job
+        and job.status in {"chunking", "embedding"}
+        and (job.profile != active_profile or job.layout != layout(settings))
+    ):
+        raise HTTPException(409, "An indexing job is already running for this version")
+    keep_chunks = (
+        settings.rag_provider == "gemini"
+        and job
+        and job.layout == layout(settings)
+        and job.chunks_built
+        and job.status not in {"chunking", "embedding"}
+    )
+    if keep_chunks and job is not None:
+        if job.status == "failed" or job.profile != active_profile:
+            count = await session.scalar(
+                select(func.count())
+                .select_from(ChunkEmbedding)
+                .join(DocumentChunk, DocumentChunk.id == ChunkEmbedding.chunk_id)
+                .where(
+                    DocumentChunk.version_id == version.id, ChunkEmbedding.profile == active_profile
+                )
+            )
+            job.profile = active_profile
+            job.status = "queued"
+            job.attempts = 0
+            job.claim = None
+            job.error_code = None
+            job.lease_until = None
+            job.available_at = datetime.now(UTC)
+            job.embedded_count = count or 0
+    elif (
         job is None
         or job.profile != profile(settings)
         or job.layout != layout(settings)
@@ -167,6 +208,13 @@ async def search(
     try:
         provider = embedding_provider(settings, "search") if options.mode != "keyword" else None
         async with asyncio.timeout(settings.rag_search_timeout):
+            if provider is not None and settings.rag_provider == "gemini":
+                async with request.app.state.embedding_slots:
+                    return await retrieve(session, settings, tender_id, options, provider)
             return await retrieve(session, settings, tender_id, options, provider)
-    except (TimeoutError, EmbeddingError, SQLAlchemyError):
+    except EmbeddingError as exc:
+        if exc.code == "embedding_rate_limit":
+            raise HTTPException(429, "Embedding provider quota reached") from None
+        raise HTTPException(503, "Document search is temporarily unavailable") from None
+    except (TimeoutError, SQLAlchemyError):
         raise HTTPException(503, "Document search is temporarily unavailable") from None

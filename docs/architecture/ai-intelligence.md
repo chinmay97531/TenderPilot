@@ -8,17 +8,16 @@ guidance. There is no separate generation call for each section.
 
 ## Provider and authorization
 
-AI is off by default. OpenAI uses a server-only API key and the model
-configured in `LLM_MODEL`. The adapter sends requests only to
-`https://api.openai.com/v1`, avoids environment proxies, and disables SDK
-retries. Neither missing credentials nor unavailable AI prevents ordinary
-catalog and document reads. To enable a paid job, the operator must set
-`AI_ENABLED=true`, `AI_PROVIDER=openai`, `AI_ALLOW_EXTERNAL=true`, a model and
-`AI_API_KEY` or `OPENAI_API_KEY`. All stored documents remain protected even
-when the listing is public. Their model processing additionally requires
-`AI_ALLOW_PRIVATE_DOCUMENTS=true` after the applicable data-processing
-authorization. The PydanticAI FunctionModel mock only runs against the reserved
-synthetic source in development or testing. It makes no network requests.
+AI is off by default. Gemini uses the backend `GEMINI_API_KEY` and the model
+configured in `LLM_MODEL`, which defaults to `gemini-3.5-flash-lite`. The
+legacy OpenAI adapter remains available for explicit existing configurations.
+Missing credentials and provider failures leave ordinary catalog and document
+reads available. Enable `AI_ENABLED`, `AI_ALLOW_EXTERNAL`, and
+`AI_ALLOW_PRIVATE_DOCUMENTS` only after the relevant document-processing
+authorization. Stored PDFs remain protected independently of listing
+visibility. The PydanticAI FunctionModel mock only runs against the reserved
+synthetic source in development or testing and makes no network requests.
+See the [Gemini guide](gemini.md) for activation and quota controls.
 
 The Agent has no function tools, filesystem access, search, retrieval,
 arbitrary URLs or privileged dependencies. Its sole structured output tool
@@ -35,7 +34,7 @@ PostgreSQL stores the job, fingerprint, versioned result, excerpts, source
 version IDs, lease, attempts, reservations, usage and safe error code.
 `FOR UPDATE SKIP LOCKED`, a global concurrency gate and an expiring claim
 coordinate workers. The claim is checked again before persisting results.
-Known provider rate limits use bounded exponential backoff. Requests whose
+Gemini quota errors pause further external requests through the shared Valkey limit. The legacy OpenAI retry path uses bounded exponential backoff. Requests whose
 failure or cancellation could have used unreported tokens retain their
 reservations. A partial run can preserve successful earlier batches. No job
 is enqueued automatically for the catalog.

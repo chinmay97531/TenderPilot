@@ -183,10 +183,16 @@ async def retrieve(
     tender: UUID,
     options: SearchInput,
     provider: Embeddings | None = None,
+    *,
+    query_vectors: dict[str, list[float]] | None = None,
 ) -> list[Passage]:
     vector = None
     if provider is not None and options.mode != "keyword":
-        vector = validate([await provider.one(options.query)], 1, settings.rag_dimensions)[0]
+        vector = query_vectors.get(options.query) if query_vectors is not None else None
+        if vector is None:
+            vector = validate([await provider.one(options.query)], 1, settings.rag_dimensions)[0]
+            if query_vectors is not None:
+                query_vectors[options.query] = vector
     statement, parameters = build_query(settings, tender, options, vector)
     rows = (await session.execute(statement, parameters)).mappings()
     return [

@@ -6,8 +6,14 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
+import httpx
 from pydantic_ai import Agent, ModelSettings, UsageLimits
-from pydantic_ai.exceptions import ModelHTTPError, UnexpectedModelBehavior, UsageLimitExceeded
+from pydantic_ai.exceptions import (
+    ModelHTTPError,
+    ModelRequestRejectedError,
+    UnexpectedModelBehavior,
+    UsageLimitExceeded,
+)
 from pydantic_ai.messages import (
     ModelMessage,
     ModelRequest,
@@ -19,6 +25,7 @@ from pydantic_ai.models import Model
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.usage import RunUsage
 
+from app.ai.gemini import gemini_model
 from app.ai.intelligence import KEYS
 from app.ai.schemas import BatchFindings
 from app.core.config import Settings
@@ -67,12 +74,13 @@ def provider_for(settings: Settings) -> Provider:
         raise AnalysisError("ai_disabled")
     if settings.ai_provider == "mock" and settings.app_env in {"development", "testing"}:
         return Provider("mock", "deterministic-fixture-v1")
+    key = settings.gemini_api_key if settings.ai_provider == "gemini" else settings.ai_api_key
     if (
-        settings.ai_provider != "openai"
+        settings.ai_provider not in {"gemini", "openai"}
         or not settings.llm_model
         or not re.fullmatch(r"[a-zA-Z0-9_.:-]{1,140}", settings.llm_model.strip())
-        or not settings.ai_api_key
-        or not settings.ai_api_key.get_secret_value().strip()
+        or not key
+        or not key.get_secret_value().strip()
     ):
         raise AnalysisError("provider_configuration_missing")
     if not settings.ai_allow_external:
@@ -81,7 +89,7 @@ def provider_for(settings: Settings) -> Provider:
         settings.ai_input_price_per_million is None or settings.ai_output_price_per_million is None
     ):
         raise AnalysisError("pricing_configuration_missing")
-    return Provider("openai", settings.llm_model.strip())
+    return Provider(settings.ai_provider, settings.llm_model.strip())
 
 
 def mock_response(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
@@ -146,6 +154,11 @@ async def request_batch(
             return await invoke(override)
         if provider.name == "mock":
             return await invoke(FunctionModel(mock_response, model_name=provider.model))
+        if provider.name == "gemini":
+            if not settings.gemini_api_key or not settings.ai_allow_external:
+                raise AnalysisError("provider_configuration_missing")
+            async with gemini_model(settings, provider.model, settings.ai_request_timeout) as model:
+                return await invoke(model)
         from openai import AsyncOpenAI, DefaultAsyncHttpxClient
         from pydantic_ai.models.openai import OpenAIChatModel
         from pydantic_ai.providers.openai import OpenAIProvider
@@ -167,9 +180,11 @@ async def request_batch(
         raise AnalysisError("budget_exhausted") from None
     except ModelHTTPError as exc:
         if exc.status_code == 429:
-            raise AnalysisError("provider_rate_limited", retry=True) from None
+            raise AnalysisError("provider_rate_limited", retry=provider.name != "gemini") from None
         raise AnalysisError("provider_http_error") from None
-    except TimeoutError:
+    except (TimeoutError, httpx.TimeoutException):
         raise AnalysisError("provider_timeout") from None
-    except UnexpectedModelBehavior:
+    except httpx.TransportError:
+        raise AnalysisError("provider_unavailable", retry=True) from None
+    except (UnexpectedModelBehavior, ModelRequestRejectedError):
         raise AnalysisError("invalid_model_output") from None

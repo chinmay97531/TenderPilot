@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 export const indexStatus = z.object({
   extraction: z.string(),
+  provider_available: z.boolean().default(true),
+  can_rebuild_ready: z.boolean().default(true),
   job: z
     .object({
       status: z.enum(['queued', 'chunking', 'embedding', 'ready', 'failed']),

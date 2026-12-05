@@ -99,6 +99,8 @@ class EvidenceScope:
     evidence: dict[str, Passage] = field(default_factory=dict)
     used_tokens: int = 0
     eligibility: AccountAssessmentContext | None = None
+    query_vectors: dict[str, list[float]] = field(default_factory=dict)
+    search_completed: bool = False
 
     async def search(self, query: str, kind: str | None = None) -> list[dict[str, object]]:
         if SUSPICIOUS.search(query) or len(self.evidence) >= self.settings.assistant_chunk_limit:
@@ -117,7 +119,14 @@ class EvidenceScope:
             document_type=kind,
         )
         async with self.sessions() as session:
-            passages = await retrieve(session, self.settings, self.tender_id, search, provider)
+            passages = await retrieve(
+                session,
+                self.settings,
+                self.tender_id,
+                search,
+                provider,
+                query_vectors=self.query_vectors,
+            )
         seen = {item.chunk_id for item in self.evidence.values()}
         results: list[dict[str, object]] = []
         for item in passages:

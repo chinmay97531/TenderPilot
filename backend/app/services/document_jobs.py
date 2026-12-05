@@ -162,7 +162,13 @@ async def process_one(sessions: async_sessionmaker[AsyncSession], settings: Sett
         error = DocumentError("worker_io_failure", retryable=True)
     async with sessions.begin() as session:
         completed = await complete(session, job, result, error)
-        if completed and settings.rag_enabled and result and result.status in EXTRACTED:
+        if (
+            completed
+            and settings.rag_enabled
+            and settings.rag_provider != "gemini"
+            and result
+            and result.status in EXTRACTED
+        ):
             await enqueue(session, job.id, settings, force=True)
     return True
 

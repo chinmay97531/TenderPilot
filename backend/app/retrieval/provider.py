@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from app.ai.gemini_quota import GeminiQuotaTransport
 from app.core.config import Settings
 from app.integrations.tenders.gem_http import retry_deadline
 from app.retrieval.chunking import normalize
@@ -53,7 +54,11 @@ def layout(settings: Settings) -> str:
 
 
 def profile(settings: Settings) -> str:
-    provider_id = settings.rag_embedding_url if settings.rag_provider == "openai" else "mock-v1"
+    provider_id = {
+        "mock": "mock-v1",
+        "openai": settings.rag_embedding_url,
+        "gemini": "google-gemini-retrieval-l2-v1",
+    }[settings.rag_provider]
     return sha256(
         f"{provider_id}:{settings.rag_model}:{settings.rag_dimensions}".encode()
     ).hexdigest()
@@ -166,9 +171,119 @@ class OpenAIEmbeddings:
         return (await self.batch([value]))[0]
 
 
+class GeminiEmbeddings:
+    def __init__(
+        self, settings: Settings, transport: httpx.AsyncBaseTransport | None = None
+    ) -> None:
+        if not settings.gemini_api_key or not settings.rag_allow_external_private:
+            raise EmbeddingError("external_embedding_disabled")
+        self.settings = settings
+        self.transport = transport
+
+    async def batch(self, values: list[str]) -> list[list[float]]:
+        return await self.embed(values, "RETRIEVAL_DOCUMENT")
+
+    async def one(self, value: str) -> list[float]:
+        return (await self.embed([value], "RETRIEVAL_QUERY"))[0]
+
+    async def embed(self, values: list[str], task: str) -> list[list[float]]:
+        if not values:
+            return []
+        cfg = self.settings
+        if len(values) > cfg.rag_batch_size:
+            raise EmbeddingError("embedding_batch_too_large")
+        key = cfg.gemini_api_key
+        assert key is not None
+        model = f"models/{cfg.rag_model}"
+        # Embedding 2 uses prompt-based tasks for text. Embedding 001 accepts taskType.
+        prefix = (
+            (
+                "task: search result | query: "
+                if task == "RETRIEVAL_QUERY"
+                else "title: none | text: "
+            )
+            if cfg.rag_model == "gemini-embedding-2"
+            else ""
+        )
+        data = {
+            "requests": [
+                {
+                    "model": model,
+                    "content": {"parts": [{"text": prefix + value}]},
+                    "outputDimensionality": cfg.rag_dimensions,
+                    **({} if prefix else {"taskType": task}),
+                }
+                for value in values
+            ]
+        }
+        async with httpx.AsyncClient(
+            timeout=cfg.rag_request_timeout,
+            transport=self.transport if self.transport is not None else GeminiQuotaTransport(cfg),
+            trust_env=False,
+        ) as client:
+            for attempt in range(cfg.rag_request_retries + 1):
+                response = None
+                try:
+                    async with asyncio.timeout(cfg.rag_request_timeout):
+                        response = await client.post(
+                            f"https://generativelanguage.googleapis.com/v1beta/{model}:batchEmbedContents",
+                            headers={"x-goog-api-key": key.get_secret_value()},
+                            json=data,
+                        )
+                except (TimeoutError, httpx.TransportError):
+                    code = "embedding_transport"
+                else:
+                    if response.is_success:
+                        try:
+                            vectors = validate(
+                                [row["values"] for row in response.json()["embeddings"]],
+                                len(values),
+                                cfg.rag_dimensions,
+                            )
+                        except (ValueError, TypeError, KeyError, OverflowError):
+                            raise EmbeddingError("invalid_embeddings") from None
+                        norms = (math.hypot(*row) for row in vectors)
+                        return [
+                            [value / norm for value in row]
+                            for row, norm in zip(vectors, norms, strict=True)
+                        ]
+                    if response.status_code == 429:
+                        # Gemini uses 429 for daily and project quotas as well as bursts.
+                        # Leave that batch for an explicit retry after the limit is understood.
+                        if response.headers.get("X-TenderPilot-Limit") == "minute":
+                            raise EmbeddingError(
+                                "embedding_rate_limit",
+                                retryable=True,
+                                not_before=retry_deadline(int(response.headers["Retry-After"])),
+                            )
+                        raise EmbeddingError("embedding_rate_limit")
+                    if response.status_code != 408 and response.status_code < 500:
+                        raise EmbeddingError("embedding_rejected")
+                    code = "embedding_unavailable"
+                delay = 2**attempt
+                if response is not None:
+                    hint = response.headers.get("Retry-After", "")
+                    try:
+                        until = retry_deadline(
+                            int(hint) if hint.isdecimal() else parsedate_to_datetime(hint)
+                        )
+                    except (ValueError, TypeError, OverflowError):
+                        until = None
+                    if until:
+                        delay = max(delay, math.ceil((until - datetime.now(UTC)).total_seconds()))
+                else:
+                    until = None
+                if attempt == cfg.rag_request_retries or delay > 30:
+                    raise EmbeddingError(code, retryable=True, not_before=until)
+                await asyncio.sleep(delay)
+        raise AssertionError("unreachable")
+
+
 def embedding_provider(settings: Settings, purpose: Literal["worker", "search"]) -> Embeddings:
     if settings.rag_provider == "mock":
         return MockEmbeddings(settings.rag_dimensions)
     if purpose == "search" and not settings.rag_allow_external_queries:
         raise EmbeddingError("external_queries_disabled")
+    if settings.rag_provider == "gemini":
+        return GeminiEmbeddings(settings)
     return OpenAIEmbeddings(settings)

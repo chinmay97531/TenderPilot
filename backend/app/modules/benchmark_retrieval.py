@@ -26,7 +26,9 @@ def isolated() -> Settings:
     configured = os.getenv("TEST_DATABASE_URL")
     if not configured:
         raise ValueError("TEST_DATABASE_URL must point to isolated loopback tenderpilot_test")
-    settings = Settings(_env_file=None, database_url=SecretStr(configured), rag_dimensions=64)
+    settings = Settings(
+        _env_file=None, database_url=SecretStr(configured), rag_provider="mock", rag_dimensions=64
+    )
     url = database_url(settings)
     if url.database != "tenderpilot_test" or url.host not in ("127.0.0.1", "::1", "localhost"):
         raise ValueError("Only an isolated loopback tenderpilot_test database is supported")

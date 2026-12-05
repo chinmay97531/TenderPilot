@@ -33,7 +33,7 @@ certificate uploads.
 
 ## Requirement and assessment lifecycle
 
-An offline PydanticAI extraction run selects exact indexed clauses. Candidates
+Offline PydanticAI extraction selects exact indexed clauses. [Gemini extraction](gemini.md) can also propose typed conditions and periods from explicitly authorized clauses. Candidates
 store stable IDs, evidence references, a proposed category and a restricted
 expression. Unsupported clauses retain a manual expression. The indexed
 source is checked again before a candidate revision is written. Each source
@@ -172,9 +172,7 @@ in bidder could see the reviewed tender requirements while the first bidder's
 profile and assessment stayed private.
 
 Use the [Phase 8 provider evaluation guide](tender-assistant.md#evaluation-and-benchmark)
-for the guarded real-provider command after explicit approval. Real embedding
-quality, real requirement extraction, real tender correctness and Neon
-migration remain unverified. The extraction stage is conservative and
+for the guarded real-provider command after explicit approval. The [Gemini report](gemini.md) tracks the separate synthetic provider checks. Evaluation against real tenders remains pending. The extraction stage is conservative and
 cannot substitute for an operator checking tender coverage and meaning.
 Phase 10 should build bid preparation and document readiness on the stable
 reviewed requirement IDs and extend the evaluation with approved real cases.

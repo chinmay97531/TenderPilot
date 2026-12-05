@@ -27,6 +27,8 @@ it('reports a failed embedding batch and shows the protected retry action', () =
       version={tender}
       index={{
         extraction: 'partial',
+        provider_available: true,
+        can_rebuild_ready: true,
         job: {
           status: 'failed',
           chunks_built: true,

@@ -34,14 +34,14 @@ tables and leaves original PDFs and extracted pages available.
 | Configuration | Default or effect |
 | --- | --- |
 | `RAG_ENABLED` | False. Gates worker indexing and protected retrieval endpoints. |
-| `RAG_PROVIDER`, `RAG_MODEL`, `RAG_DIMENSIONS` | Offline mock, `mock-v1`, 256 dimensions. Configure a matching model and dimensions for the external provider. |
+| `RAG_PROVIDER`, `RAG_MODEL`, `RAG_DIMENSIONS` | Gemini, `gemini-embedding-001`, and 768 dimensions. Explicit mock mode uses `mock-v1` and 256 dimensions. |
 | `RAG_CHUNK_TOKENS`, `RAG_OVERLAP_TOKENS` | Estimated 600 and 100 tokens. Overlap follows paragraph and row boundaries where they fit. |
 | `RAG_BATCH_SIZE`, `RAG_MAX_ATTEMPTS` | 16 chunks per batch and up to four job claims. |
 | `RAG_REQUEST_TIMEOUT`, `RAG_REQUEST_RETRIES`, `RAG_SEARCH_TIMEOUT` | 15 seconds per request, two provider retries, and 12 seconds for search after access checks. |
-| `RAG_EMBEDDING_URL`, `RAG_EMBEDDING_KEY` | HTTPS OpenAI-compatible embeddings endpoint and a server-side secret. |
+| `RAG_EMBEDDING_URL`, `RAG_EMBEDDING_KEY` | Legacy OpenAI HTTPS endpoint and secret. Gemini uses `GEMINI_API_KEY`. |
 | `RAG_ALLOW_EXTERNAL_PRIVATE`, `RAG_ALLOW_EXTERNAL_QUERIES` | Both false. Enable only with permission to transmit the corresponding document text or query. |
 
-Provider or chunk layout changes require reindexing. The worker will claim
+Select individual document versions for reindexing when the provider or layout changes. See the [Gemini guide](gemini.md). The worker will claim
 only jobs with matching fingerprints. Claims have an expiry and a random
 ownership token. Chunks are published atomically with their counts.
 Embeddings are committed in batches, resumed after retry, and reused for

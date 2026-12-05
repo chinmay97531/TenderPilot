@@ -71,3 +71,12 @@ References include the [Vercel FastAPI guide](https://vercel.com/docs/frameworks
 [Neon pgvector guide](https://neon.com/docs/extensions/pgvector),
 [RDS extension matrix](https://docs.aws.amazon.com/AmazonRDS/latest/PostgreSQLReleaseNotes/postgresql-extensions.html),
 and [ElastiCache guide](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/WhatIs.html).
+
+## AI provider
+
+Gemini uses one backend-only secret injected into each authorized process.
+Keep document and query permission flags explicit. The backend and worker
+share the same embedding profile. The frontend receives only the public API
+URL and its existing server-side configuration. The Gemini feature has no
+schema migration and stays independent of health and readiness.
+[Configuration reference](../configuration.md) · [Gemini guide](gemini.md)

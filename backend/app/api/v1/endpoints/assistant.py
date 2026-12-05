@@ -5,9 +5,15 @@ from typing import Annotated
 from uuid import UUID
 
 import anyio
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import StreamingResponse
-from pydantic_ai.exceptions import ModelHTTPError, UnexpectedModelBehavior, UsageLimitExceeded
+from pydantic_ai.exceptions import (
+    ModelHTTPError,
+    ModelRequestRejectedError,
+    UnexpectedModelBehavior,
+    UsageLimitExceeded,
+)
 from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -30,9 +36,7 @@ def configuration(request: Request) -> Settings:
     settings: Settings = request.app.state.settings
     if not settings.assistant_enabled or not settings.rag_enabled:
         raise HTTPException(404)
-    if settings.assistant_provider == "openai" and not (
-        settings.assistant_api_key and settings.assistant_allow_external_private
-    ):
+    if not settings.assistant_available:
         raise HTTPException(503, "Assistant provider unavailable")
     return settings
 
@@ -212,7 +216,7 @@ async def send(
                         cfg,
                         tender_id,
                         question,
-                        external=cfg.assistant_provider == "openai",
+                        external=cfg.assistant_provider != "mock",
                         eligibility=eligibility,
                     )
                     if (
@@ -254,8 +258,10 @@ async def send(
                 yield event("failure", {"code": "conversation_unavailable"})
         except (
             TimeoutError,
+            httpx.TransportError,
             UsageLimitExceeded,
             ModelHTTPError,
+            ModelRequestRejectedError,
             UnexpectedModelBehavior,
             EmbeddingError,
             SQLAlchemyError,
@@ -267,6 +273,8 @@ async def send(
                 if isinstance(exc, TimeoutError)
                 else "usage_limit"
                 if isinstance(exc, UsageLimitExceeded)
+                else "provider_rate_limited"
+                if isinstance(exc, ModelHTTPError) and exc.status_code == 429
                 else "assistant_unavailable"
             )
             await repository.fail(sessions, ident, code)

@@ -115,6 +115,8 @@ class StoredItem(BaseModel):
 
 class Contents(BaseModel):
     method: str
+    model: str | None = None
+    usage: dict[str, int] = Field(default_factory=dict)
     complete: bool = False
     items: list[StoredItem]
 

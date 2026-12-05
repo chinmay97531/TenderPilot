@@ -26,6 +26,7 @@ from app.eligibility.rules import (
     Rule,
     Short,
 )
+from app.preparation.spec import PreparationSpec, validate_dependencies
 from app.retrieval.chunking import normalize
 
 ReviewState = Literal["evidence_validated", "verified", "needs_review", "conflicting", "rejected"]
@@ -59,6 +60,7 @@ class RuleDraft(Input):
     expression: Expression
     exemption: Expression | None = None
     exemption_label: Short | None = None
+    documents: list[Short] = Field(default_factory=list, max_length=12)
 
     @model_validator(mode="after")
     def safe_depth(self) -> "RuleDraft":
@@ -80,11 +82,14 @@ class ReviewItem(Input):
     exemption_sources: list[QuoteRef] = Field(default_factory=list, max_length=6)
     rule: RuleDraft | None = None
     note: str | None = Field(None, max_length=300)
+    preparation: PreparationSpec | None = None
 
     @model_validator(mode="after")
     def installed_rule(self) -> "ReviewItem":
         if self.state == "verified" and self.rule is None:
             raise ValueError("Verified requirements need an explicit rule")
+        if self.preparation is not None and self.state != "verified":
+            raise ValueError("Preparation facts require a verified requirement")
         if self.rule and self.rule.exemption and not self.exemption_sources:
             raise ValueError("An exemption needs its own cited passage")
         return self
@@ -99,6 +104,13 @@ class ReviewInput(Input):
     def unique(self) -> "ReviewInput":
         if len({item.id for item in self.items}) != len(self.items):
             raise ValueError("Requirement IDs must be unique")
+        validate_dependencies(
+            {
+                item.id: item.preparation.dependencies if item.preparation else []
+                for item in self.items
+                if item.state == "verified"
+            }
+        )
         return self
 
 
@@ -111,6 +123,7 @@ class StoredItem(BaseModel):
     rule: Rule | None = None
     proposed: RuleDraft | None = None
     note: str | None = None
+    preparation: PreparationSpec | None = None
 
 
 class Contents(BaseModel):
@@ -309,6 +322,7 @@ async def save_review(
                 exemption_sources=exemptions,
                 rule=rule,
                 note=item.note,
+                preparation=item.preparation,
             )
         )
     complete = (

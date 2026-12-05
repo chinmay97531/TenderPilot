@@ -24,7 +24,11 @@ export default async function AssistantPage({
       </nav>
       <h1 className="text-3xl font-semibold">Tender assistant</h1>
       <p className="text-muted-foreground">{tender.title}</p>
-      <TenderChat tender={id.data} explain={(await searchParams).explain === '1'} />
+      <TenderChat
+        tender={id.data}
+        explain={(await searchParams).explain === '1'}
+        prepare={(await searchParams).prepare === '1'}
+      />
     </main>
   );
 }

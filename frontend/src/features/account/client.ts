@@ -56,7 +56,7 @@ export async function accountRequest<T>(
 export function safeReturn(value: string | string[] | undefined) {
   return typeof value === 'string' &&
     (/^\/tenders\/[a-f0-9-]{36}(?:\/eligibility)?$/i.test(value) ||
-      /^\/development\/tenders\/[a-f0-9-]{36}\/(?:assistant|eligibility)$/i.test(value))
+      /^\/development\/tenders\/[a-f0-9-]{36}\/(?:assistant|eligibility|preparation)$/i.test(value))
     ? value
     : '/account/dashboard';
 }

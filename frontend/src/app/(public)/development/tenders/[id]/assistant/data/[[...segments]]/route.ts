@@ -34,8 +34,15 @@ async function bridge(request: NextRequest, context: Context) {
       (segments.length === 2 &&
         ['history', 'requirements'].includes(conversation) &&
         method === 'GET'));
+  const preparation =
+    collection === 'preparation' &&
+    ((segments.length === 1 && ['GET', 'POST'].includes(method)) ||
+      (z.uuid().safeParse(conversation).success &&
+        ((segments.length === 2 && ['GET', 'PATCH', 'DELETE'].includes(method)) ||
+          (segments.length === 3 && ['report', 'history'].includes(suffix) && method === 'GET'))));
   const allowed =
     eligibility ||
+    preparation ||
     (collection === 'status' && segments.length === 1 && method === 'GET') ||
     (collection === 'conversations' && segments.length === 1 && ['GET', 'POST'].includes(method)) ||
     (collection === 'conversations' &&
@@ -71,7 +78,7 @@ async function bridge(request: NextRequest, context: Context) {
     address +
       '/development/tenders/' +
       id +
-      (eligibility ? '/' : '/assistant/') +
+      (eligibility || preparation ? '/' : '/assistant/') +
       segments.join('/'),
   );
   const assessmentId = request.nextUrl.searchParams.get('assessment_id');
@@ -79,6 +86,10 @@ async function bridge(request: NextRequest, context: Context) {
     target.searchParams.set('assessment_id', assessmentId);
   const offset = request.nextUrl.searchParams.get('offset');
   if (offset && /^\d{1,4}$/.test(offset)) target.searchParams.set('offset', offset);
+  const version = request.nextUrl.searchParams.get('version');
+  if (preparation && version && /^[1-9]\d{0,8}$/.test(version)) {
+    target.searchParams.set('version', version);
+  }
   try {
     const upstream = await fetch(target, {
       method,
@@ -105,6 +116,9 @@ async function bridge(request: NextRequest, context: Context) {
     }
     const retryAfter = upstream.headers.get('Retry-After');
     if (retryAfter) outgoing.set('Retry-After', retryAfter);
+    if (preparation && suffix === 'report' && upstream.ok) {
+      outgoing.set('Content-Disposition', 'attachment; filename="tenderpilot-preparation.json"');
+    }
     return new Response(upstream.body, { status: upstream.status, headers: outgoing });
   } catch {
     return new Response(null, { status: 502, headers });

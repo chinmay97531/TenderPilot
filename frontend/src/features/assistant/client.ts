@@ -31,6 +31,10 @@ export const answerSchema = z.object({
   next_actions: z.array(z.string()),
   follow_up: z.array(z.string()),
   assessment_status: z.string().nullable().optional(),
+  preparation_status: z.string().nullable().optional(),
+  preparation_sources: z
+    .array(z.object({ url: z.string(), title: z.string(), page: z.number() }))
+    .optional(),
   assessment_sources: z
     .array(z.object({ url: z.string(), title: z.string(), page: z.number() }))
     .optional(),

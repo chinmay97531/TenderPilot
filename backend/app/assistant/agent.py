@@ -20,6 +20,7 @@ from pydantic_ai.usage import RunUsage
 from app.ai.gemini import gemini_model
 from app.assistant.evidence import SUSPICIOUS, EvidenceScope, validate_answer
 from app.assistant.schemas import Answer, ProposedAnswer
+from app.preparation.assistant import Section
 
 PROMPT_VERSION = "tender-extractive-v1"
 INSTRUCTIONS = """You select evidence for a government-tender reviewer.
@@ -67,6 +68,7 @@ def build_agent(model: Model, retries: int) -> Agent[EvidenceScope, ProposedAnsw
             "profile_outline",
             "verified_requirements",
             "deterministic_assessment",
+            "bid_preparation",
         }
 
     tools = FunctionToolset[EvidenceScope]()
@@ -149,6 +151,15 @@ def build_agent(model: Model, retries: int) -> Agent[EvidenceScope, ProposedAnsw
             return {}
         result = await scope.eligibility.explanation(recalculate=recalculate)
         return result.model_dump(mode="json") if result else {}
+
+    @tools.tool
+    async def bid_preparation(
+        ctx: RunContext[EvidenceScope], section: Section = "overview"
+    ) -> dict[str, object]:
+        """Explain the account's current preparation checklist, finances or deadlines."""
+        if ctx.deps.external or ctx.deps.preparation is None:
+            return {}
+        return (await ctx.deps.preparation.explain(section)).model_dump(mode="json")
 
     return agent
 

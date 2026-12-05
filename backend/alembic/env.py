@@ -6,6 +6,7 @@ from alembic import context
 from app.core.config import Settings
 from app.db.models import Base, analysis, assistant, document, requirements, retrieval  # noqa: F401
 from app.db.models import account as _account  # noqa: F401
+from app.db.models import preparation as _preparation  # noqa: F401
 from app.db.models import tender as _tender  # noqa: F401
 from app.db.session import create_database_engine, database_url
 

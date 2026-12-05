@@ -81,7 +81,10 @@ export function AnswerView({ answer, tender }: { answer: Answer; tender: string 
       {answer.assessment_status && (
         <p>Assessment · {answer.assessment_status.replaceAll('_', ' ')}</p>
       )}
-      {answer.assessment_sources?.map(
+      {answer.preparation_status && (
+        <p>Preparation · {answer.preparation_status.replaceAll('_', ' ')}</p>
+      )}
+      {[...(answer.assessment_sources ?? []), ...(answer.preparation_sources ?? [])].map(
         (source, index) =>
           source.url.startsWith('/development/tenders/' + tender + '/documents/') && (
             <Link
@@ -102,13 +105,27 @@ export function AnswerView({ answer, tender }: { answer: Answer; tender: string 
   );
 }
 
-export function TenderChat({ tender, explain = false }: { tender: string; explain?: boolean }) {
+export function TenderChat({
+  tender,
+  explain = false,
+  prepare = false,
+}: {
+  tender: string;
+  explain?: boolean;
+  prepare?: boolean;
+}) {
   const base = '/development/tenders/' + tender + '/assistant/data/';
   const [status, setStatus] = useState<z.output<typeof statusSchema> | null>(null);
   const [list, setList] = useState<Conversation[]>([]);
   const [active, setActive] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
-  const [draft, setDraft] = useState(explain ? 'Explain my eligibility assessment' : '');
+  const [draft, setDraft] = useState(
+    prepare
+      ? 'Explain my bid preparation workspace'
+      : explain
+        ? 'Explain my eligibility assessment'
+        : '',
+  );
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [prompt, setPrompt] = useState('');
   const [error, setError] = useState('');

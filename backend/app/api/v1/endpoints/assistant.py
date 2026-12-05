@@ -26,6 +26,7 @@ from app.core.config import Settings
 from app.db.models.assistant import Conversation
 from app.db.models.tender import Tender
 from app.eligibility.local_assessment import AccountAssessmentContext
+from app.preparation.assistant import AccountPreparationContext, requested_section
 from app.retrieval.provider import EmbeddingError
 
 router = APIRouter(dependencies=[Depends(protect_write)])
@@ -206,6 +207,7 @@ async def send(
     sessions = request.app.state.sessions
     question = contextual_question(body.question, previous)
     eligibility = AccountAssessmentContext(sessions, user_id, tender_id)
+    preparation = AccountPreparationContext(sessions, user_id, tender_id)
 
     async def generate() -> AsyncIterator[str]:
         async def answer() -> Answer | None:
@@ -218,6 +220,12 @@ async def send(
                         question,
                         external=cfg.assistant_provider != "mock",
                         eligibility=eligibility,
+                        preparation=preparation,
+                    )
+                    section = (
+                        requested_section(body.question)
+                        if not SUSPICIOUS.search(body.question)
+                        else None
                     )
                     if (
                         "eligibility assessment" in body.question.casefold()
@@ -238,6 +246,10 @@ async def send(
                             assessment_sources=explanation.citations if explanation else [],
                         )
                         result = RunResult(response, {"requests": 0, "tool_calls": 0})
+                    elif section:
+                        result = RunResult(
+                            await preparation.explain(section), {"requests": 0, "tool_calls": 0}
+                        )
                     else:
                         result = await run(scope)
                     return await repository.finish(sessions, ident, tender_id, cfg, result)

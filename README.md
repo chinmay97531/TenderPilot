@@ -449,6 +449,14 @@ requirements and explain the result using cited documents. Candidate
 extraction requires administrator review before any rule is evaluated.
 See the [Phase 9 setup, API and evaluation guide](docs/architecture/private-eligibility.md).
 
+## Bid preparation
+
+The authorized preview can turn a current eligibility assessment into an
+account-owned checklist, document register, financial breakdown, and printable
+preparation report. Apply migration `0012_bid_preparation` on an isolated
+local database. See the
+[Phase 10 preparation guide](docs/architecture/bid-preparation.md).
+
 ## Accounts and eligibility
 
 Phase 8 adds account registration, cookie sessions, a resumable business

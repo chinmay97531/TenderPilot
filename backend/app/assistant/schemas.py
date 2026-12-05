@@ -76,6 +76,8 @@ class Answer(BaseModel):
     follow_up: list[str] = Field(default_factory=list)
     assessment_status: str | None = None
     assessment_sources: list[RuleCitation] = Field(default_factory=list)
+    preparation_status: str | None = None
+    preparation_sources: list[RuleCitation] = Field(default_factory=list)
 
 
 class ConversationView(BaseModel):

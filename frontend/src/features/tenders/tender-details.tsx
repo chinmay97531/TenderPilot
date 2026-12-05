@@ -285,6 +285,9 @@ export async function TenderDetails({
               <Link className="text-primary underline" href={base + '/' + id.data + '/eligibility'}>
                 Personal eligibility
               </Link>
+              <Link className="text-primary underline" href={base + '/' + id.data + '/preparation'}>
+                Bid preparation
+              </Link>
               <DocumentSection tenderId={id.data} />
             </Suspense>
           )}

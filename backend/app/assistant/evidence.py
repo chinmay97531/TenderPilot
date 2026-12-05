@@ -20,6 +20,7 @@ from app.retrieval.search import Passage, SearchInput, retrieve
 
 if TYPE_CHECKING:
     from app.eligibility.local_assessment import AccountAssessmentContext
+    from app.preparation.assistant import AccountPreparationContext
 
 TOPICS: dict[str, tuple[Category, str]] = {
     "emd": ("financial", r"\bemd\b|earnest money|bid security"),
@@ -99,6 +100,7 @@ class EvidenceScope:
     evidence: dict[str, Passage] = field(default_factory=dict)
     used_tokens: int = 0
     eligibility: AccountAssessmentContext | None = None
+    preparation: AccountPreparationContext | None = None
     query_vectors: dict[str, list[float]] = field(default_factory=dict)
     search_completed: bool = False
 

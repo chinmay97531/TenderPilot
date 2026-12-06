@@ -127,6 +127,9 @@ def main() -> int:
     remote.add_argument("--tender", type=UUID, required=True)
     remote.add_argument("--document", type=UUID, required=True)
     remote.add_argument("--live-approved", action="store_true")
+    remote.add_argument(
+        "--queue", action="store_true", help="Send an authorized acquisition to Celery."
+    )
     process = sub.add_parser("process")
     process.add_argument("--limit", type=int, default=1)
     sub.add_parser("worker")
@@ -140,6 +143,21 @@ def main() -> int:
     if args.command == "process" and not 1 <= args.limit <= 100:
         parser.error("--limit must be between 1 and 100")
     try:
+        if args.command == "acquire" and args.queue:
+            settings = Settings()
+            if (
+                not args.live_approved
+                or not settings.fetch_data
+                or not settings.gem_live_authorized
+            ):
+                raise DocumentError("access_disabled")
+            from app.workers.celery_app import celery_app
+
+            queued = celery_app.send_task(
+                "tenderpilot.acquire_gem_document", args=[str(args.tender), str(args.document)]
+            )
+            print(json.dumps({"task_id": queued.id}))
+            return 0
         report = asyncio.run(execute(args))
     except ProbeError as error:
         retry = retry_deadline(error.retry_after)

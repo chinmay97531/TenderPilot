@@ -1,8 +1,12 @@
+import asyncio
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
 
 from app.api.v1.endpoints.tenders import Session
 from app.core.config import Settings
@@ -16,7 +20,7 @@ from app.repositories.documents import (
     list_versions,
 )
 from app.schemas.documents import DocumentList, DocumentMetrics, DocumentVersions, ExtractedPages
-from app.services.document_storage import PDF_MIME, document_storage
+from app.services.document_storage import PDF_MIME, WORKSPACE, DocumentError, document_storage
 
 router = APIRouter()
 Page = Annotated[int, Query(ge=1, le=5000)]
@@ -69,12 +73,25 @@ async def content(
     if version is None or version.status not in {"completed", "partial", "ocr_required"}:
         raise HTTPException(404)
     settings: Settings = request.app.state.settings
-    path = document_storage(settings).path(version.storage_key)
-    if not path.is_file():
-        raise HTTPException(404)
+    root = WORKSPACE / "local-data"
+    root.mkdir(exist_ok=True, mode=0o700)
+    staged = TemporaryDirectory(dir=root, prefix=".preview-")
+    try:
+        path = await asyncio.to_thread(
+            lambda: document_storage(settings, key=version.storage_key).materialize(
+                version.storage_key, Path(staged.name), settings.document_max_bytes
+            )
+        )
+    except DocumentError as exc:
+        staged.cleanup()
+        raise HTTPException(404 if exc.code == "storage_unavailable" else 503) from None
+    except BaseException:
+        staged.cleanup()
+        raise
     return FileResponse(
         path,
         media_type=PDF_MIME,
+        background=BackgroundTask(staged.cleanup),
         filename=version.original_filename,
         content_disposition_type="attachment" if download else "inline",
         headers={

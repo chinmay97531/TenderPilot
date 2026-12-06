@@ -63,7 +63,6 @@ def production_settings(**overrides) -> Settings:
             "ssl_cert_reqs=required",
         ),
         ("auth_dev_outbox", True, "AUTH_DEV_OUTBOX"),
-        ("gem_sync_interval_seconds", 60, "GeM"),
     ],
 )
 def test_production_api_rejects_unsafe_settings(field, value, message):
@@ -184,3 +183,19 @@ async def test_database_url_normalization_and_migration_override(settings):
         assert "sslmode" not in engine.url.query
     finally:
         await engine.dispose()
+
+
+def test_storage_aliases_and_fetch_default(monkeypatch):
+    monkeypatch.setenv("STORAGE_BACKEND", "s3")
+    monkeypatch.setenv("AWS_REGION", "us-east-2")
+    monkeypatch.setenv("S3_BUCKET_NAME", "fixture-tenders")
+    monkeypatch.setenv("S3_PRESIGNED_URL_EXPIRY", "120")
+    config = Settings(_env_file=None)
+    assert config.aws_s3_bucket == "fixture-tenders"
+    assert config.s3_presigned_url_expiry == 120
+    assert not config.fetch_data
+    monkeypatch.setenv("FETCH_DATA", "true")
+    assert Settings(_env_file=None).fetch_data
+    monkeypatch.setenv("FETCH_DATA", "unrecognized")
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)

@@ -80,14 +80,20 @@ async def validate_scope(session: Session, catalog: CatalogScope) -> None:
 def configuration(request: Request) -> Settings:
     settings: Settings = request.app.state.settings
     if not settings.assistant_enabled or not settings.rag_enabled:
-        raise HTTPException(404)
+        raise HTTPException(404, headers={"X-TenderPilot-Assistant-State": "disabled"})
     if request.path_params.get("tender_id") is None and (
         settings.assistant_provider == "openai"
         or (settings.app_env == "production" and settings.assistant_provider == "mock")
     ):
-        raise HTTPException(503, "Catalog assistant provider unavailable")
-    if not settings.assistant_available:
-        raise HTTPException(503, "Assistant provider unavailable")
+        raise HTTPException(
+            503, headers={"X-TenderPilot-Assistant-State": "provider_not_configured"}
+        )
+    if not settings.assistant_available or (
+        settings.rag_allow_external_queries and not settings.embedding_available
+    ):
+        raise HTTPException(
+            503, headers={"X-TenderPilot-Assistant-State": "provider_not_configured"}
+        )
     return settings
 
 
@@ -362,7 +368,8 @@ async def send(
                 else "usage_limit"
                 if isinstance(exc, UsageLimitExceeded)
                 else "provider_rate_limited"
-                if isinstance(exc, ModelHTTPError) and exc.status_code == 429
+                if (isinstance(exc, ModelHTTPError) and exc.status_code == 429)
+                or (isinstance(exc, EmbeddingError) and exc.code == "embedding_rate_limit")
                 else "assistant_unavailable"
             )
             await repository.fail(sessions, ident, code)

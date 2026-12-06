@@ -74,6 +74,8 @@ class DemoSettings(BaseModel):
             or settings.assistant_allow_external_private
             or settings.storage_backend != "local"
             or settings.aws_s3_bucket
+            or settings.fetch_data
+            or settings.gem_live_authorized
             or settings.gem_snapshot_path
             or settings.gem_sync_interval_seconds
             or any(

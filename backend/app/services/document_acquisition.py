@@ -12,10 +12,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.db.models.document import DocumentVersion
-from app.db.models.tender import Tender, TenderDocument
+from app.db.models.tender import Tender, TenderDocument, TenderSource
 from app.integrations.tenders.gem_http import ProbeError, check_status, mime_type
 from app.services.document_storage import (
     PDF_MIME,
+    S3_PREFIX,
     WORKSPACE,
     DocumentError,
     StoredPDF,
@@ -42,19 +43,22 @@ def reference_url(url: str) -> str:
 async def download_verified(
     url: str, settings: Settings, *, transport: httpx.MockTransport | None = None
 ) -> StoredPDF:
+    if not settings.fetch_data:
+        raise DocumentError("access_disabled")
     verified = reference_url(url)
     storage = document_storage(settings)
     temp = WORKSPACE / "local-data"
     temp.mkdir(exist_ok=True, mode=0o700)
-    async with httpx.AsyncClient(
-        trust_env=False,
-        follow_redirects=False,
-        timeout=settings.document_timeout_seconds,
-        transport=transport,
-    ) as client:
+    with TemporaryFile(dir=temp) as staged:
         for attempt in range(2):
             try:
                 async with (
+                    httpx.AsyncClient(
+                        trust_env=False,
+                        follow_redirects=False,
+                        timeout=settings.document_timeout_seconds,
+                        transport=transport,
+                    ) as client,
                     asyncio.timeout(settings.document_timeout_seconds),
                     client.stream(
                         "GET", verified, headers={"Accept": PDF_MIME, "Accept-Encoding": "identity"}
@@ -69,24 +73,23 @@ async def download_verified(
                     ):
                         raise DocumentError("invalid_document_response")
                     size = 0
-                    with TemporaryFile(dir=temp) as staged:
-                        async for chunk in response.aiter_bytes(chunk_size=64 * 1024):
-                            size += len(chunk)
-                            if size > settings.document_max_bytes:
-                                raise DocumentError("size_limit")
-                            await asyncio.to_thread(staged.write, chunk)
-                        staged.seek(0)
-                        return await asyncio.to_thread(
-                            storage.store, staged, settings.document_max_bytes
-                        )
+                    async for chunk in response.aiter_bytes(chunk_size=64 * 1024):
+                        size += len(chunk)
+                        if size > settings.document_max_bytes:
+                            raise DocumentError("size_limit")
+                        await asyncio.to_thread(staged.write, chunk)
+                break
             except ProbeError as exc:
                 if exc.code != "unavailable" or exc.retry_after is not None or attempt:
                     raise
             except (httpx.NetworkError, httpx.TimeoutException, TimeoutError):
                 if attempt:
                     raise DocumentError("document_transport_failed", retryable=True) from None
+            staged.seek(0)
+            staged.truncate()
             await asyncio.sleep(2)
-    raise AssertionError("download retry loop ended unexpectedly")
+        staged.seek(0)
+        return await asyncio.to_thread(storage.store, staged, settings.document_max_bytes)
 
 
 async def persist_version(
@@ -103,6 +106,8 @@ async def persist_version(
         )
     )
     if existing is not None:
+        if stored.key.startswith(S3_PREFIX):
+            existing.storage_key = stored.key
         return existing
     last = await session.scalar(
         select(func.max(DocumentVersion.version_number)).where(
@@ -163,10 +168,18 @@ async def import_local(
 
 
 async def import_remote(
-    session: AsyncSession, settings: Settings, tender_id: UUID, document_id: UUID, *, approved: bool
+    session: AsyncSession,
+    settings: Settings,
+    tender_id: UUID,
+    document_id: UUID,
+    *,
+    approved: bool,
+    skip_existing: bool = False,
 ) -> DocumentVersion:
-    if not approved:
+    if not settings.fetch_data or not approved:
         raise DocumentError("access_disabled")
+    if await session.scalar(select(TenderSource.enabled).where(TenderSource.key == "gem")) is False:
+        raise DocumentError("source_disabled")
     if not await session.scalar(
         select(Tender.id)
         .where(Tender.id == tender_id, Tender.source_key == "gem")
@@ -182,5 +195,14 @@ async def import_remote(
     )
     if document is None:
         raise DocumentError("verified_reference_not_found")
+    if skip_existing:
+        latest = await session.scalar(
+            select(DocumentVersion)
+            .where(DocumentVersion.document_id == document.id)
+            .order_by(DocumentVersion.version_number.desc())
+            .limit(1)
+        )
+        if latest is not None:
+            return latest
     stored = await download_verified(document.url, settings)
     return await persist_version(session, document, stored, "source-document.pdf", settings)

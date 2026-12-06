@@ -143,6 +143,8 @@ class Settings(BaseSettings):
     dev_catalog_enabled: bool = False
     dev_catalog_token: SecretStr | None = None
 
+    fetch_data: bool = False
+    gem_live_authorized: bool = False
     gem_snapshot_path: Path | None = None
     gem_sync_interval_seconds: int = Field(0, ge=0)
 
@@ -246,7 +248,28 @@ class Settings(BaseSettings):
 
     storage_backend: Literal["local", "s3"] = "local"
     aws_region: str | None = None
-    aws_s3_bucket: str | None = None
+    aws_s3_bucket: str | None = Field(
+        None, validation_alias=AliasChoices("S3_BUCKET_NAME", "AWS_S3_BUCKET")
+    )
+    s3_presigned_url_expiry: int = Field(300, ge=30, le=900)
+    aws_access_key_id: SecretStr | None = None
+    aws_secret_access_key: SecretStr | None = None
+    aws_session_token: SecretStr | None = None
+
+    @model_validator(mode="after")
+    def validate_cloud_options(self) -> Self:
+        if bool(self.aws_access_key_id) != bool(self.aws_secret_access_key):
+            raise ValueError("Configure both AWS credential fields or use the AWS provider chain")
+        if self.storage_backend == "s3":
+            if not self.aws_s3_bucket or not re.fullmatch(
+                r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", self.aws_s3_bucket
+            ):
+                raise ValueError("A valid S3_BUCKET_NAME is required for STORAGE_BACKEND=s3")
+            if not self.aws_region:
+                raise ValueError("AWS_REGION is required for STORAGE_BACKEND=s3")
+        if bool(self.google_client_id) != bool(self.google_client_secret):
+            raise ValueError("Configure both Google OAuth client fields")
+        return self
 
     def validate_process(self, process: Process, *, isolated_demo: bool = False) -> None:
         if self.app_env != "production":
@@ -262,10 +285,6 @@ class Settings(BaseSettings):
         _check_database(
             self.database_url, self.database_ssl_mode, "DATABASE_URL", demo=isolated_demo
         )
-        if self.storage_backend != "local":
-            raise ValueError("STORAGE_BACKEND=s3 is not implemented")
-        if self.gem_sync_interval_seconds:
-            raise ValueError("Scheduled GeM imports are disabled in production")
         if "redis_url" not in self.model_fields_set:
             raise ValueError("REDIS_URL is required in production")
         _check_redis(self.redis_url, "REDIS_URL", demo=isolated_demo)

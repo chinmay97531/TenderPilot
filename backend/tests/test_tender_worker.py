@@ -26,9 +26,29 @@ def test_worker_factory_keeps_snapshot_tasks_scoped_to_its_settings(monkeypatch)
     task_name = "tenderpilot.ingest_gem_snapshot"
     disabled = worker.create_celery(Settings(_env_file=None, gem_snapshot_path=None))
     enabled = worker.create_celery(
-        Settings(_env_file=None, gem_snapshot_path=snapshot, gem_sync_interval_seconds=60)
+        Settings(
+            _env_file=None,
+            fetch_data=True,
+            gem_snapshot_path=snapshot,
+            gem_sync_interval_seconds=60,
+        )
     )
     assert disabled.tasks[task_name].apply().get() == {"status": "disabled"}
+    configured_but_disabled = worker.create_celery(
+        Settings(
+            _env_file=None,
+            gem_snapshot_path=snapshot,
+            gem_sync_interval_seconds=60,
+            gem_live_authorized=True,
+        )
+    )
+    assert "sync-gem" not in configured_but_disabled.conf.beat_schedule
+    assert configured_but_disabled.tasks["tenderpilot.sync_gem"].apply().get() == {
+        "status": "disabled"
+    }
+    assert configured_but_disabled.tasks["tenderpilot.acquire_gem_document"].apply(
+        args=["unused", "unused"]
+    ).get() == {"status": "disabled"}
     assert enabled.conf.beat_schedule["ingest-gem-snapshot"] == {
         "task": task_name,
         "schedule": 60,

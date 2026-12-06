@@ -157,55 +157,55 @@ async def run_gem(
     connector: GemConnector,
     options: GemRunOptions,
 ) -> GemReport:
+    if not settings.fetch_data:
+        return GemReport(status="failed", error="fetch_disabled", dry_run=options.dry_run)
     began = perf_counter()
     engine = create_database_engine(settings)
     fetched = Fetched()
     report = GemReport(dry_run=options.dry_run)
     try:
-        async with engine.connect() as connection:
-            if not await connection.scalar(text(f"SELECT pg_try_advisory_lock({LOCK})")):
+        # Transaction-scoped locks work through Neon transaction pooling. Keep this
+        # transaction open while the ingestion service commits each page separately.
+        async with engine.begin() as connection:
+            if not await connection.scalar(text(f"SELECT pg_try_advisory_xact_lock({LOCK})")):
                 raise ProbeError("Another bounded GeM run is active.", code="run_in_progress")
-            try:
-                checkpoint = await prepare_checkpoint(
-                    connection, options, connector.filters.checkpoint_key()
+            checkpoint = await prepare_checkpoint(
+                connection, options, connector.filters.checkpoint_key()
+            )
+            assert checkpoint.next_page is not None
+            report.last_successful_page = checkpoint.last_successful_page
+            report.next_page = checkpoint.next_page
+            pages = fetched.track(
+                connector_pages(
+                    connector,
+                    options.max_pages,
+                    start_page=checkpoint.next_page,
+                    observed_at=checkpoint.observed_at,
+                    max_records=options.max_records,
+                    page_size=PAGE_SIZE,
                 )
-                await connection.commit()
-                assert checkpoint.next_page is not None
-                report.last_successful_page = checkpoint.last_successful_page
-                report.next_page = checkpoint.next_page
-                pages = fetched.track(
-                    connector_pages(
-                        connector,
-                        options.max_pages,
-                        start_page=checkpoint.next_page,
-                        observed_at=checkpoint.observed_at,
-                        max_records=options.max_records,
-                        page_size=PAGE_SIZE,
-                    )
+            )
+            if options.dry_run:
+                await validate_pages(connector, pages, report)
+            else:
+                result = await ingest(
+                    settings, GEM, pages, connector.normalize, checkpoint=checkpoint
                 )
-                if options.dry_run:
-                    await validate_pages(connector, pages, report)
-                else:
-                    result = await ingest(
-                        settings, GEM, pages, connector.normalize, checkpoint=checkpoint
-                    )
-                    saved = result.checkpoint
-                    assert saved is not None
-                    report.status = result.status
-                    report.error = result.error
-                    report.run_id = result.job_id
-                    report.valid_records = result.fetched - result.failed
-                    report.invalid_records = result.failed
-                    report.inserted = result.inserted
-                    report.updated = result.updated
-                    report.unchanged = result.skipped - saved.duplicates - saved.stale
-                    report.duplicates = saved.duplicates
-                    report.stale = saved.stale
-                    report.last_successful_page = saved.last_successful_page
-                    report.next_page = saved.next_page
-                    report.retry_not_before = saved.retry_not_before
-            finally:
-                await connection.execute(text(f"SELECT pg_advisory_unlock({LOCK})"))
+                saved = result.checkpoint
+                assert saved is not None
+                report.status = result.status
+                report.error = result.error
+                report.run_id = result.job_id
+                report.valid_records = result.fetched - result.failed
+                report.invalid_records = result.failed
+                report.inserted = result.inserted
+                report.updated = result.updated
+                report.unchanged = result.skipped - saved.duplicates - saved.stale
+                report.duplicates = saved.duplicates
+                report.stale = saved.stale
+                report.last_successful_page = saved.last_successful_page
+                report.next_page = saved.next_page
+                report.retry_not_before = saved.retry_not_before
     except asyncio.CancelledError:
         report.status, report.error = "failed", "cancelled"
     except ProbeError as exc:

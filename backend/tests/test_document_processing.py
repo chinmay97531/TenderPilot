@@ -67,6 +67,10 @@ async def test_remote_stream_rejects_redirect_and_wrong_mime():
         seen.append(request.url)
         return httpx.Response(302, headers={"Location": "http://localhost/other"})
 
+    with pytest.raises(DocumentError, match="access_disabled"):
+        await download_verified(url, settings, transport=httpx.MockTransport(redirect))
+    assert not seen
+    settings = Settings(_env_file=None, fetch_data=True)
     with pytest.raises(ProbeError) as error:
         await download_verified(url, settings, transport=httpx.MockTransport(redirect))
     assert error.value.code == "access_restricted"

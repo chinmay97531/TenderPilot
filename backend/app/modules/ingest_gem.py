@@ -17,8 +17,10 @@ from app.services.gem_ingestion import GemReport, GemRunOptions, run_gem
 
 async def execute(options: GemRunOptions) -> GemReport:
     settings = Settings()
-    if settings.app_env != "development":
-        raise ValueError("Live GeM ingestion is not enabled for this environment")
+    if not settings.fetch_data:
+        return GemReport(status="failed", error="fetch_disabled", dry_run=options.dry_run)
+    if settings.app_env == "production":
+        settings.validate_process("worker")
     task = asyncio.current_task()
     assert task is not None
     loop = asyncio.get_running_loop()

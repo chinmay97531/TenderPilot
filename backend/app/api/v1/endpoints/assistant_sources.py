@@ -1,5 +1,6 @@
 """Browse and preview explicitly published assistant sources."""
 
+import asyncio
 from typing import Annotated
 from uuid import UUID
 
@@ -15,6 +16,8 @@ from app.db.models.tender import Tender, TenderCategory, TenderDocument
 from app.repositories.documents import list_pages
 from app.retrieval.provider import layout, profile
 from app.schemas.documents import ExtractedPages
+from app.services.document_storage import S3_PREFIX, DocumentError
+from app.services.s3_storage import S3DocumentStorage
 
 router = APIRouter(prefix="/assistant/sources", tags=["assistant"])
 Offset = Annotated[int, Query(ge=0, le=5000)]
@@ -25,6 +28,7 @@ class TenderChoice(BaseModel):
     title: str
     reference_number: str
     department: str | None
+    category: str | None
 
 
 class DocumentChoice(BaseModel):
@@ -43,7 +47,13 @@ async def tenders(
     offset: Offset = 0,
 ) -> list[TenderChoice]:
     query = (
-        select(Tender.id, Tender.title, Tender.reference_number, Tender.department)
+        select(
+            Tender.id,
+            Tender.title,
+            Tender.reference_number,
+            Tender.department,
+            TenderCategory.name.label("category"),
+        )
         .outerjoin(TenderCategory, TenderCategory.id == Tender.category_id)
         .where(Tender.catalog_visible.is_(True))
     )
@@ -105,17 +115,23 @@ async def documents(
     return [DocumentChoice.model_validate(row) for row in rows.mappings()]
 
 
-@router.get("/{tender_id}/{document_id}/{version_id}")
-async def preview(
+class PublishedPages(ExtractedPages):
+    download_available: bool
+
+
+class DownloadURL(BaseModel):
+    url: str
+    expires_in: int
+
+
+async def published_version(
+    session: Session,
     tender_id: UUID,
     document_id: UUID,
     version_id: UUID,
-    user: CurrentUser,
-    session: Session,
-    page: Annotated[int, Query(ge=1, le=1000)] = 1,
-) -> ExtractedPages:
-    allowed = await session.scalar(
-        select(DocumentVersion.id)
+) -> DocumentVersion:
+    version = await session.scalar(
+        select(DocumentVersion)
         .join(TenderDocument, TenderDocument.id == DocumentVersion.document_id)
         .join(Tender, Tender.id == TenderDocument.tender_id)
         .where(
@@ -126,6 +142,43 @@ async def preview(
             *visible_source(None),
         )
     )
-    if not allowed:
+    if version is None:
         raise HTTPException(404)
-    return await list_pages(session, version_id, page, 1, None)
+    return version
+
+
+@router.get("/{tender_id}/{document_id}/{version_id}")
+async def preview(
+    tender_id: UUID,
+    document_id: UUID,
+    version_id: UUID,
+    user: CurrentUser,
+    session: Session,
+    page: Annotated[int, Query(ge=1, le=1000)] = 1,
+) -> PublishedPages:
+    version = await published_version(session, tender_id, document_id, version_id)
+    pages = await list_pages(session, version_id, page, 1, None)
+    return PublishedPages(
+        **pages.model_dump(), download_available=version.storage_key.startswith(S3_PREFIX)
+    )
+
+
+@router.get("/{tender_id}/{document_id}/{version_id}/download")
+async def download(
+    request: Request,
+    tender_id: UUID,
+    document_id: UUID,
+    version_id: UUID,
+    user: CurrentUser,
+    session: Session,
+) -> DownloadURL:
+    version = await published_version(session, tender_id, document_id, version_id)
+    key = version.storage_key
+    if not key.startswith(S3_PREFIX):
+        raise HTTPException(404)
+    settings = request.app.state.settings
+    try:
+        url = await asyncio.to_thread(lambda: S3DocumentStorage(settings).download_url(key))
+    except DocumentError:
+        raise HTTPException(503, "Document download is temporarily unavailable") from None
+    return DownloadURL(url=url, expires_in=settings.s3_presigned_url_expiry)

@@ -8,7 +8,7 @@ from test_integration import isolated_settings as isolated_settings
 from test_phase8_accounts import API, ORIGIN, register_and_login
 from test_tender_assistant import config, fixture
 
-from app.db.models.tender import Tender, TenderDocument
+from app.db.models.tender import Tender, TenderCategory, TenderDocument
 from app.main import create_app
 
 pytestmark = pytest.mark.integration
@@ -29,7 +29,12 @@ async def test_catalog_scopes_publish_only_authorized_sources(isolated_settings)
         first, document, version, second = await fixture(app.state.sessions, cfg)
         hidden, hidden_document, _, _ = await fixture(app.state.sessions, cfg)
         async with app.state.sessions.begin() as session:
-            (await session.get(Tender, first)).catalog_visible = True
+            category = TenderCategory(name="Synthetic laboratory supplies")
+            session.add(category)
+            await session.flush()
+            first_tender = await session.get(Tender, first)
+            first_tender.catalog_visible = True
+            first_tender.category_id = category.id
             (await session.get(TenderDocument, document)).assistant_searchable = True
             second_document = await session.scalar(
                 select(TenderDocument).where(TenderDocument.tender_id == second)
@@ -49,6 +54,13 @@ async def test_catalog_scopes_publish_only_authorized_sources(isolated_settings)
         dashboard = (await owner.get(API + "/account-dashboard")).json()
         assert [item["id"] for item in dashboard["recently_viewed"]] == [str(first)]
         assert (await other.get(API + "/account-dashboard")).json()["recently_viewed"] == []
+        categories = await owner.get(
+            root + "/sources", params={"q": "Synthetic laboratory supplies"}
+        )
+        assert categories.status_code == 200
+        assert [(item["id"], item["category"]) for item in categories.json()] == [
+            (str(first), "Synthetic laboratory supplies")
+        ]
         sources = (await owner.get(root + f"/sources/{first}")).json()
         assert sources[0]["id"] == str(document)
         assert sources[0]["searchable"] is True

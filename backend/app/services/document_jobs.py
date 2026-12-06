@@ -63,17 +63,20 @@ async def claim_job(session: AsyncSession, settings: Settings) -> Job | None:
     version.claim = claim
     version.status = "processing"
     version.started_at = now
-    version.lease_until = now + timedelta(seconds=settings.document_timeout_seconds + 30)
+    version.lease_until = now + timedelta(seconds=settings.document_timeout_seconds + 60)
     version.attempts += 1
     return Job(version.id, claim, version.storage_key)
 
 
 async def extract_in_worker(settings: Settings, key: str) -> Extraction:
-    path = document_storage(settings).path(key)
-    if not path.is_file():
-        raise DocumentError("storage_unavailable", retryable=True)
     root = WORKSPACE / "local-data"
+    root.mkdir(exist_ok=True, mode=0o700)
     with TemporaryDirectory(dir=root, prefix=".extract-") as directory:
+        path = await asyncio.to_thread(
+            lambda: document_storage(settings, key=key).materialize(
+                key, Path(directory), settings.document_max_bytes
+            )
+        )
         result = Path(directory) / "result.json"
         process = await asyncio.create_subprocess_exec(
             sys.executable,
@@ -165,7 +168,7 @@ async def process_one(sessions: async_sessionmaker[AsyncSession], settings: Sett
         if (
             completed
             and settings.rag_enabled
-            and settings.rag_provider != "gemini"
+            and settings.embedding_available
             and result
             and result.status in EXTRACTED
         ):

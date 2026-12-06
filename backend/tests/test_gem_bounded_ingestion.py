@@ -24,6 +24,24 @@ from app.services.gem_ingestion import GemRunOptions, run_gem
 from scripts import test_gem_connection as probe
 
 
+@pytest.fixture
+def gem_settings(isolated_settings):
+    return isolated_settings.model_copy(update={"fetch_data": True})
+
+
+async def test_disabled_flag_stops_before_opening_database_or_connector():
+    from app.core.config import Settings
+
+    def never_requested(_):
+        pytest.fail("Disabled ingestion attempted a source request")
+
+    report = await run_gem(
+        Settings(_env_file=None), mock_connector(never_requested), GemRunOptions()
+    )
+    assert report.error == "fetch_disabled"
+    assert report.requests == report.pages_fetched == 0
+
+
 def record(number: int, *, auction: bool = False, **data: object) -> dict[str, object]:
     kind = "R" if auction else "B"
     return {"b_id": number, "b_bid_number": f"GEM/2099/{kind}/{number}", **data}
@@ -132,7 +150,7 @@ def test_dates_use_fallback_and_keep_raw_data_without_inventing_a_timezone() -> 
 
 @pytest.mark.integration
 async def test_bounded_import_replay_update_duplicates_and_private_access(
-    isolated_settings,
+    gem_settings,
 ) -> None:
     title = "original"
 
@@ -151,10 +169,10 @@ async def test_bounded_import_replay_update_duplicates_and_private_access(
         )
 
     options = GemRunOptions(max_pages=2, max_records=20)
-    first = await run_gem(isolated_settings, mock_connector(api), options)
-    replay = await run_gem(isolated_settings, mock_connector(api), options)
+    first = await run_gem(gem_settings, mock_connector(api), options)
+    replay = await run_gem(gem_settings, mock_connector(api), options)
     title = "changed"
-    updated = await run_gem(isolated_settings, mock_connector(api), options)
+    updated = await run_gem(gem_settings, mock_connector(api), options)
 
     assert (
         first.pages_fetched,
@@ -173,7 +191,7 @@ async def test_bounded_import_replay_update_duplicates_and_private_access(
     assert updated.last_successful_page == 2 and updated.next_page is None
     assert first.requests == 3 and first.request_failures == 0
     assert first.average_request_seconds is not None
-    engine = create_database_engine(isolated_settings)
+    engine = create_database_engine(gem_settings)
     try:
         async with async_sessionmaker(engine)() as db:
             row = await db.scalar(select(Tender).where(Tender.provider_external_id == "73101"))
@@ -186,7 +204,7 @@ async def test_bounded_import_replay_update_duplicates_and_private_access(
 
 
 @pytest.mark.integration
-async def test_ctrl_c_and_resume_preserve_page_and_observation(isolated_settings) -> None:
+async def test_ctrl_c_and_resume_preserve_page_and_observation(gem_settings) -> None:
     reached = asyncio.Event()
     pages = []
 
@@ -198,9 +216,9 @@ async def test_ctrl_c_and_resume_preserve_page_and_observation(isolated_settings
         return listing(page, [record(number) for number in range(73201, 73211)])
 
     options = GemRunOptions(max_pages=2)
-    task = asyncio.create_task(run_gem(isolated_settings, mock_connector(api), options))
+    task = asyncio.create_task(run_gem(gem_settings, mock_connector(api), options))
     await asyncio.wait_for(reached.wait(), 5)
-    concurrent = await run_gem(isolated_settings, mock_connector(api), options)
+    concurrent = await run_gem(gem_settings, mock_connector(api), options)
     assert concurrent.error == "run_in_progress" and concurrent.requests == 0
     task.cancel()
     stopped = await task
@@ -212,7 +230,7 @@ async def test_ctrl_c_and_resume_preserve_page_and_observation(isolated_settings
         return listing(page, [record(73201), record(73211)], total=12)
 
     resumed = await run_gem(
-        isolated_settings,
+        gem_settings,
         mock_connector(next_api),
         GemRunOptions(resume=stopped.run_id),
     )
@@ -222,7 +240,7 @@ async def test_ctrl_c_and_resume_preserve_page_and_observation(isolated_settings
 
 
 @pytest.mark.integration
-async def test_dry_run_keeps_database_untouched_and_honors_record_cap(isolated_settings) -> None:
+async def test_dry_run_keeps_database_untouched_and_honors_record_cap(gem_settings) -> None:
     calls = []
 
     async def api(page):
@@ -230,14 +248,14 @@ async def test_dry_run_keeps_database_untouched_and_honors_record_cap(isolated_s
         return listing(page, [record(73301)] * 9 + [None], total=90)
 
     report = await run_gem(
-        isolated_settings,
+        gem_settings,
         mock_connector(api),
         GemRunOptions(start_page=3, max_pages=10, max_records=15, dry_run=True),
     )
     assert calls == [3] and report.run_id is None
     assert (report.valid_records, report.invalid_records, report.duplicates) == (9, 1, 8)
     assert (report.last_successful_page, report.next_page) == (3, 4)
-    engine = create_database_engine(isolated_settings)
+    engine = create_database_engine(gem_settings)
     try:
         async with engine.connect() as db:
             assert (
@@ -249,13 +267,13 @@ async def test_dry_run_keeps_database_untouched_and_honors_record_cap(isolated_s
 
 
 @pytest.mark.integration
-async def test_partial_http_failure_commits_previous_page_and_resumes(isolated_settings) -> None:
+async def test_partial_http_failure_commits_previous_page_and_resumes(gem_settings) -> None:
     async def broken(page):
         if page == 2:
             return httpx.Response(503)
         return listing(page, [record(number) for number in range(73401, 73411)])
 
-    report = await run_gem(isolated_settings, mock_connector(broken), GemRunOptions())
+    report = await run_gem(gem_settings, mock_connector(broken), GemRunOptions())
     assert report.error == "unavailable" and report.status == "failed"
     assert report.request_failures == 1 and report.inserted == 10
     assert report.last_successful_page == 1 and report.next_page == 2
@@ -265,7 +283,7 @@ async def test_partial_http_failure_commits_previous_page_and_resumes(isolated_s
         return listing(page, [record(73412)], total=11)
 
     resumed = await run_gem(
-        isolated_settings,
+        gem_settings,
         mock_connector(fixed),
         GemRunOptions(resume=report.run_id),
     )
@@ -274,7 +292,7 @@ async def test_partial_http_failure_commits_previous_page_and_resumes(isolated_s
 
 @pytest.mark.integration
 async def test_rate_limit_stops_and_blocks_resume_and_new_runs_until_allowed(
-    isolated_settings,
+    gem_settings,
 ) -> None:
     calls = []
 
@@ -284,7 +302,7 @@ async def test_rate_limit_stops_and_blocks_resume_and_new_runs_until_allowed(
             return httpx.Response(429, headers={"Retry-After": "120"})
         return listing(page, [record(number) for number in range(73501, 73511)])
 
-    report = await run_gem(isolated_settings, mock_connector(limited, delay=0.02), GemRunOptions())
+    report = await run_gem(gem_settings, mock_connector(limited, delay=0.02), GemRunOptions())
     assert [page for page, _ in calls] == [1, 2]
     assert calls[1][1] - calls[0][1] >= 0.018
     assert report.error == "rate_limited" and report.request_failures == 1
@@ -295,10 +313,10 @@ async def test_rate_limit_stops_and_blocks_resume_and_new_runs_until_allowed(
             GemRunOptions(resume=report.run_id),
             GemRunOptions(start_page=2, dry_run=True),
         ):
-            blocked = await run_gem(isolated_settings, mock_connector(limited), opts)
+            blocked = await run_gem(gem_settings, mock_connector(limited), opts)
             assert blocked.error == "retry_not_before" and blocked.requests == 0
     finally:
-        engine = create_database_engine(isolated_settings)
+        engine = create_database_engine(gem_settings)
         try:
             async with engine.begin() as db:
                 checkpoint = await db.scalar(
@@ -317,9 +335,7 @@ async def test_rate_limit_stops_and_blocks_resume_and_new_runs_until_allowed(
 
 
 @pytest.mark.integration
-async def test_database_failure_rolls_back_page_and_checkpoint(
-    isolated_settings, monkeypatch
-) -> None:
+async def test_database_failure_rolls_back_page_and_checkpoint(gem_settings, monkeypatch) -> None:
     async def api(page):
         if page == 1:
             return listing(page, [record(number) for number in range(73601, 73611)])
@@ -335,15 +351,13 @@ async def test_database_failure_rolls_back_page_and_checkpoint(
 
     with monkeypatch.context() as patch:
         patch.setattr(source_ingestion, "upsert_record", fail_page)
-        failed = await run_gem(isolated_settings, mock_connector(api), GemRunOptions())
+        failed = await run_gem(gem_settings, mock_connector(api), GemRunOptions())
 
     assert failed.status == "failed" and failed.request_failures == 0
     assert failed.pages_fetched == 2 and failed.records_fetched == 12
     assert failed.valid_records == failed.inserted == 10
     assert failed.last_successful_page == 1 and failed.next_page == 2
 
-    resumed = await run_gem(
-        isolated_settings, mock_connector(api), GemRunOptions(resume=failed.run_id)
-    )
+    resumed = await run_gem(gem_settings, mock_connector(api), GemRunOptions(resume=failed.run_id))
     assert resumed.inserted == 2 and resumed.duplicates == 0
     assert resumed.last_successful_page == 2 and resumed.next_page is None

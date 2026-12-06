@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
-import { TenderChat } from './chat';
+import { AnswerView, TenderChat } from './chat';
 import { streamAnswer } from './client';
 
 const tender = 'a3b0324f-7562-45dd-be84-2e288a1f44f1';
@@ -9,7 +9,7 @@ const document = 'a388308e-57b5-4324-be38-e6ccec3e81ed';
 const version = 'c6a68a26-1e4c-4bdb-9e84-074a8aff4ff9';
 const answer = {
   answer: 'These cited clauses address the question.',
-  status: 'answered',
+  status: 'answered' as const,
   findings: [],
   requirements: [],
   financial: [{ text: 'A bid security deposit of INR 1200 is required.', source: 'C1' }],
@@ -33,12 +33,55 @@ const answer = {
 
 afterEach(() => vi.unstubAllGlobals());
 
+it('renders Markdown text without attaching external links or images', () => {
+  render(
+    <AnswerView
+      tender={tender}
+      answer={{
+        ...answer,
+        citations: [],
+        answer:
+          '### Bid terms\n\n**Security deposit**\n\n| Term | Amount |\n| --- | --- |\n| EMD | 1200 |\n\n[External page](https://example.test)\n\n![Remote image](https://example.test/image.png)\n\n<script>unsafe()</script>',
+      }}
+    />,
+  );
+  expect(screen.getByText('Security deposit').tagName).toBe('STRONG');
+  expect(screen.getByRole('heading', { name: 'Bid terms' })).toBeVisible();
+  expect(screen.getByRole('columnheader', { name: 'Amount' })).toBeVisible();
+  expect(screen.getByRole('cell', { name: '1200' })).toBeVisible();
+  expect(screen.getByText('External page')).toBeVisible();
+  expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  expect(screen.queryByRole('img')).not.toBeInTheDocument();
+  expect(screen.queryByText('unsafe()')).not.toBeInTheDocument();
+});
+
 it('reports when the assistant is disabled', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 404 })));
   render(<TenderChat tender={tender} />);
   expect(
     await screen.findByText('The tender assistant is disabled or unavailable here.'),
   ).toBeVisible();
+});
+
+it.each([
+  [404, 'disabled', 'The tender assistant is disabled in this environment.'],
+  [
+    503,
+    'provider_not_configured',
+    'The tender assistant is enabled, but its AI provider setup is incomplete.',
+  ],
+])('displays the assistant status reason for HTTP %s', async (status, reason, expected) => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue(
+      new Response(null, {
+        status,
+        headers: { 'X-TenderPilot-Assistant-State': reason },
+      }),
+    ),
+  );
+  render(<TenderChat tender={tender} />);
+  expect(await screen.findByText(expected)).toBeVisible();
 });
 
 it('displays indexing readiness from the API', async () => {
@@ -103,4 +146,11 @@ it('rejects structured stream failures without displaying raw error data', async
     headers: { 'Content-Type': 'text/event-stream' },
   });
   await expect(streamAnswer(response, vi.fn())).rejects.toThrow('The assistant could not complete');
+});
+
+it('distinguishes an exhausted provider quota from an application request limit', async () => {
+  const response = new Response('event: failure\ndata: {"code":"provider_rate_limited"}\n\n', {
+    headers: { 'Content-Type': 'text/event-stream' },
+  });
+  await expect(streamAnswer(response, vi.fn())).rejects.toThrow('AI provider quota');
 });

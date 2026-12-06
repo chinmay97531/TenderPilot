@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
@@ -134,7 +135,14 @@ function Status({
 const clean = (value: string) => value.trim() || null;
 const nullableNumber = (value: string) => (value ? Number(value) : null);
 
-export function Onboarding({ account }: { account: UserAccount }) {
+export function Onboarding({
+  account,
+  next = '/account/dashboard',
+}: {
+  account: UserAccount;
+  next?: string;
+}) {
+  const router = useRouter();
   const [view, setView] = useState<ProfileView>();
   const [data, setData] = useState<Profile>();
   const [registerType, setType] = useState(account.account_type);
@@ -183,7 +191,8 @@ export function Onboarding({ account }: { account: UserAccount }) {
       setView(saved);
       setData(saved.data);
       setStep(destination);
-      setNotice(finished ? 'Business profile complete.' : 'Progress saved.');
+      if (finished && next !== '/account/onboarding') router.replace(next);
+      else setNotice(finished ? 'Business profile complete.' : 'Progress saved.');
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : 'Could not save your progress.');
     } finally {
@@ -193,7 +202,7 @@ export function Onboarding({ account }: { account: UserAccount }) {
   const basic = data.business;
   return (
     <div className="mx-auto max-w-4xl space-y-4">
-      <header className="glass space-y-2 p-5">
+      <header className="glass onboarding-banner space-y-3 p-5 sm:p-7">
         <h1 className="text-3xl font-semibold">Business onboarding</h1>
         <p>
           Step {step} of {steps.length} · {steps[step - 1]}
@@ -202,25 +211,36 @@ export function Onboarding({ account }: { account: UserAccount }) {
           {view.complete_sections.length} of {view.available_sections} profile sections contain
           information.
         </p>
-        <nav aria-label="Onboarding steps" className="flex flex-wrap gap-2">
+        <progress
+          className="onboarding-progress"
+          aria-label="Onboarding progress"
+          value={step}
+          max={steps.length}
+        />
+        <nav aria-label="Onboarding steps" className="onboarding-steps">
           {steps.map((title, index) => (
             <Button
               type="button"
               variant={step === index + 1 ? 'primary' : 'ghost'}
               key={title}
+              aria-label={title}
+              title={title}
               aria-current={step === index + 1 ? 'step' : undefined}
               disabled={pending}
               onClick={() => {
                 if (step !== index + 1) setStep(index + 1);
               }}
             >
-              {title}
+              <span className="sm:hidden" aria-hidden="true">
+                {index + 1}
+              </span>
+              <span className="hidden sm:inline">{title}</span>
             </Button>
           ))}
         </nav>
       </header>
       <form
-        className="surface space-y-5 p-5"
+        className="glass workspace-panel space-y-5"
         key={step}
         onSubmit={(event) => {
           event.preventDefault();

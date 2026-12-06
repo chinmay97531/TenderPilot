@@ -1,3 +1,4 @@
+import { PageHeading } from '@/components/ui/workspace';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
@@ -19,9 +20,10 @@ export default async function Page({
       >
         {report.success ? 'Back to preparation' : 'Back to tender'}
       </Link>
-      <h1 className="text-3xl font-semibold">
-        {report.success ? 'Bid preparation report' : 'Bid preparation'}
-      </h1>
+      <PageHeading
+        className="glass workspace-welcome"
+        title={report.success ? 'Bid preparation report' : 'Bid preparation'}
+      />
       <PreparationWorkspace
         tender={tender.data}
         catalog

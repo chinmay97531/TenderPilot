@@ -4,7 +4,13 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { accountRequest, AccountError } from '@/features/account/client';
 
-export function TenderActions({ tender }: { tender: string }) {
+export function TenderActions({
+  tender,
+  recordView = true,
+}: {
+  tender: string;
+  recordView?: boolean;
+}) {
   const path = 'saved-tenders/' + tender;
   const [saved, setSaved] = useState<boolean>();
   const [error, setError] = useState('');
@@ -12,6 +18,7 @@ export function TenderActions({ tender }: { tender: string }) {
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let active = true;
+    if (!recordView) return;
     void accountRequest<{ saved: boolean }>(path)
       .then((result) => {
         if (active) setSaved(result.saved);
@@ -25,7 +32,7 @@ export function TenderActions({ tender }: { tender: string }) {
     return () => {
       active = false;
     };
-  }, [path, tender]);
+  }, [path, recordView, tender]);
 
   async function toggle() {
     setBusy(true);
@@ -33,8 +40,9 @@ export function TenderActions({ tender }: { tender: string }) {
     try {
       await accountRequest(path, saved ? 'DELETE' : 'PUT');
       setSaved(!saved);
-    } catch {
-      setError('The saved tender could not be updated.');
+    } catch (problem) {
+      if (problem instanceof AccountError && problem.status === 401) setSignIn(true);
+      else setError('The saved tender could not be updated.');
     } finally {
       setBusy(false);
     }
@@ -45,7 +53,7 @@ export function TenderActions({ tender }: { tender: string }) {
       {signIn ? (
         <Link
           className="control"
-          href={'/account/login?next=' + encodeURIComponent('/tenders/' + tender)}
+          href={'/sign-in?next=' + encodeURIComponent('/tenders/' + tender)}
         >
           Sign in to save
         </Link>
@@ -53,7 +61,7 @@ export function TenderActions({ tender }: { tender: string }) {
         <button
           type="button"
           className="control"
-          disabled={busy || saved === undefined}
+          disabled={busy || (recordView && saved === undefined)}
           aria-pressed={saved}
           onClick={() => void toggle()}
         >

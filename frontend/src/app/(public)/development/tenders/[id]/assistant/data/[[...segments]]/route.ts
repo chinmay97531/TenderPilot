@@ -118,6 +118,10 @@ async function bridge(request: NextRequest, context: Context) {
     }
     const retryAfter = upstream.headers.get('Retry-After');
     if (retryAfter) outgoing.set('Retry-After', retryAfter);
+    const assistantState = upstream.headers.get('X-TenderPilot-Assistant-State');
+    if (assistantState === 'disabled' || assistantState === 'provider_not_configured') {
+      outgoing.set('X-TenderPilot-Assistant-State', assistantState);
+    }
     if (preparation && suffix === 'report' && upstream.ok) {
       outgoing.set('Content-Disposition', 'attachment; filename="tenderpilot-preparation.json"');
     }

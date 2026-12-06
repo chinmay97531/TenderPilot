@@ -11,7 +11,15 @@ describe('account client', () => {
     const assistant = '/assistant?tender=3f4d0792-37fe-45c7-9ec4-82191d562384';
     expect(safeReturn(assistant)).toBe(assistant);
     expect(safeReturn(assistant + '&next=//example.test')).toBe('/account/dashboard');
-    for (const value of ['//example.test', 'https://example.test', '/account/settings', [tender]]) {
+    expect(safeReturn('/account/settings')).toBe('/account/settings');
+    expect(safeReturn('/account/notifications')).toBe('/account/notifications');
+    for (const value of [
+      '//example.test',
+      'https://example.test',
+      '/account/continue',
+      '/sign-in',
+      [tender],
+    ]) {
       expect(safeReturn(value)).toBe('/account/dashboard');
     }
   });

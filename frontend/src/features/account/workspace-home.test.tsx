@@ -1,5 +1,6 @@
-import { render, screen } from '@testing-library/react';
-import { expect, it } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, expect, it, vi } from 'vitest';
 import { WorkspaceHome, type DashboardData } from './workspace-home';
 
 const profile = {
@@ -90,4 +91,44 @@ it('shows recommendation reasons and saved tender status', () => {
     'href',
     '/tenders/243e9398-74d2-4f12-8951-668ee8dd3eb9/eligibility',
   );
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+it('removes a saved tender and its deadline after the account API accepts the change', async () => {
+  const tender = {
+    id: '243e9398-74d2-4f12-8951-668ee8dd3eb9',
+    reference_number: 'SYNTH',
+    title: 'Synthetic pump',
+    closes_at: '2027-02-04T00:00:00Z',
+    status: 'active',
+  };
+  const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+  vi.stubGlobal('fetch', fetch);
+  const { container } = render(
+    <WorkspaceHome
+      data={data({
+        saved: [
+          {
+            tender,
+            saved_at: '2026-12-05T00:00:00Z',
+            eligibility: 'not_assessed',
+            preparation: 'none',
+            relevance: null,
+          },
+        ],
+        upcoming: [tender],
+      })}
+    />,
+  );
+  const saved = within(container.querySelector('#saved-tenders') as HTMLElement);
+  const upcoming = within(container.querySelector('#deadlines') as HTMLElement);
+  expect(upcoming.getByRole('link', { name: tender.title })).toBeVisible();
+  await userEvent.click(saved.getByRole('button', { name: 'Remove saved tender' }));
+  expect(await saved.findByText('No public tenders saved.')).toBeVisible();
+  expect(upcoming.queryByRole('link', { name: tender.title })).not.toBeInTheDocument();
+  expect(fetch).toHaveBeenCalledWith('/api/workspace/saved-tenders/' + tender.id, {
+    method: 'DELETE',
+    cache: 'no-store',
+  });
 });

@@ -2,6 +2,8 @@
 
 import Link from 'next/link';
 import { type FormEvent, useEffect, useState } from 'react';
+import { Bell, BellDot } from 'lucide-react';
+import { PageHeading } from '@/components/ui/workspace';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
 import { LoadingState } from '@/components/ui/loading-state';
@@ -10,9 +12,20 @@ import type { Notice, SavedSearch } from './workspace-home';
 
 type SearchRecord = SavedSearch & { filters: { q?: string | null; state?: string | null } };
 
+function relativeTime(value: string) {
+  const timestamp = Date.parse(value);
+  if (!Number.isFinite(timestamp)) return null;
+  const minutes = Math.round((timestamp - Date.now()) / 60_000);
+  const format = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+  if (Math.abs(minutes) < 60) return format.format(minutes, 'minute');
+  if (Math.abs(minutes) < 1440) return format.format(Math.round(minutes / 60), 'hour');
+  return format.format(Math.round(minutes / 1440), 'day');
+}
+
 export function NotificationCenter({ demo = false }: { demo?: boolean }) {
   const [rows, setRows] = useState<Notice[]>();
   const [error, setError] = useState('');
+  const [marking, setMarking] = useState(false);
   useEffect(() => {
     let here = true;
     void accountRequest<Notice[]>('notifications')
@@ -27,13 +40,32 @@ export function NotificationCenter({ demo = false }: { demo?: boolean }) {
     };
   }, []);
   async function mark(id?: string) {
-    if (id) await accountRequest('notifications/' + id + '/read', 'POST');
-    else await accountRequest('notifications/read', 'POST');
-    setRows(await accountRequest<Notice[]>('notifications'));
+    setError('');
+    setMarking(true);
+    try {
+      if (id) await accountRequest('notifications/' + id + '/read', 'POST');
+      else await accountRequest('notifications/read', 'POST');
+      setRows(await accountRequest<Notice[]>('notifications'));
+    } catch {
+      setError('Could not update notifications.');
+    } finally {
+      setMarking(false);
+    }
   }
   return (
     <section className="space-y-4">
-      <h1 className="text-3xl font-semibold">Notification center</h1>
+      <PageHeading
+        className="glass workspace-welcome"
+        title="Notification center"
+        description="Track deadlines, matching notices, and tender changes."
+        actions={
+          rows?.some((notice) => !notice.read_at) && (
+            <Button type="button" disabled={marking} onClick={() => void mark()}>
+              Mark all as read
+            </Button>
+          )
+        }
+      />
       {error && <ErrorState message={error} />}
       {!rows && !error && <LoadingState label="Loading notifications…" />}
       {rows && !rows.length && (
@@ -41,15 +73,26 @@ export function NotificationCenter({ demo = false }: { demo?: boolean }) {
           Alerts for saved searches, deadlines, and changed tenders appear here.
         </p>
       )}
-      {rows && rows.length > 0 && (
-        <Button type="button" onClick={() => void mark()}>
-          Mark all as read
-        </Button>
-      )}
-      <ul className="space-y-3">
+      <ul className="space-y-2">
         {rows?.map((notice) => (
-          <li className="surface space-y-1 p-4" key={notice.id}>
-            <p className="font-medium">{notice.title}</p>
+          <li className="glass notification-row" data-unread={!notice.read_at} key={notice.id}>
+            <div className="flex items-start gap-2">
+              <span className="panel-icon">
+                {notice.read_at ? (
+                  <Bell size={16} aria-hidden="true" />
+                ) : (
+                  <BellDot size={16} aria-hidden="true" />
+                )}
+              </span>
+              <div className="min-w-0">
+                <p className="font-semibold">{notice.title}</p>
+                <p className="text-sm text-muted-foreground">
+                  <span className="capitalize">{notice.type.replaceAll('_', ' ')}</span> ·{' '}
+                  <time dateTime={notice.created_at}>{relativeTime(notice.created_at)}</time>
+                  {!notice.read_at && ' · Unread'}
+                </p>
+              </div>
+            </div>
             <p>{notice.message}</p>
             {notice.href && (
               <Link
@@ -64,7 +107,7 @@ export function NotificationCenter({ demo = false }: { demo?: boolean }) {
               </Link>
             )}
             {!notice.read_at && (
-              <Button type="button" onClick={() => void mark(notice.id)}>
+              <Button type="button" disabled={marking} onClick={() => void mark(notice.id)}>
                 Mark as read
               </Button>
             )}
@@ -121,8 +164,15 @@ export function SavedSearches() {
   }
   return (
     <section className="space-y-4">
-      <h1 className="text-3xl font-semibold">Saved searches</h1>
-      <form className="glass grid gap-3 p-5" onSubmit={(event) => void create(event)}>
+      <PageHeading
+        className="glass workspace-welcome"
+        title="Saved searches"
+        description="Save tender filters and receive alerts when new notices match."
+      />
+      <form
+        className="glass workspace-panel grid gap-3 sm:grid-cols-2"
+        onSubmit={(event) => void create(event)}
+      >
         <label>
           Name
           <input className="control block w-full" name="name" required maxLength={80} />

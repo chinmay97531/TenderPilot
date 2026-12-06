@@ -7,9 +7,9 @@ import { Dialog } from '@/components/ui/dialog';
 
 const links = [
   { href: '/tenders', label: 'Explore' },
-  { href: '/#features', label: 'Features' },
-  { href: '/#how-it-works', label: 'How it works' },
-  { href: '/#resources', label: 'Resources' },
+  { href: '/about#features', label: 'Features' },
+  { href: '/about#how-it-works', label: 'How it works' },
+  { href: '/about#resources', label: 'Resources' },
   { href: '/account/dashboard', label: 'Workspace' },
 ];
 
@@ -24,13 +24,13 @@ export function SiteHeader({ demo = false }: { demo?: boolean }) {
     : links;
   return (
     <>
-      <header className="sticky top-3 z-40 shell pt-3">
-        <div className="glass-elevated flex min-h-16 items-center justify-between gap-3 px-3 sm:px-4">
+      <header className="sticky top-2 z-40 shell pt-2">
+        <div className="glass-elevated flex min-h-14 items-center justify-between gap-3 px-3 sm:px-4">
           <Link
             href={home}
             className="flex shrink-0 items-center gap-2.5 rounded-md font-semibold tracking-tight"
           >
-            <span className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground">
+            <span className="brand-mark">
               <Landmark size={19} aria-hidden="true" />
             </span>
             TenderPilot

@@ -1,3 +1,4 @@
+import { PageHeading } from '@/components/ui/workspace';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
@@ -21,8 +22,12 @@ export default async function Preview({
       <Link className="text-primary underline" href={'/tenders/' + id}>
         Back to tender
       </Link>
-      <h1 className="text-3xl font-semibold">Tender document</h1>
-      <PublishedPage path={`assistant/sources/${id}/${document}/${version}`} page={page} />
+      <PageHeading className="glass workspace-welcome" title="Tender document" />
+      <PublishedPage
+        key={version + ':' + page}
+        path={`assistant/sources/${id}/${document}/${version}`}
+        page={page}
+      />
     </main>
   );
 }

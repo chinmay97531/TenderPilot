@@ -1,7 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { protectedCatalogAccess } from '@/lib/development-auth';
+import { demoDisabled, protectedCatalogAccess } from '@/lib/development-auth';
+import { protectedPath, signInPath } from '@/features/account/routes';
 
 export function proxy(request: NextRequest) {
+  const { pathname, search } = request.nextUrl;
+  if (!pathname.startsWith('/development')) {
+    if (
+      demoDisabled() &&
+      protectedPath(pathname) &&
+      !request.cookies.has('tp_access') &&
+      !request.cookies.has('tp_refresh')
+    ) {
+      const response = NextResponse.redirect(new URL(signInPath(pathname + search), request.url));
+      response.headers.set('Cache-Control', 'private, no-store');
+      return response;
+    }
+    return NextResponse.next();
+  }
   const status = protectedCatalogAccess(request.headers);
   const response =
     status === 200
@@ -18,4 +33,6 @@ export function proxy(request: NextRequest) {
   return response;
 }
 
-export const config = { matcher: '/development/:path*' };
+export const config = {
+  matcher: ['/development/:path*', '/account/:path*', '/assistant', '/tenders/:path*'],
+};

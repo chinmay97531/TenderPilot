@@ -1,3 +1,4 @@
+import { PageHeading } from '@/components/ui/workspace';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
@@ -42,7 +43,7 @@ export default async function ExtractedVersion({
       <Link href={'/' + base} className="text-primary">
         Document versions
       </Link>
-      <h1 className="text-3xl font-semibold">Extracted document</h1>
+      <PageHeading className="glass workspace-welcome" title="Extracted document" />
       {index && (
         <IndexPanel
           tender={id}
@@ -96,7 +97,13 @@ export default async function ExtractedVersion({
             {result.normalized_text || 'No extracted text for this page.'}
           </p>
           {result.tables.map((table, tableIndex) => (
-            <div className="overflow-auto" key={tableIndex}>
+            <div
+              className="glass-table"
+              tabIndex={0}
+              role="region"
+              aria-label="Extracted table"
+              key={tableIndex}
+            >
               <table className="w-full text-sm">
                 <caption className="text-left text-muted-foreground">
                   Table {tableIndex + 1} · Automated extraction. Check the original PDF.

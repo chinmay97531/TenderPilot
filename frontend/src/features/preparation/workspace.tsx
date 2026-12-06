@@ -35,7 +35,7 @@ const filters: Record<string, (task: Task) => boolean> = {
 
 function ProfileAndStatus({ value }: { value: Dashboard }) {
   return (
-    <section className="glass space-y-2 p-5">
+    <section className="glass tender-summary workspace-panel space-y-2">
       <h2 className="text-xl font-semibold">
         {readinessLabels[value.readiness.status] ?? display(value.readiness.status)}
       </h2>
@@ -43,6 +43,12 @@ function ProfileAndStatus({ value }: { value: Dashboard }) {
         {value.readiness.completed} of {value.readiness.mandatory} applicable mandatory tasks
         prepared
       </p>
+      <progress
+        className="onboarding-progress my-2"
+        aria-label="Mandatory checklist progress"
+        value={value.readiness.completed}
+        max={value.readiness.mandatory || 1}
+      />
       <p>
         Preparation progress is self-declared. Confirm the requirements and evidence before
         submitting a bid.
@@ -116,7 +122,7 @@ function Printable({ value, root }: { value: Dashboard; root: string }) {
         </button>
       </div>
       <ProfileAndStatus value={value} />
-      <section className="glass space-y-3 p-5">
+      <section className="glass workspace-panel space-y-3">
         <h2 className="text-xl font-semibold">Checklist and cited evidence</h2>
         <ul className="space-y-3">
           {value.tasks
@@ -134,7 +140,7 @@ function Printable({ value, root }: { value: Dashboard; root: string }) {
             ))}
         </ul>
       </section>
-      <section className="glass space-y-3 p-5">
+      <section className="glass workspace-panel space-y-3">
         <h2 className="text-xl font-semibold">Document register</h2>
         <ul className="space-y-2">
           {value.plan.documents.map((entry) => (
@@ -292,7 +298,7 @@ export function PreparationWorkspace({
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
       {!value ? (
-        <section className="glass space-y-3 p-5">
+        <section className="glass workspace-panel space-y-3">
           <h2 className="text-xl font-semibold">Start preparing</h2>
           {data?.deadline_passed ? (
             <p>The tender deadline has passed.</p>
@@ -322,7 +328,7 @@ export function PreparationWorkspace({
       ) : (
         <>
           <ProfileAndStatus value={value} />
-          <div className="flex flex-wrap gap-3 items-center">
+          <div className="glass flex flex-wrap items-center gap-2 p-2">
             <Link className="control" href={eligibility}>
               Review eligibility
             </Link>
@@ -404,7 +410,7 @@ export function PreparationWorkspace({
               </p>
             </details>
           )}
-          <section className="glass space-y-3 p-5">
+          <section className="glass workspace-panel space-y-3">
             <h2 className="text-xl font-semibold">Preparation checklist</h2>
             <div className="flex flex-wrap gap-3">
               <label>
@@ -493,7 +499,7 @@ export function PreparationWorkspace({
               </details>
             )}
           </section>
-          <section className="glass space-y-3 p-5">
+          <section className="glass workspace-panel space-y-3">
             <h2 className="text-xl font-semibold">Document preparation register</h2>
             <p>
               Track availability and your own evidence checks. Keep bidder documents in your own

@@ -59,6 +59,10 @@ cd backend
 .venv/bin/python -m app.modules.tender_documents retry --version VERSION_UUID
 .venv/bin/python -m app.modules.tender_documents reprocess --version VERSION_UUID
 # Only for an existing verified GeM reference and after authorization:
-.venv/bin/python -m app.modules.tender_documents acquire \
+FETCH_DATA=true .venv/bin/python -m app.modules.tender_documents acquire \
   --tender TENDER_UUID --document DOCUMENT_UUID --live-approved
 ```
+
+For a Celery acquisition, also set `GEM_LIVE_AUTHORIZED=true` in the CLI and
+worker environments and append `--queue`. Existing stored documents can be
+processed with `FETCH_DATA=false`. [Production scheduling](production-deployment.md)

@@ -1,3 +1,4 @@
+import { PageHeading } from '@/components/ui/workspace';
 import Link from 'next/link';
 import { buttonClass } from '@/components/ui/button';
 import { developmentClient } from '@/features/tenders/catalog-api';
@@ -120,7 +121,7 @@ export default async function Ingestion({ searchParams }: PageProps<'/developmen
 
   return (
     <main id="main-content" className="shell space-y-6 py-8">
-      <h1 className="text-3xl font-semibold">Ingestion history</h1>
+      <PageHeading className="glass workspace-welcome" title="Ingestion history" />
       <Suspense fallback={<p role="status">Loading document metrics…</p>}>
         <ProcessingMetrics />
       </Suspense>

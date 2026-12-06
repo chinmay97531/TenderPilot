@@ -119,7 +119,8 @@ snapshot. Other sources keep their own identities even when titles match.
 ## Bounded GeM runs and resumption
 
 `python -m app.modules.ingest_gem` reuses the source page ingestion service.
-The command requires explicit confirmation of automated listing access, caps
+The command requires `FETCH_DATA=true` and explicit confirmation of automated
+listing access. It caps
 each invocation at 10 pages and 100 records, and applies the request delay to
 session and listing requests. The record budget reserves a full page before
 a request. A remainder smaller than ten records is unused. Dry-run validates
@@ -133,10 +134,10 @@ run has its own ID and carries the original observation time, so records
 already seen in that scan count as duplicates when they reappear. Repeat
 imports with a new observation report unchanged records separately.
 The previous run ID and listing query are retained in the checkpoint. A
-database advisory lock permits one bounded GeM run at a time per configured
+transaction-scoped advisory lock permits one bounded GeM run at a time per configured
 database. Ctrl-C and SIGTERM finalize the run as interrupted when possible.
 After a hard stop, the last committed checkpoint remains usable once the
-database session releases its lock. A completed listing has no next page.
+database releases the transaction lock. A completed listing has no next page.
 
 The command stops on rate limits, access challenges, and persistent
 authorization or transport failures. It reuses the session handler's single

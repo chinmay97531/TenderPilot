@@ -27,7 +27,7 @@ const sections = [
   ['insights', 'AI insights'],
 ];
 
-const sectionClass = 'surface space-y-4 p-5 sm:p-7';
+const sectionClass = 'glass workspace-panel space-y-3';
 const linkStyle =
   'inline-flex min-h-11 items-center gap-2 font-medium text-primary hover:underline';
 
@@ -121,7 +121,7 @@ export async function TenderDetails({
           {tender.reference_number}
         </span>
       </nav>
-      <header className="glass space-y-3 p-5 sm:p-8">
+      <header className="glass tender-header space-y-3 p-5 sm:p-7">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <span className="rounded-md bg-muted px-2.5 py-1 font-mono text-sm text-primary break-all">
             {tender.source_name} · {tender.reference_number}
@@ -137,11 +137,26 @@ export async function TenderDetails({
             {[tender.organization, tender.department].filter(Boolean).join(' · ')}
           </p>
         )}
+        <div className="flex flex-wrap items-center gap-2">
+          {tender.closes_at && (
+            <p className="status-pill">
+              <CalendarClock size={14} aria-hidden="true" /> {closingDate(tender.closes_at)}
+            </p>
+          )}
+          {!development && (
+            <>
+              <TenderActions tender={tender.id} />
+              <Link className={buttonClass('secondary')} href={'/assistant?tender=' + tender.id}>
+                <Sparkles size={16} aria-hidden="true" /> Ask AI
+              </Link>
+            </>
+          )}
+        </div>
       </header>
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_17rem]">
         <aside
           aria-labelledby="submission"
-          className="glass-elevated p-5 sm:p-6 lg:sticky lg:top-24 lg:col-start-2 lg:row-start-1"
+          className="glass tender-summary p-4 sm:p-5 xl:sticky xl:top-[4.75rem] xl:col-start-2 xl:row-start-1"
         >
           <h2 id="submission" className="flex items-center gap-2 text-lg font-semibold">
             <CalendarClock size={20} className="text-primary" aria-hidden="true" />{' '}
@@ -196,8 +211,8 @@ export async function TenderDetails({
           </p>
         </aside>
 
-        <div className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-1">
-          <nav aria-label="On this page" className="surface flex flex-wrap gap-x-4 px-4">
+        <div className="min-w-0 space-y-4 xl:col-start-1 xl:row-start-1">
+          <nav aria-label="On this page" className="glass tender-section-nav flex gap-x-4 px-4">
             {sections
               .filter(([anchor]) => !demo || anchor !== 'insights')
               .map(([anchor, name]) => (
@@ -262,7 +277,6 @@ export async function TenderDetails({
                 </Link>
               </div>
             )}
-            {!development && <TenderActions tender={tender.id} />}
             <p className="leading-relaxed text-muted-foreground">
               {demo
                 ? 'Review fictional bid terms and assess the supplied bidder profile against reviewed PDF evidence.'
@@ -273,11 +287,12 @@ export async function TenderDetails({
             </a>
           </section>
           <section id="documents" className={sectionClass} aria-labelledby="documents-heading">
-            <h2 id="documents-heading" className="text-xl font-semibold">
+            <h2 id="documents-heading" className="flex items-center gap-2 text-lg font-semibold">
+              <FileText size={18} className="text-primary" aria-hidden="true" />
               {demo ? 'Synthetic evidence' : 'Official documents'}
             </h2>
             {tender.documents.length ? (
-              <ul className="divide-y divide-border">
+              <ul className="workspace-rows">
                 {tender.documents.map((doc) => (
                   <li key={doc.url}>
                     <a
@@ -322,7 +337,7 @@ export async function TenderDetails({
               Corrigenda and amendments
             </h2>
             {tender.corrigenda.length ? (
-              <ul className="divide-y divide-border">
+              <ul className="workspace-rows">
                 {tender.corrigenda.map((item) => (
                   <li key={item.url}>
                     <a

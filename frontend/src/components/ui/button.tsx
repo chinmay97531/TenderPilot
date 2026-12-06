@@ -12,7 +12,7 @@ const variants: Record<Variant, string> = {
 
 export function buttonClass(variant: Variant = 'secondary', className?: string) {
   return cn(
-    'inline-flex min-h-11 items-center justify-center gap-2 rounded-[var(--control-radius)] border px-4 text-sm font-medium transition-[background-color,filter] duration-[var(--motion-fast)] disabled:opacity-55',
+    'inline-flex min-h-11 items-center justify-center gap-2 rounded-[var(--control-radius)] border px-4 text-center text-sm font-medium transition-[background-color,filter] duration-[var(--motion-fast)] disabled:opacity-55',
     variants[variant],
     className,
   );

@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { DetailPending } from './detail-pending';
 import { CalendarClock, CircleCheck, CircleHelp, CircleOff, MapPin } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { TenderActions } from './tender-actions';
 import {
   closingDate,
   formatQuantity,
@@ -22,7 +23,7 @@ const statusStyles = {
 export function TenderStatus({ status }: { status: Tender['status'] }) {
   const { icon: Icon, className } = statusStyles[status];
   return (
-    <span className={cn('inline-flex items-center gap-1.5 text-sm font-medium', className)}>
+    <span className={cn('status-pill', className)}>
       <Icon size={15} aria-hidden="true" />
       {statusLabels[status]}
     </span>
@@ -70,7 +71,7 @@ export function TenderEntry({
   const remaining = remainingTime(tender);
   const kind = tenderKind(tender);
   return (
-    <li className={cn('min-w-0 p-5 sm:p-6', card && 'surface interactive')}>
+    <li className={cn('tender-entry min-w-0 p-4 sm:p-5', card && 'glass interactive')}>
       <div
         className={cn('grid gap-4', !card && 'lg:grid-cols-[minmax(0,1fr)_minmax(13rem,0.55fr)]')}
       >
@@ -79,7 +80,7 @@ export function TenderEntry({
             <span className="rounded-md border border-border bg-muted px-2 py-0.5 text-xs font-semibold text-primary">
               {tender.source_name}
             </span>
-            <span className="break-all font-mono text-xs text-muted-foreground">
+            <span className="break-words font-mono text-xs text-muted-foreground">
               {tender.reference_number}
             </span>
             {kind && (
@@ -113,6 +114,7 @@ export function TenderEntry({
             <MapPin size={15} aria-hidden="true" className="mt-0.5 shrink-0" />
             {disclosed([tender.city, tender.state].filter(Boolean).join(', '))}
           </p>
+          {tender.category && <p className="status-pill">{tender.category}</p>}
         </div>
         <div className={cn('space-y-3', !card && 'lg:border-l lg:border-border lg:pl-5')}>
           <TenderStatus status={tender.status} />
@@ -144,7 +146,7 @@ export function TenderEntry({
         </div>
       </div>
       {!compact && (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-sm">
+        <div className="mt-3 flex flex-col items-start gap-2 border-t border-border pt-3 text-sm sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <p className="text-muted-foreground">
             {tender.starts_at || tender.starts_on
               ? 'Starts ' +
@@ -152,7 +154,7 @@ export function TenderEntry({
               : tender.published_on
                 ? 'Published ' + publishedDate(tender.published_on)
                 : null}
-            {tender.category && <span className="block">{tender.category}</span>}
+
             {tender.quantity !== null && (
               <span className="block">Quantity {formatQuantity(tender.quantity)}</span>
             )}
@@ -170,6 +172,19 @@ export function TenderEntry({
           >
             View details <DetailPending />
           </Link>
+        </div>
+      )}
+      {!compact && base === '/tenders' && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <TenderActions tender={tender.id} recordView={false} />
+          <Link className="control" href={'/assistant?tender=' + tender.id}>
+            Ask AI
+          </Link>
+          {tender.status === 'active' && (
+            <Link className="control" href={base + '/' + tender.id + '/eligibility'}>
+              Assess eligibility
+            </Link>
+          )}
         </div>
       )}
     </li>

@@ -21,11 +21,12 @@ writes a temporary file, flushes it, and atomically links it into place. An
 interrupted import cannot create an acquired version in PostgreSQL. A failed
 database transaction can leave an unreferenced checksum object. Retention and
 garbage collection are manual and no originals are automatically removed.
-The storage abstraction keeps reads and writes behind the adapter. An S3
-adapter would need streaming object reads and a bounded staging file for the
-extractor.
+S3 uses immutable `pdf/v1/<sha256>.pdf` object keys, verifies SHA-256 and
+length on replay, and stages bounded, verified reads for extraction. Public
+access stays blocked at the bucket, and authenticated downloads of published
+versions use short-lived presigned URLs. Existing local keys remain readable.
 
-Remote acquisition requires an explicit approval flag and an existing verified
+Remote acquisition requires `FETCH_DATA=true`, explicit approval, and an existing verified
 reference associated with the supplied tender. This adapter accepts only an
 HTTPS GeM main-document path on the exact issuer host. It rejects redirects,
 non-PDF MIME types, excess size and incomplete files. The existing GeM
@@ -37,3 +38,6 @@ Keep the object directory outside public assets and deploy the API and worker
 with the same private storage location. Mount a persistent private directory at
 `/local-data` when using containers for the document pipeline. With the host
 virtual environment the default is the repository’s ignored `local-data/`.
+
+See the [production deployment guide](production-deployment.md) for AWS
+credentials, IAM scope, and backend process configuration.

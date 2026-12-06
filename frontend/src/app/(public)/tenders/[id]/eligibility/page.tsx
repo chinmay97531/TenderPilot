@@ -1,3 +1,4 @@
+import { PageHeading } from '@/components/ui/workspace';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
@@ -28,7 +29,7 @@ export default async function Eligibility({
       <Link href={'/tenders/' + tender.id} className="text-primary">
         Back to tender
       </Link>
-      <h1 className="text-3xl font-semibold">{tender.title}</h1>
+      <PageHeading className="glass workspace-welcome" title={tender.title} />
       <EligibilityPanel tender={id.data} version={wanted.success ? wanted.data : undefined} />
     </main>
   );

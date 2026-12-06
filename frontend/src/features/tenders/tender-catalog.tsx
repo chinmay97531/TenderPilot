@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { LayoutGrid, List, Search, X } from 'lucide-react';
+import { PageHeading } from '@/components/ui/workspace';
 import { buttonClass } from '@/components/ui/button';
 import { TenderFilters, fields, selects } from '@/features/tenders/filters';
 import { catalogHref, catalogLocation } from '@/features/tenders/catalog-navigation';
@@ -37,23 +38,24 @@ export async function TenderCatalog({
   const removable = (key: string) => href(filters, view, { [key]: null, page: null });
 
   return (
-    <main id="main-content" className="shell space-y-6 pt-10 pb-14">
-      <header>
-        <h1 className="text-[clamp(2rem,5vw,2.5rem)] font-semibold tracking-tight">
-          {demo
+    <main id="main-content" className="shell space-y-4 pt-6 pb-16">
+      <PageHeading
+        className="glass workspace-welcome"
+        title={
+          demo
             ? 'Synthetic tender catalog'
             : development
               ? 'Development tender catalog'
-              : 'Explore tenders'}
-        </h1>
-        <p className="mt-1.5 max-w-2xl text-muted-foreground">
-          {demo
+              : 'Explore tenders'
+        }
+        description={
+          demo
             ? 'Search fictional procurement notices for the judge walkthrough.'
             : development
-              ? 'Search stored procurement notices by keyword, reference, or deadline.'
-              : 'Search published Indian procurement notices by keyword, reference, or deadline.'}
-        </p>
-      </header>
+              ? 'Search stored notices by keyword, reference, or deadline.'
+              : 'Search published Indian procurement notices by keyword, reference, or deadline.'
+        }
+      />
       <CatalogSearch
         filters={filters.toString()}
         view={view}
@@ -61,9 +63,9 @@ export async function TenderCatalog({
         key={href(filters, view, { q: null, page: null })}
       />
 
-      <div className="grid gap-5 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-7">
+      <div className="catalog-layout grid gap-4 xl:grid-cols-[14.5rem_minmax(0,1fr)]">
         <TenderFilters key={filters.toString()} values={filters} view={view} base={base} />
-        <section aria-label="Search results" className="min-w-0 space-y-4">
+        <section id="catalog-results" aria-label="Search results" className="min-w-0 space-y-4">
           {active.length > 0 && (
             <div className="flex flex-wrap items-center gap-2" aria-label="Applied filters">
               {active.map(([key, value]) => {
@@ -134,7 +136,7 @@ export async function TenderCatalog({
             (result.items.length ? (
               <ul
                 className={
-                  view === 'cards' ? 'grid gap-4 md:grid-cols-2' : 'surface divide-y divide-border'
+                  view === 'cards' ? 'catalog-cards grid gap-3' : 'surface divide-y divide-border'
                 }
               >
                 {result.items.map((item) => (
@@ -142,7 +144,7 @@ export async function TenderCatalog({
                 ))}
               </ul>
             ) : (
-              <div className="surface p-7">
+              <div className="glass catalog-empty p-6">
                 <Search size={24} className="mb-3 text-primary" aria-hidden="true" />
                 <h2 className="text-lg font-semibold">
                   {result.total ? 'No tenders on this page' : 'No tenders found'}
@@ -166,12 +168,14 @@ export async function TenderCatalog({
               (result.page < 5000 && result.page * result.page_size < result.total)) && (
               <nav
                 aria-label="Tender results pages"
-                className="flex flex-wrap items-center gap-3 py-2"
+                className="glass flex flex-wrap items-center justify-center gap-3 p-2"
               >
                 {result.page > 1 && (
                   <Link
                     className={buttonClass()}
-                    href={href(filters, view, { page: String(result.page - 1) })}
+                    href={
+                      href(filters, view, { page: String(result.page - 1) }) + '#catalog-results'
+                    }
                   >
                     Previous page
                   </Link>
@@ -180,7 +184,9 @@ export async function TenderCatalog({
                 {result.page < 5000 && result.page * result.page_size < result.total && (
                   <Link
                     className={buttonClass()}
-                    href={href(filters, view, { page: String(result.page + 1) })}
+                    href={
+                      href(filters, view, { page: String(result.page + 1) }) + '#catalog-results'
+                    }
                   >
                     Next page
                   </Link>

@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
 import type { ReactNode } from 'react';
 import { AppProviders } from '@/providers/app-providers';
@@ -22,6 +22,12 @@ const mono = localFont({
 export const metadata: Metadata = {
   title: 'TenderPilot',
   description: 'An AI-powered platform for government tender discovery and procurement assistance.',
+};
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  interactiveWidget: 'resizes-content',
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

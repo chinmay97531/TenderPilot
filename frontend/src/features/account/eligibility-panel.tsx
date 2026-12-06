@@ -181,18 +181,10 @@ export function EligibilityPanel({ tender, version }: { tender: string; version?
           application preparation.
         </p>
         <div className="flex gap-3 text-primary">
-          <Link
-            href={
-              '/account/login?next=' + encodeURIComponent('/tenders/' + tender + '/eligibility')
-            }
-          >
+          <Link href={'/sign-in?next=' + encodeURIComponent('/tenders/' + tender + '/eligibility')}>
             Sign in
           </Link>
-          <Link
-            href={
-              '/account/register?next=' + encodeURIComponent('/tenders/' + tender + '/eligibility')
-            }
-          >
+          <Link href={'/sign-up?next=' + encodeURIComponent('/tenders/' + tender + '/eligibility')}>
             Create an account
           </Link>
         </div>
@@ -242,7 +234,7 @@ export function EligibilityPanel({ tender, version }: { tender: string; version?
       </div>
       {row && (
         <>
-          <div className="surface space-y-2 p-4">
+          <div className="glass tender-summary workspace-panel space-y-2">
             <h3 className="text-xl font-semibold">{label(row.result.overall)}</h3>
             {row.stale && (
               <p role="status">
@@ -287,10 +279,15 @@ export function EligibilityPanel({ tender, version }: { tender: string; version?
                     !['satisfied', 'not_applicable', 'exempted'].includes(item.status),
                 )
                 .map((item) => (
-                  <article className="surface space-y-2 p-4" key={item.id}>
+                  <article
+                    className="glass workspace-panel eligibility-finding space-y-2"
+                    data-outcome={item.status}
+                    key={item.id}
+                  >
                     <h3 className="font-semibold">{item.title}</h3>
                     <p className="text-sm">
-                      {label(item.category)} · {label(item.classification)} · {label(item.status)}
+                      {label(item.category)} · {label(item.classification)}{' '}
+                      <span className="status-pill">{label(item.status)}</span>
                     </p>
                     {item.required && <p>Requirement: {item.required}</p>}
                     {item.declared && <p>Self-declared value: {item.declared}</p>}

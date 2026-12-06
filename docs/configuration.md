@@ -1,7 +1,8 @@
 # TenderPilot configuration
 
-The root Compose template contains one setting. The backend template contains six
-settings. The frontend template contains one public setting. `make setup` creates
+The root Compose template configures the local database password. The backend
+example covers local defaults and hosted service settings. The frontend has one
+public API address and an optional server-only upstream. `make setup` creates
 missing local files and fills the local database URL when it can generate matching
 credentials. Existing environment files are preserved.
 
@@ -32,7 +33,7 @@ hosted Redis endpoints require authenticated `rediss://` with certificate
 and hostname checks. Loopback-only verification and the isolated demo's
 private container network are documented exceptions, not hosted defaults.
 The [Neon release runbook](architecture/neon-release.md) covers the migration
-role and the [deployment guide](architecture/deployment.md) covers startup.
+role and the [production deployment guide](architecture/production-deployment.md) covers startup.
 
 ## Optional deployment overrides
 
@@ -60,8 +61,10 @@ A JSON array is required for list values.
 | `AUTH_ACCESS_SECONDS`, `AUTH_SESSION_DAYS` | 900, 30 | Access token lifetime 60–1800 seconds and session lifetime 1–90 days. |
 | `AUTH_DEV_OUTBOX` | false | Boolean for the local development account outbox. |
 | `DEV_CATALOG_ENABLED`, `DEV_CATALOG_TOKEN` | false, unset | Loopback preview in development with a shared server-side lowercase hex token of 32 random bytes. |
+| `FETCH_DATA`, `GEM_LIVE_AUTHORIZED` | false, false | Source-fetch kill switch and explicit approval for automated GeM jobs. Stored-document processing is independent. |
 | `GEM_SNAPSHOT_PATH`, `GEM_SYNC_INTERVAL_SECONDS` | Unset, 0 | Operator-supplied snapshot file and nonnegative scheduling interval. Zero disables scheduling. |
-| `STORAGE_BACKEND`, `AWS_REGION`, `AWS_S3_BUCKET` | `local`, unset, unset | `local` or `s3`, with a region and bucket for configured S3 storage. |
+| `STORAGE_BACKEND`, `AWS_REGION`, `S3_BUCKET_NAME` | `local`, unset, unset | `local` or `s3`, with a region and bucket for configured S3 storage. `AWS_S3_BUCKET` is the legacy bucket alias. |
+| `S3_PRESIGNED_URL_EXPIRY` | 300 | Authorized download lifetime in seconds, range 30–900. |
 | `DOCUMENT_STORAGE_PATH` | Application local-data directory | Optional path within ignored local storage. |
 | `DOCUMENT_MAX_BYTES`, `DOCUMENT_MAX_PAGES` | 20 MiB, 150 | File size 1 KiB–100 MiB and 1–1000 pages. |
 | `DOCUMENT_TIMEOUT_SECONDS`, `DOCUMENT_MEMORY_MB` | 60, 512 | 5–600 seconds and 128–4096 MiB. |

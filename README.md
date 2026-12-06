@@ -14,6 +14,7 @@ to be prepared when the notice changes.
 | [Architecture diagrams](docs/competition/architecture.md) | System boundaries and the document, decision and alert flows |
 | [Developer runbook](docs/development.md) | Setup, local data, API, migrations, workers and troubleshooting |
 | [Full-stack user journey](docs/architecture/full-stack-user-journey.md) | Google sign-in, published sources, the catalog assistant and account workflows |
+| [Production deployment](docs/architecture/production-deployment.md) | Vercel, independent backend processes, private S3, gated source acquisition, and operating costs |
 | [Final repository audit](docs/architecture/final-repository-audit.md) | Cleanup, migration rehearsal, release verification and remaining issues |
 
 Codex is TenderPilot’s sole AI coding agent for current development. Historical
@@ -57,13 +58,21 @@ Run `make backend` and `make frontend` in separate terminals. Start
 `http://localhost:3000` and the API docs at `http://localhost:8000/docs`.
 Use isolated local settings for migrations.
 
+The application opens at sign-in for visitors and routes signed-in accounts
+to their workspace. New accounts complete business onboarding. The product
+overview remains available at `/about`, and published tenders at `/tenders`.
+Open the assistant from its launcher or use the full-screen view at `/assistant`.
+
 ## Stack, tests and configuration
 
 Next.js and TypeScript serve the frontend. FastAPI and SQLAlchemy serve the
 API. PostgreSQL and pgvector store catalog, account and document data. Valkey
 backs caching, limits and Celery. Celery workers and Beat process scheduled
 work. PydanticAI orchestrates the assistant. Gemini is optional, authorized
-separately, and configured only on the backend.
+separately, and configured only on the backend. The assistant requires both
+`ASSISTANT_ENABLED` and `RAG_ENABLED` plus the Gemini data permissions.
+Use the [production environment example](backend/production.env.example) for
+the deployed backend.
 
 ```sh
 make test

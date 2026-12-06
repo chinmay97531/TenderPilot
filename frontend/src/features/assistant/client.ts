@@ -73,15 +73,24 @@ export type Message = z.output<typeof messageSchema>;
 export type Answer = z.output<typeof answerSchema>;
 
 export class AssistantError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    readonly reason?: string,
+  ) {
     super(
-      status === 429
-        ? 'The request limit was reached. Try again later.'
-        : status === 409
-          ? 'This conversation is busy or has reached its limit.'
-          : status === 503
-            ? 'The AI provider is currently unavailable.'
-            : 'The assistant could not complete the request.',
+      reason === 'disabled'
+        ? 'The tender assistant is disabled in this environment.'
+        : reason === 'provider_not_configured'
+          ? 'The tender assistant is enabled, but its AI provider setup is incomplete.'
+          : reason === 'provider_rate_limited'
+            ? 'The AI provider quota has been reached. Try again after it resets.'
+            : status === 429
+              ? 'The request limit was reached. Try again later.'
+              : status === 409
+                ? 'This conversation is busy or has reached its limit.'
+                : status === 503
+                  ? 'The AI provider is currently unavailable.'
+                  : 'The assistant could not complete the request.',
     );
   }
 }
@@ -95,7 +104,11 @@ export async function assistantRequest(base: string, path: string, init?: Reques
     });
     response = await fetch(base + path, request);
   }
-  if (!response.ok) throw new AssistantError(response.status);
+  if (!response.ok)
+    throw new AssistantError(
+      response.status,
+      response.headers.get('X-TenderPilot-Assistant-State') ?? undefined,
+    );
   return response;
 }
 
@@ -133,9 +146,9 @@ export async function streamAnswer(response: Response, onProgress: () => void): 
           const failure = z
             .object({ code: z.string() })
             .safeParse(JSON.parse(frame.slice(failureEvent.length)));
-          throw new AssistantError(
-            failure.success && failure.data.code === 'provider_rate_limited' ? 429 : 502,
-          );
+          if (failure.success && failure.data.code === 'provider_rate_limited')
+            throw new AssistantError(429, 'provider_rate_limited');
+          throw new AssistantError(502);
         }
         end = buffer.indexOf('\n\n');
       }

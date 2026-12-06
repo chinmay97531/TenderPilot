@@ -1,7 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import Markdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import { ArrowUp, Files, History, Maximize2, Minus, Plus, Sparkles, Square, X } from 'lucide-react';
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
+import { accountRequest } from '@/features/account/client';
+import { signInPath } from '@/features/account/routes';
+import type { UserAccount } from '@/features/account/types';
+import { useAssistantSession } from './session';
 import { ScopePicker, type Scope } from './scope-picker';
 import { z } from 'zod';
 import {
@@ -17,6 +24,29 @@ import {
   type Message,
 } from './client';
 
+const historyMedia = '(min-width: 900px)';
+function subscribeToWideScreen(update: () => void) {
+  if (!window.matchMedia) return () => undefined;
+  const media = window.matchMedia(historyMedia);
+  media.addEventListener('change', update);
+  return () => media.removeEventListener('change', update);
+}
+function wideScreen() {
+  return window.matchMedia?.(historyMedia).matches ?? false;
+}
+function narrowServerScreen() {
+  return false;
+}
+
+const catalogSuggestions = [
+  'Find tenders relevant to my business.',
+  'Compare selected tenders.',
+  'Explain eligibility requirements.',
+  'Find tenders with EMD exemptions.',
+  'What documents do I need to apply?',
+  'Show upcoming tender deadlines.',
+];
+
 const suggested = [
   'Summarize this tender.',
   'What are the eligibility requirements?',
@@ -25,6 +55,77 @@ const suggested = [
   'What are the major risks?',
   'Can a new business participate?',
 ];
+
+function citationHref(tender: string, citation: Answer['citations'][number]) {
+  const id = tender || citation.tender_id;
+  if (!id) return undefined;
+  return (
+    (tender ? '/development/tenders/' : '/tenders/') +
+    id +
+    '/documents/' +
+    citation.document_id +
+    '/' +
+    citation.version_id +
+    '?page=' +
+    citation.page_start
+  );
+}
+
+function EvidencePanel({
+  sources,
+  tender,
+  close,
+}: {
+  sources: Answer['citations'];
+  tender: string;
+  close: () => void;
+}) {
+  return (
+    <aside className="assistant-evidence" aria-label="Supporting evidence">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="font-semibold">Supporting evidence</h3>
+        <button
+          type="button"
+          className="assistant-icon-button"
+          aria-label="Hide evidence"
+          onClick={close}
+        >
+          <X size={17} aria-hidden="true" />
+        </button>
+      </div>
+      {!sources.length && (
+        <p className="workspace-empty">Sources from your latest answer will appear here.</p>
+      )}
+      <ul className="assistant-citations">
+        {sources.map((citation) => {
+          const href = citationHref(tender, citation);
+          return (
+            <li key={citation.id} className="assistant-source">
+              <p className="font-medium">{citation.tender_reference ?? citation.tender_title}</p>
+              {href ? (
+                <Link className="text-primary underline" href={href}>
+                  {citation.document_name}
+                </Link>
+              ) : (
+                <p>{citation.document_name}</p>
+              )}
+              <p className="mt-1 text-muted-foreground">
+                Page {citation.page_start}
+                {citation.version_number ? ' · Version ' + citation.version_number : ''}
+              </p>
+              {citation.passage && (
+                <details>
+                  <summary>Read excerpt</summary>
+                  <blockquote>{citation.passage}</blockquote>
+                </details>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </aside>
+  );
+}
 
 export function AnswerView({ answer, tender }: { answer: Answer; tender: string }) {
   const [copied, setCopied] = useState('');
@@ -37,9 +138,56 @@ export function AnswerView({ answer, tender }: { answer: Answer; tender: string 
     ['Deadlines', answer.deadlines],
   ] as const;
   return (
-    <section className="space-y-3">
-      <p className="font-semibold capitalize">{answer.status.replaceAll('_', ' ')}</p>
-      <p>{answer.answer}</p>
+    <section className="assistant-answer">
+      {answer.status !== 'answered' && (
+        <p className="assistant-warning">{answer.status.replaceAll('_', ' ')}</p>
+      )}
+      <div className="space-y-2 break-words [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5">
+        <Markdown
+          skipHtml
+          remarkPlugins={[remarkGfm]}
+          components={{
+            table: ({ children }) => (
+              <div
+                className="assistant-table glass-table"
+                tabIndex={0}
+                role="region"
+                aria-label="Answer table"
+              >
+                <table>{children}</table>
+              </div>
+            ),
+          }}
+          allowedElements={[
+            'p',
+            'h1',
+            'h2',
+            'h3',
+            'h4',
+            'h5',
+            'h6',
+            'table',
+            'thead',
+            'tbody',
+            'tr',
+            'th',
+            'td',
+            'del',
+            'strong',
+            'em',
+            'ol',
+            'ul',
+            'li',
+            'code',
+            'pre',
+            'blockquote',
+            'br',
+          ]}
+          unwrapDisallowed
+        >
+          {answer.answer}
+        </Markdown>
+      </div>
       {!!answer.opportunities?.length && (
         <ul className="space-y-2" aria-label="Catalog results">
           {answer.opportunities.map((item) => (
@@ -74,7 +222,7 @@ export function AnswerView({ answer, tender }: { answer: Answer; tender: string 
           ),
       )}
       {comparison && (
-        <div className="overflow-x-auto">
+        <div className="glass-table" tabIndex={0} role="region" aria-label="Evidence comparison">
           <table className="w-full text-left text-sm">
             <caption className="text-left font-medium">Evidence by tender</caption>
             <thead>
@@ -101,30 +249,40 @@ export function AnswerView({ answer, tender }: { answer: Answer; tender: string 
       {answer.missing.length > 0 && <p>Missing evidence · {answer.missing.join(', ')}</p>}
       {answer.conflicts.length > 0 && <p>Conflicting clauses · {answer.conflicts.join(', ')}</p>}
       {answer.citations.length > 0 && (
-        <ul aria-label="Source citations" className="space-y-1">
+        <ul aria-label="Source citations" className="assistant-citations">
           {answer.citations.map((citation) => (
-            <li key={citation.id}>
-              <Link
-                className="text-primary underline"
-                href={
-                  (tender ? '/development/tenders/' : '/tenders/') +
-                  (tender || citation.tender_id) +
-                  '/documents/' +
-                  citation.document_id +
-                  '/' +
-                  citation.version_id +
-                  '?page=' +
-                  citation.page_start
-                }
-              >
-                [{citation.id}] {citation.tender_title && citation.tender_title + ' · '}
-                {citation.tender_reference && citation.tender_reference + ' · '}
-                {citation.document_name} · {citation.document_type} · Page {citation.page_start}
-                {citation.page_end > citation.page_start ? '–' + citation.page_end : ''}
-                {citation.version_number && ' · Version ' + citation.version_number}
-                {citation.section && ' · ' + citation.section}
-                {citation.outdated && ' · Superseded version'}
-              </Link>
+            <li className="assistant-source" key={citation.id}>
+              {(() => {
+                const href = citationHref(tender, citation);
+                const title = [
+                  '[' + citation.id + ']',
+                  citation.tender_title,
+                  citation.tender_reference,
+                  citation.document_name,
+                  citation.document_type,
+                  'Page ' +
+                    citation.page_start +
+                    (citation.page_end > citation.page_start ? '–' + citation.page_end : ''),
+                  citation.version_number ? 'Version ' + citation.version_number : null,
+                  citation.section,
+                  citation.outdated ? 'Superseded version' : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ');
+                return href ? (
+                  <Link className="text-primary underline" href={href}>
+                    {title}
+                  </Link>
+                ) : (
+                  <p>{title}</p>
+                );
+              })()}
+              {citation.passage && (
+                <details>
+                  <summary>Supporting excerpt</summary>
+                  <blockquote>{citation.passage}</blockquote>
+                </details>
+              )}
             </li>
           ))}
         </ul>
@@ -181,17 +339,25 @@ export function TenderChat({
   catalog = false,
   current = null,
   prepare = false,
+  variant = 'inline',
+  dismiss,
 }: {
   tender: string;
   explain?: boolean;
   catalog?: boolean;
   current?: string | null;
   prepare?: boolean;
+  variant?: 'inline' | 'page' | 'panel';
+  dismiss?: () => void;
 }) {
   const base = catalog
     ? '/api/workspace/assistant/'
     : '/development/tenders/' + tender + '/assistant/data/';
-  const [selection, setSelection] = useState<Scope | null>(null);
+  const shared = useAssistantSession();
+  const preferred = useRef(catalog ? shared?.active : '');
+  const [selection, setSelection] = useState<Scope | null>(
+    shared?.source === current ? shared.scope : null,
+  );
   const scope = selection?.mode === 'current' && !current ? null : selection;
   const activeScope: Scope =
     scope?.mode === 'current' && current
@@ -225,11 +391,58 @@ export function TenderChat({
   const [progress, setProgress] = useState(false);
   const [title, setTitle] = useState('');
   const [page, setPage] = useState(0);
+  const [historyOverride, setHistoryOpen] = useState<boolean | null>(null);
+  const wide = useSyncExternalStore(subscribeToWideScreen, wideScreen, narrowServerScreen);
+  const historyOpen = historyOverride ?? (variant !== 'panel' && wide);
+  const [evidenceOpen, setEvidenceOpen] = useState(false);
+  const [historySearch, setHistorySearch] = useState('');
+  const [historyOffset, setHistoryOffset] = useState(0);
+  const [historyHasMore, setHistoryHasMore] = useState(false);
+  const [name, setName] = useState('');
+  const transcript = useRef<HTMLDivElement>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
+  const nearEnd = useRef(true);
   const controller = useRef<AbortController | null>(null);
 
-  function handle(problem: unknown) {
+  useEffect(() => {
+    if (!catalog || !status?.enabled) return;
+    let mounted = true;
+    void accountRequest<UserAccount>('auth/me', 'GET', undefined, false)
+      .then((user) => {
+        if (mounted) setName(user.full_name.trim().split(/\s+/)[0]);
+      })
+      .catch(() => undefined);
+    return () => {
+      mounted = false;
+    };
+  }, [catalog, status?.enabled]);
+
+  useEffect(() => {
+    const scroller = transcript.current;
+    if (!scroller || !nearEnd.current) return;
+    const last = scroller.querySelector('.assistant-message:last-child');
+    if (last && last.getBoundingClientRect().height > scroller.clientHeight * 0.85) {
+      scroller.scrollTop +=
+        last.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 16;
+    } else {
+      scroller.scrollTop = scroller.scrollHeight;
+    }
+  }, [messages, progress, prompt, answer]);
+
+  useEffect(() => {
+    if (composer.current) {
+      composer.current.style.height = 'auto';
+      composer.current.style.height = Math.min(composer.current.scrollHeight, 148) + 'px';
+    }
+  }, [draft, status]);
+
+  function handle(problem: unknown, opening = false) {
     if (problem instanceof AssistantError && problem.status === 401) setSignIn(true);
-    else if (problem instanceof AssistantError && problem.status === 404) setOffline(true);
+    else if (problem instanceof AssistantError && problem.reason === 'disabled') {
+      setError(problem.message);
+      setOffline(true);
+    } else if (problem instanceof AssistantError && problem.status === 404 && opening)
+      setOffline(true);
     else
       setError(
         problem instanceof AssistantError ? problem.message : 'The assistant is unavailable.',
@@ -241,16 +454,27 @@ export function TenderChat({
     async function initialize() {
       try {
         const result = await assistantRequest(base, 'status', { signal: cancel.signal });
-        setStatus(statusSchema.parse(await result.json()));
+        const availability = statusSchema.parse(await result.json());
+        if (cancel.signal.aborted) return;
+        setStatus(availability);
+        if (!availability.enabled) {
+          setOffline(true);
+          return;
+        }
         const records = await assistantRequest(base, 'conversations', { signal: cancel.signal });
         const history = z.array(conversationSchema).parse(await records.json());
+        if (cancel.signal.aborted) return;
         setList(history);
-        if (catalog && history[0]) {
-          setActive(history[0].id);
-          setTitle(history[0].title);
+        setHistoryHasMore(history.length === 25);
+        if (catalog) {
+          const remembered = history.find((entry) => entry.id === preferred.current);
+          if (remembered) {
+            setActive(remembered.id);
+            setTitle(remembered.title);
+          }
         }
       } catch (problem) {
-        if (!cancel.signal.aborted) handle(problem);
+        if (!cancel.signal.aborted) handle(problem, true);
       }
     }
     void initialize();
@@ -270,7 +494,8 @@ export function TenderChat({
           'conversations/' + active + '/messages?offset=' + page * 40,
           { signal: cancel.signal },
         );
-        setMessages(z.array(messageSchema).parse(await response.json()));
+        const records = z.array(messageSchema).parse(await response.json());
+        if (!cancel.signal.aborted) setMessages(records);
       } catch (problem) {
         if (!cancel.signal.aborted) handle(problem);
       }
@@ -281,6 +506,9 @@ export function TenderChat({
 
   function select(id: string) {
     setActive(id);
+    if (catalog) shared?.setActive(id);
+    setError('');
+    nearEnd.current = true;
     setPage(0);
     setMessages([]);
     setAnswer(null);
@@ -288,8 +516,11 @@ export function TenderChat({
     setTitle(list.find((item) => item.id === id)?.title ?? '');
   }
 
-  async function create() {
-    const response = await assistantRequest(base, 'conversations', jsonRequest('POST', {}));
+  async function create(signal?: AbortSignal) {
+    const response = await assistantRequest(base, 'conversations', {
+      ...jsonRequest('POST', {}),
+      signal,
+    });
     const entry = conversationSchema.parse(await response.json());
     setList((existing) => [entry, ...existing]);
     select(entry.id);
@@ -298,7 +529,10 @@ export function TenderChat({
   }
 
   async function edit(remove: boolean) {
-    if (!active) return;
+    if (!active || busy) return;
+    if (remove && !window.confirm('Delete this conversation?')) return;
+    setBusy(true);
+    setError('');
     try {
       const response = await assistantRequest(
         base,
@@ -314,6 +548,24 @@ export function TenderChat({
       }
     } catch (problem) {
       handle(problem);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function loadMoreHistory() {
+    try {
+      const offset = historyOffset + 25;
+      const result = await assistantRequest(base, 'conversations?offset=' + offset);
+      const entries = z.array(conversationSchema).parse(await result.json());
+      setHistoryHasMore(entries.length === 25);
+      setHistoryOffset(offset);
+      setList((existing) => [
+        ...existing,
+        ...entries.filter((entry) => !existing.some((item) => item.id === entry.id)),
+      ]);
+    } catch (problem) {
+      handle(problem);
     }
   }
 
@@ -321,6 +573,8 @@ export function TenderChat({
     event.preventDefault();
     if (busy || draft.trim().length < 2 || (catalog && !scopeReady)) return;
     const question = draft.trim();
+    setPage(0);
+    nearEnd.current = true;
     const cancel = new AbortController();
     controller.current = cancel;
     setBusy(true);
@@ -329,10 +583,21 @@ export function TenderChat({
     setPrompt(question);
     setProgress(false);
     try {
-      const id = active || (await create());
+      const id = active || (await create(cancel.signal));
       setPrompt(question);
       const response = await assistantRequest(base, 'conversations/' + id + '/messages', {
-        ...jsonRequest('POST', { question, ...(catalog ? { scope: activeScope } : {}) }),
+        ...jsonRequest('POST', {
+          question,
+          ...(catalog
+            ? {
+                scope: {
+                  mode: activeScope.mode,
+                  tender_ids: activeScope.tender_ids,
+                  document_ids: activeScope.document_ids,
+                },
+              }
+            : {}),
+        }),
         signal: cancel.signal,
       });
       const result = await streamAnswer(response, () => setProgress(true));
@@ -354,176 +619,414 @@ export function TenderChat({
     }
   }
 
-  if (signIn)
-    return (
-      <p className="glass p-5">
-        Sign in to open your private conversations.{' '}
-        <Link
-          className="text-primary underline"
-          href={
-            '/account/login?next=' +
-            encodeURIComponent(
-              catalog
-                ? '/assistant' + (current ? '?tender=' + current : '')
-                : '/development/tenders/' + tender + '/assistant',
-            )
-          }
-        >
-          Sign in
-        </Link>
-      </p>
-    );
-  if (offline)
-    return <p className="glass p-5">The tender assistant is disabled or unavailable here.</p>;
-  if (!status)
-    return <p role={error ? 'alert' : 'status'}>{error || 'Checking assistant availability…'}</p>;
+  const destination = catalog
+    ? '/assistant' + (current ? '?tender=' + current : '')
+    : '/development/tenders/' + tender + '/assistant';
+  const fullHref = destination;
+  const panel = variant === 'panel';
+  const citations =
+    (answer ?? [...messages].reverse().find((message) => message.answer)?.answer)?.citations ?? [];
+  if (signIn && catalog && !panel) return <SignInRedirect next={destination} />;
+  const availability = signIn ? (
+    <p>
+      Sign in to open your private conversations.{' '}
+      <Link className="text-primary underline" href={signInPath(destination)}>
+        Sign in
+      </Link>
+    </p>
+  ) : offline ? (
+    <p role="status">{error || 'The tender assistant is disabled or unavailable here.'}</p>
+  ) : !status ? (
+    <p role={error ? 'alert' : 'status'}>{error || 'Checking assistant availability…'}</p>
+  ) : null;
+
   return (
-    <div className="grid gap-5 lg:grid-cols-[16rem_1fr]">
-      <aside className="glass h-fit space-y-3 p-4">
-        <h2 className="font-semibold">Conversations</h2>
-        <button className="control" disabled={busy} onClick={() => void create().catch(handle)}>
-          New conversation
-        </button>
-        <ul className="space-y-2">
-          {list.map((entry) => (
-            <li key={entry.id}>
+    <div className={'assistant-workspace assistant-' + variant}>
+      <header className="assistant-header">
+        <div className="assistant-identity">
+          <span className="assistant-emblem">
+            <Sparkles size={20} aria-hidden="true" />
+          </span>
+          <div>
+            <h2>TenderPilot AI</h2>
+            {status?.mode === 'mock' && <p>Offline demonstration</p>}
+          </div>
+        </div>
+        <div className="assistant-tools">
+          {!availability && (
+            <>
               <button
-                className="break-words text-left underline"
+                type="button"
+                className="assistant-icon-button"
+                title="New conversation"
+                aria-label="New conversation"
                 disabled={busy}
-                aria-current={entry.id === active ? 'true' : undefined}
-                onClick={() => select(entry.id)}
+                onClick={() => {
+                  select('');
+                  setDraft('');
+                  setHistorySearch('');
+                  composer.current?.focus();
+                }}
               >
-                {entry.title}
+                <Plus size={18} aria-hidden="true" />
               </button>
-            </li>
-          ))}
-        </ul>
-        {active && (
-          <div className="space-y-2">
-            <label className="block">
-              Conversation title
-              <input
-                className="control w-full"
-                maxLength={100}
-                value={title}
-                onChange={(event) => setTitle(event.target.value)}
-              />
-            </label>
-            <div className="flex flex-wrap gap-2">
               <button
-                className="control"
-                disabled={busy || !title.trim()}
-                onClick={() => void edit(false)}
+                type="button"
+                className="assistant-icon-button"
+                title="Conversation history"
+                aria-label="Conversation history"
+                aria-expanded={historyOpen}
+                disabled={busy}
+                onClick={() => {
+                  if (!wide) setEvidenceOpen(false);
+                  setHistoryOpen(!historyOpen);
+                }}
               >
-                Rename
+                <History size={18} aria-hidden="true" />
               </button>
-              <button className="control" disabled={busy} onClick={() => void edit(true)}>
-                Delete
+            </>
+          )}
+          {!availability && variant === 'page' && (
+            <button
+              type="button"
+              className="assistant-icon-button"
+              title="Supporting evidence"
+              aria-label="Supporting evidence"
+              aria-expanded={evidenceOpen}
+              onClick={() => {
+                if (!wide) setHistoryOpen(false);
+                setEvidenceOpen(!evidenceOpen);
+              }}
+            >
+              <Files size={18} aria-hidden="true" />
+            </button>
+          )}
+          {panel && (
+            <>
+              <Link
+                className="assistant-icon-button"
+                href={fullHref}
+                title="Full screen"
+                aria-label="Full screen"
+                aria-disabled={busy}
+                onClick={(event) => {
+                  if (busy) event.preventDefault();
+                  else dismiss?.();
+                }}
+              >
+                <Maximize2 size={17} aria-hidden="true" />
+              </Link>
+              <button
+                type="button"
+                className="assistant-icon-button"
+                onClick={dismiss}
+                title="Minimize"
+                aria-label="Minimize"
+              >
+                <Minus size={19} aria-hidden="true" />
               </button>
-            </div>
-          </div>
-        )}
-      </aside>
-      <section className="glass min-w-0 space-y-5 p-4 sm:p-6">
-        {status.mode === 'mock' && (
-          <p className="text-sm text-muted-foreground">
-            Offline demonstration · deterministic evidence selection
-          </p>
-        )}
-        <p role="status">
-          {status.documents_ready
-            ? 'Current documents indexed'
-            : 'Documents are not ready for search'}
-        </p>
-        {active && (page > 0 || messages.length === 40) && (
-          <div className="flex gap-2">
-            <button
-              disabled={busy || page === 0}
-              className="control"
-              onClick={() => setPage(page - 1)}
-            >
-              Newer messages
-            </button>
-            <button
-              disabled={busy || messages.length < 40}
-              className="control"
-              onClick={() => setPage(page + 1)}
-            >
-              Older messages
-            </button>
-          </div>
-        )}
-        <div className="space-y-4" aria-live="polite">
-          {messages.map((message) => (
-            <article className="surface space-y-3 p-4" key={message.id}>
-              <p className="font-medium">{message.question}</p>
-              {message.answer ? (
-                <AnswerView answer={message.answer} tender={tender} />
-              ) : (
-                <p>Request {message.status}</p>
-              )}
-            </article>
-          ))}
-          {prompt && (
-            <article className="surface space-y-3 p-4">
-              <p className="font-medium">{prompt}</p>
-              {answer ? (
-                <AnswerView answer={answer} tender={tender} />
-              ) : (
-                busy && (
-                  <p role="status">
-                    {progress ? 'Reviewing tender evidence…' : 'Starting request…'}
-                  </p>
-                )
-              )}
-            </article>
+              <button
+                type="button"
+                className="assistant-icon-button"
+                onClick={() => {
+                  controller.current?.abort();
+                  dismiss?.();
+                }}
+                title="Close tender assistant"
+                aria-label="Close tender assistant"
+              >
+                <X size={19} aria-hidden="true" />
+              </button>
+            </>
           )}
         </div>
-        {error && <p role="alert">{error}</p>}
-        {!messages.length && !busy && (
-          <div className="flex flex-wrap gap-2">
-            {(catalog && !current
-              ? [
-                  'Which tenders close within the next seven days?',
-                  'Find tenders for rice supply in Uttar Pradesh',
-                  ...suggested.slice(1),
-                ]
-              : suggested
-            ).map((item) => (
-              <button className="control text-left" key={item} onClick={() => setDraft(item)}>
-                {item}
-              </button>
-            ))}
-          </div>
-        )}
-        {catalog && <ScopePicker current={current} scope={activeScope} onChange={setSelection} />}
-        <form className="space-y-3" onSubmit={(event) => void submit(event)}>
-          <label className="block">
-            {catalog ? 'Ask about the selected scope' : 'Ask about this tender'}
-            <textarea
-              className="control block w-full"
-              value={draft}
-              maxLength={800}
-              required
-              onChange={(event) => setDraft(event.target.value)}
-              rows={3}
-            />
-          </label>
-          <div className="flex gap-2">
-            <button
-              className="control"
-              disabled={busy || draft.trim().length < 2 || (catalog && !scopeReady)}
+      </header>
+      {availability ? (
+        <div className="assistant-availability">{availability}</div>
+      ) : (
+        <div
+          className={
+            'assistant-body' +
+            (historyOpen ? ' assistant-history-visible' : '') +
+            (evidenceOpen ? ' assistant-evidence-visible' : '')
+          }
+        >
+          {historyOpen && (
+            <aside className="assistant-history" aria-label="Conversation history">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-semibold">Conversations</h3>
+                <button
+                  type="button"
+                  className="assistant-icon-button"
+                  title="Hide history"
+                  aria-label="Hide history"
+                  onClick={() => setHistoryOpen(false)}
+                >
+                  <X size={16} aria-hidden="true" />
+                </button>
+              </div>
+              <input
+                className="control w-full"
+                type="search"
+                aria-label="Search conversations"
+                placeholder="Search conversations"
+                value={historySearch}
+                onChange={(event) => setHistorySearch(event.target.value)}
+              />
+              <ul className="assistant-history-list">
+                {list
+                  .filter((entry) =>
+                    entry.title.toLowerCase().includes(historySearch.trim().toLowerCase()),
+                  )
+                  .map((entry) => (
+                    <li key={entry.id}>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        aria-current={entry.id === active ? 'true' : undefined}
+                        onClick={() => {
+                          select(entry.id);
+                          if (panel || window.innerWidth < 900) setHistoryOpen(false);
+                        }}
+                      >
+                        {entry.title}
+                      </button>
+                    </li>
+                  ))}
+              </ul>
+              {!list.length && (
+                <p className="text-sm text-muted-foreground">
+                  Your conversations will appear here.
+                </p>
+              )}
+              {historyHasMore && (
+                <button
+                  type="button"
+                  className="control w-full"
+                  onClick={() => void loadMoreHistory()}
+                >
+                  Load older conversations
+                </button>
+              )}
+              {active && (
+                <div className="assistant-history-edit">
+                  <label className="block text-sm font-medium">
+                    Conversation title
+                    <input
+                      className="control mt-1 w-full"
+                      maxLength={100}
+                      value={title}
+                      onChange={(event) => setTitle(event.target.value)}
+                    />
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      className="control"
+                      disabled={busy || !title.trim()}
+                      onClick={() => void edit(false)}
+                    >
+                      Rename
+                    </button>
+                    <button
+                      type="button"
+                      className="control text-destructive"
+                      disabled={busy}
+                      onClick={() => void edit(true)}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              )}
+            </aside>
+          )}
+          <section className="assistant-conversation" aria-label="Conversation">
+            <div
+              className="assistant-transcript"
+              ref={transcript}
+              onScroll={(event) => {
+                const element = event.currentTarget;
+                nearEnd.current =
+                  element.scrollHeight - element.scrollTop - element.clientHeight < 100;
+              }}
             >
-              {error && draft === prompt ? 'Retry question' : 'Send question'}
-            </button>
-            {busy && (
-              <button type="button" className="control" onClick={() => controller.current?.abort()}>
-                Stop generation
-              </button>
-            )}
-          </div>
-        </form>
-      </section>
+              <div className="assistant-thread">
+                <p role="status" className="assistant-index-status">
+                  {status?.documents_ready
+                    ? 'Current documents indexed'
+                    : 'Documents are not ready for search'}
+                </p>
+                {!status?.documents_ready && (
+                  <p className="mb-3 text-sm text-muted-foreground">
+                    Evidence-backed answers need an authorized document that has finished indexing.
+                  </p>
+                )}
+                {active && (page > 0 || messages.length === 40) && (
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={busy || page === 0}
+                      className="control"
+                      onClick={() => {
+                        setPage(page - 1);
+                      }}
+                    >
+                      Newer messages
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy || messages.length < 40}
+                      className="control"
+                      onClick={() => {
+                        nearEnd.current = false;
+                        setPage(page + 1);
+                      }}
+                    >
+                      Older messages
+                    </button>
+                  </div>
+                )}
+                {!messages.length && !prompt && (
+                  <div className="assistant-welcome">
+                    <span className="assistant-emblem">
+                      <Sparkles size={27} aria-hidden="true" />
+                    </span>
+                    {name && <p className="assistant-greeting">Hello, {name}.</p>}
+                    <h3>What would you like to explore today?</h3>
+                    <p>
+                      Discover public opportunities, compare tenders, and trace answers to
+                      authorized source documents.
+                    </p>
+                    <div className="assistant-suggestions">
+                      {(catalog ? catalogSuggestions : suggested).map((item) => (
+                        <button
+                          type="button"
+                          key={item}
+                          onClick={() => {
+                            setDraft(item);
+                            composer.current?.focus();
+                          }}
+                        >
+                          {item}
+                          <ArrowUp size={15} aria-hidden="true" />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <div aria-live="polite" className="space-y-5">
+                  {messages.map((message) => (
+                    <article className="assistant-message" key={message.id}>
+                      <p className="assistant-user-message">{message.question}</p>
+                      {message.answer ? (
+                        <AnswerView answer={message.answer} tender={tender} />
+                      ) : (
+                        <p className="text-sm text-muted-foreground">Request {message.status}</p>
+                      )}
+                    </article>
+                  ))}
+                  {prompt && (
+                    <article className="assistant-message">
+                      <p className="assistant-user-message">{prompt}</p>
+                      {answer ? (
+                        <AnswerView answer={answer} tender={tender} />
+                      ) : (
+                        busy && (
+                          <p className="assistant-progress" role="status">
+                            {progress ? 'Reviewing tender evidence…' : 'Starting request…'}
+                          </p>
+                        )
+                      )}
+                    </article>
+                  )}
+                </div>
+              </div>
+            </div>
+            <div className="assistant-dock">
+              {error && (
+                <p className="assistant-warning mb-2" role="alert">
+                  {error}
+                </p>
+              )}
+              {catalog && (
+                <ScopePicker
+                  current={current}
+                  scope={activeScope}
+                  onChange={(value) => {
+                    setSelection(value);
+                    shared?.setScope(value, current);
+                  }}
+                />
+              )}
+              <form className="assistant-composer" onSubmit={(event) => void submit(event)}>
+                <label htmlFor={'assistant-input-' + variant} className="sr-only">
+                  {catalog ? 'Ask about the selected scope' : 'Ask about this tender'}
+                </label>
+                <textarea
+                  ref={composer}
+                  id={'assistant-input-' + variant}
+                  value={draft}
+                  maxLength={800}
+                  placeholder="Ask anything about government tenders..."
+                  required
+                  rows={1}
+                  onChange={(event) => setDraft(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (
+                      event.key === 'Enter' &&
+                      !event.shiftKey &&
+                      !event.nativeEvent.isComposing
+                    ) {
+                      event.preventDefault();
+                      event.currentTarget.form?.requestSubmit();
+                    }
+                  }}
+                />
+                {busy ? (
+                  <button
+                    type="button"
+                    className="assistant-send"
+                    onClick={() => controller.current?.abort()}
+                    title="Stop generation"
+                    aria-label="Stop generation"
+                  >
+                    <Square size={16} aria-hidden="true" />
+                  </button>
+                ) : (
+                  <button
+                    className="assistant-send"
+                    disabled={draft.trim().length < 2 || (catalog && !scopeReady)}
+                    title="Send question (Enter)"
+                    aria-label={error && draft === prompt ? 'Retry question' : 'Send question'}
+                  >
+                    <ArrowUp size={20} aria-hidden="true" />
+                  </button>
+                )}
+              </form>
+            </div>
+          </section>
+          {evidenceOpen && variant === 'page' && (
+            <EvidencePanel
+              sources={citations}
+              tender={tender}
+              close={() => setEvidenceOpen(false)}
+            />
+          )}
+        </div>
+      )}
     </div>
+  );
+}
+
+function SignInRedirect({ next }: { next: string }) {
+  const target = signInPath(next);
+  useEffect(() => {
+    window.location.replace(target);
+  }, [target]);
+  return (
+    <p className="glass p-5">
+      Your session ended. <Link href={target}>Sign in to continue</Link>
+    </p>
   );
 }

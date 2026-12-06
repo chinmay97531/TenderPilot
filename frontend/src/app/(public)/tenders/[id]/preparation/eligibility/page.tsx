@@ -1,3 +1,4 @@
+import { PageHeading } from '@/components/ui/workspace';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
@@ -11,7 +12,7 @@ export default async function Page({ params }: PageProps<'/tenders/[id]/preparat
       <Link className="text-primary underline" href={'/tenders/' + tender.data + '/preparation'}>
         Back to preparation
       </Link>
-      <h1 className="text-3xl font-semibold">Eligibility for bid preparation</h1>
+      <PageHeading className="glass workspace-welcome" title="Eligibility for bid preparation" />
       <LocalEligibility tender={tender.data} catalog />
     </main>
   );

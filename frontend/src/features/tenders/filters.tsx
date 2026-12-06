@@ -1,5 +1,5 @@
 import { Dialog } from '@/components/ui/dialog';
-import { SlidersHorizontal } from 'lucide-react';
+import { ChevronDown, SlidersHorizontal } from 'lucide-react';
 import { catalogHref } from './catalog-navigation';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
@@ -100,16 +100,18 @@ function FilterForm({
   view: string;
   base: string;
 }) {
-  return (
-    <form action={base} className="space-y-4">
-      {values.has('q') && <input type="hidden" name="q" value={values.get('q') ?? ''} />}
-      {values.has('page_size') && (
-        <input name="page_size" type="hidden" value={values.get('page_size') ?? ''} />
-      )}
-      {view === 'cards' && <input type="hidden" name="view" value="cards" />}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-1">
-        {selects
-          .filter(({ name }) => base !== '/tenders' || !['is_boq', 'is_custom'].includes(name))
+  const quickSelects = ['sort', 'status'];
+  const quickFields = ['category', 'department', 'state', 'closing_to'];
+  const availableSelects = selects.filter(
+    ({ name }) => base !== '/tenders' || !['is_boq', 'is_custom'].includes(name),
+  );
+  const availableFields = fields.filter(({ name }) => name !== 'ministry' || base !== '/tenders');
+
+  function group(quick: boolean) {
+    return (
+      <div className="filter-fields grid gap-3 min-[430px]:grid-cols-2 xl:grid-cols-1">
+        {availableSelects
+          .filter(({ name }) => quickSelects.includes(name) === quick)
           .map(({ name, label, options }) => (
             <label key={name} className="space-y-1 text-sm font-medium">
               <span>{label}</span>
@@ -126,8 +128,8 @@ function FilterForm({
               </select>
             </label>
           ))}
-        {fields
-          .filter(({ name }) => name !== 'ministry' || base !== '/tenders')
+        {availableFields
+          .filter(({ name }) => quickFields.includes(name) === quick)
           .map(({ name, label, type }) => (
             <label key={name} className="space-y-1 text-sm font-medium">
               <span>{label}</span>
@@ -151,6 +153,29 @@ function FilterForm({
             </label>
           ))}
       </div>
+    );
+  }
+
+  return (
+    <form action={base} className="space-y-4">
+      {values.has('q') && <input type="hidden" name="q" value={values.get('q') ?? ''} />}
+      {values.has('page_size') && (
+        <input name="page_size" type="hidden" value={values.get('page_size') ?? ''} />
+      )}
+      {view === 'cards' && <input type="hidden" name="view" value="cards" />}
+      {group(true)}
+      <details
+        className="border-y border-border py-1"
+        open={
+          availableSelects.some(({ name }) => !quickSelects.includes(name) && values.has(name)) ||
+          availableFields.some(({ name }) => !quickFields.includes(name) && values.has(name))
+        }
+      >
+        <summary className="filter-summary">
+          More filters <ChevronDown size={15} aria-hidden="true" className="ml-auto" />
+        </summary>
+        <div className="pb-3">{group(false)}</div>
+      </details>
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" variant="primary">
           Apply filters
@@ -178,15 +203,17 @@ export function TenderFilters({
 }) {
   return (
     <>
-      <aside className="glass hidden min-w-0 self-start p-4 lg:block" aria-label="Catalog filters">
+      <aside className="glass hidden min-w-0 self-start p-4 xl:block" aria-label="Catalog filters">
         <details open>
-          <summary className="mb-3 cursor-pointer text-sm font-semibold">
+          <summary className="filter-summary">
+            <SlidersHorizontal size={16} aria-hidden="true" />
             Filters and sorting
+            <ChevronDown size={15} aria-hidden="true" className="ml-auto" />
           </summary>
           <FilterForm values={values} view={view} base={base} />
         </details>
       </aside>
-      <div className="lg:hidden">
+      <div className="xl:hidden">
         <Dialog
           title="Filters and sorting"
           trigger={

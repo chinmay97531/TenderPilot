@@ -2,6 +2,8 @@ import type { NextRequest } from 'next/server';
 import { demoAccess, demoDisabled } from '@/lib/development-auth';
 import { parseApiBaseUrl, publicEnv } from '@/lib/env';
 
+export const maxDuration = 90;
+
 type Context = RouteContext<'/api/workspace/[...segments]'>;
 const uuid = '[a-fA-F0-9-]{36}';
 const routes: ReadonlyArray<[RegExp, string[]]> = [
@@ -12,7 +14,10 @@ const routes: ReadonlyArray<[RegExp, string[]]> = [
   [/^auth\/google\/(status|start|callback)$/, ['GET']],
   [/^auth\/google\/link$/, ['POST']],
   [/^assistant\/(status|sources)$/, ['GET']],
-  [new RegExp('^assistant/sources/' + uuid + '(?:/' + uuid + '/' + uuid + ')?$'), ['GET']],
+  [
+    new RegExp('^assistant/sources/' + uuid + '(?:/' + uuid + '/' + uuid + '(?:/download)?)?$'),
+    ['GET'],
+  ],
   [/^assistant\/conversations$/, ['GET', 'POST']],
   [new RegExp('^assistant/conversations/' + uuid + '$'), ['PATCH', 'DELETE']],
   [new RegExp('^assistant/conversations/' + uuid + '/messages$'), ['GET', 'POST']],
@@ -152,6 +157,10 @@ async function bridge(request: NextRequest, context: Context) {
     if (stream) outgoing.set('X-Accel-Buffering', 'no');
     const upstreamId = upstream.headers.get('X-Request-ID');
     if (upstreamId && requestIdPattern.test(upstreamId)) outgoing.set('X-Request-ID', upstreamId);
+    const assistantState = upstream.headers.get('X-TenderPilot-Assistant-State');
+    if (assistantState === 'disabled' || assistantState === 'provider_not_configured') {
+      outgoing.set('X-TenderPilot-Assistant-State', assistantState);
+    }
     if (googleFlow) {
       outgoing.set('Referrer-Policy', 'no-referrer');
       const location = upstream.headers.get('Location');

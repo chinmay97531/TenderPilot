@@ -29,7 +29,7 @@ export function WorkspaceMenu() {
 
   if (!user)
     return (
-      <Link className="control" href="/account/login">
+      <Link className="control" href="/sign-in">
         Sign in
       </Link>
     );

@@ -219,8 +219,9 @@ Open `/tenders` to browse the catalog. Repeated imports are safe. Preserve
 file modification times when moving captures to retain their observed order.
 See [source provenance and access decisions](architecture/tender-sources.md).
 
-For periodic imports, configure `GEM_SNAPSHOT_PATH` and a positive
-`GEM_SYNC_INTERVAL_SECONDS`. Start the worker with `make worker` and run
+For periodic imports, set `FETCH_DATA=true`, configure `GEM_SNAPSHOT_PATH`,
+and choose a positive `GEM_SYNC_INTERVAL_SECONDS`. Leave
+`GEM_LIVE_AUTHORIZED=false` for snapshot-only operation. Start the worker with `make worker` and run
 `uv run --locked celery -A app.workers.celery_app:celery_app beat` from
 `backend/` in a separate terminal. In Compose, mount the snapshot read-only
 and set its in-container path. Replace the file atomically before an import.
@@ -253,7 +254,7 @@ migrations and run this command from `backend/`. Set the delay to at least the
 interval permitted by GeM. The example uses two seconds.
 
 ```sh
-uv run --locked python -m app.modules.ingest_gem --live-approved \
+FETCH_DATA=true uv run --locked python -m app.modules.ingest_gem --live-approved \
   --max-pages 10 --max-records 100 --request-delay 2
 ```
 

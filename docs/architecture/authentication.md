@@ -45,6 +45,20 @@ only the profile and its private assessment history. Development outbox
 messages are local operator files and should be removed after delivery.
 Database backups follow the operator's backup retention policy.
 
+## Browser entry flow
+
+Visitors entering `/` go to `/sign-in`. Requests with an account cookie
+continue through the backend profile check, including session refresh when
+needed. Sign-in and Google OAuth use that same profile check. New accounts
+complete onboarding, then return to an allowlisted destination. Signed-out
+visitors opening a protected path return to that path after sign-in and any
+required onboarding. Cookie presence at the routing layer is a redirect
+optimization. The backend continues to authorize account and workspace reads.
+
+The account form routes are `/sign-in`, `/sign-up`, `/forgot-password`,
+`/reset-password`, and `/verify-email`. Existing account-form URLs redirect
+to their new addresses. The isolated judge demo retains its bidder entrypoint.
+
 ## Local configuration
 
 Create a development signing key inside `backend/.env` as

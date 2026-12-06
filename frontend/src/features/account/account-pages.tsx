@@ -1,12 +1,16 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { Bell, Eye, EyeOff, KeyRound, ShieldCheck, UserRound } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
-import { Button } from '@/components/ui/button';
+import { Button, buttonClass } from '@/components/ui/button';
+import { PanelHeading, PageHeading } from '@/components/ui/workspace';
 import { ErrorState } from '@/components/ui/error-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { AccountError, accountRequest } from './client';
+import { authPaths, signInPath } from './routes';
+import { ContinueSession } from './continue-session';
 import { accountNames, accountTypes, type UserAccount } from './types';
 import { NotificationCenter, SavedSearches } from './alerts-center';
 import { Onboarding } from './onboarding';
@@ -33,6 +37,8 @@ function AuthForm({
   googleFailed: boolean;
 }) {
   const router = useRouter();
+  const returnQuery = '?next=' + encodeURIComponent(next);
+  const continuePath = '/account/continue' + returnQuery;
   const [passwordVisible, setVisible] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -62,9 +68,8 @@ function AuthForm({
       screen;
     try {
       await accountRequest('auth/' + action, 'POST', data, false);
-      if (screen === 'login') router.replace(next);
-      else if (screen === 'register')
-        router.replace('/account/login?next=' + encodeURIComponent(next));
+      if (screen === 'login') router.replace(demo ? next : continuePath);
+      else if (screen === 'register') router.replace(authPaths.login + returnQuery);
       else
         setMessage(
           screen === 'forgot'
@@ -90,27 +95,65 @@ function AuthForm({
   const email = ['login', 'register', 'forgot'].includes(screen);
   const password = ['login', 'register', 'reset'].includes(screen);
   return (
-    <section className="glass mx-auto max-w-lg space-y-5 p-6 sm:p-8">
-      <h1 className="text-3xl font-semibold">
-        {demo ? 'Synthetic bidder sign-in' : authTitles[screen]}
-      </h1>
-      {demo && <p>Use the supplied bidder credentials. Do not enter a personal account.</p>}
-      <form className="space-y-4" onSubmit={submit}>
+    <section className={demo ? 'glass mx-auto max-w-lg space-y-5 p-6 sm:p-8' : 'auth-card'}>
+      <header className="auth-card-heading">
+        {!demo && (
+          <span className="auth-card-icon">
+            <ShieldCheck size={22} aria-hidden="true" />
+          </span>
+        )}
+        <h1>
+          {demo
+            ? 'Synthetic bidder sign-in'
+            : screen === 'login'
+              ? 'Welcome back'
+              : authTitles[screen]}
+        </h1>
+        <p>
+          {demo
+            ? 'Use the supplied bidder credentials.'
+            : {
+                login: 'Sign in to your TenderPilot workspace.',
+                register: 'Create your workspace for tender discovery and bid preparation.',
+                forgot: 'Enter the email address associated with your account.',
+                reset: 'Enter your reset code and choose a new password.',
+                verify: 'Enter the verification code sent to your email address.',
+              }[screen]}
+        </p>
+      </header>
+      {googleFailed && (
+        <ErrorState message="Google sign-in did not complete. Try again or sign in with email." />
+      )}
+      {googleAvailable && (
+        <>
+          <a
+            className="auth-google"
+            href={'/api/workspace/auth/google/start?next=' + encodeURIComponent(continuePath)}
+          >
+            <span className="auth-google-mark" aria-hidden="true">
+              G
+            </span>
+            Continue with Google
+          </a>
+          <p className="auth-divider">or continue with email</p>
+        </>
+      )}
+      <form className="auth-form" onSubmit={submit}>
         {screen === 'register' && (
           <>
-            <label className="block">
+            <label className="auth-field">
               Full name
               <input
-                className="control block w-full"
+                className="control"
                 name="full_name"
                 required
                 maxLength={120}
                 autoComplete="name"
               />
             </label>
-            <label className="block">
+            <label className="auth-field">
               Account type
-              <select className="control block w-full" name="account_type">
+              <select className="control" name="account_type">
                 {accountTypes.map((type) => (
                   <option value={type} key={type}>
                     {accountNames[type]}
@@ -121,34 +164,34 @@ function AuthForm({
           </>
         )}
         {email && (
-          <label className="block">
-            Email
+          <label className="auth-field">
+            Email address
             <input
-              className="control block w-full"
+              className="control"
               name="email"
               type="email"
               required
               autoComplete="email"
+              placeholder="you@company.com"
             />
           </label>
         )}
         {['reset', 'verify'].includes(screen) && (
-          <label className="block">
+          <label className="auth-field">
             Verification code
-            <input
-              className="control block w-full"
-              name="token"
-              required
-              autoComplete="one-time-code"
-            />
+            <input className="control" name="token" required autoComplete="one-time-code" />
           </label>
         )}
         {password && (
-          <>
-            <label className="block">
-              Password
+          <div className="auth-field">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label htmlFor="auth-password">Password</label>
+              {!demo && screen === 'login' && <Link href={authPaths.forgot}>Forgot password?</Link>}
+            </div>
+            <div className="auth-password">
               <input
-                className="control block w-full"
+                id="auth-password"
+                className="control"
                 name="password"
                 type={passwordVisible ? 'text' : 'password'}
                 required
@@ -156,49 +199,43 @@ function AuthForm({
                 maxLength={128}
                 autoComplete={screen === 'login' ? 'current-password' : 'new-password'}
               />
-            </label>
-            <Button
-              type="button"
-              variant="ghost"
-              aria-pressed={passwordVisible}
-              onClick={() => setVisible(!passwordVisible)}
-            >
-              {passwordVisible ? 'Hide password' : 'Show password'}
-            </Button>
-          </>
+              <button
+                type="button"
+                className="auth-reveal"
+                aria-label={passwordVisible ? 'Hide password' : 'Show password'}
+                aria-pressed={passwordVisible}
+                onClick={() => setVisible(!passwordVisible)}
+              >
+                {passwordVisible ? (
+                  <EyeOff size={19} aria-hidden="true" />
+                ) : (
+                  <Eye size={19} aria-hidden="true" />
+                )}
+              </button>
+            </div>
+          </div>
         )}
         {error && <ErrorState message={error} />}
-        {message && <p role="status">{message}</p>}
-        <Button type="submit" disabled={pending}>
+        {message && (
+          <p className="text-sm" role="status">
+            {message}
+          </p>
+        )}
+        <Button className="auth-submit" type="submit" disabled={pending}>
           {pending ? 'Working…' : authTitles[screen]}
         </Button>
       </form>
-      {googleFailed && (
-        <p role="alert">
-          Google sign-in did not complete. Try again or sign in with your existing account.
-        </p>
-      )}
-      {googleAvailable && (
-        <a
-          className="control inline-flex"
-          href={'/api/workspace/auth/google/start?next=' + encodeURIComponent(next)}
-        >
-          Continue with Google
-        </a>
-      )}
       {!demo && (
-        <nav className="flex flex-wrap gap-4 text-sm text-primary" aria-label="Account options">
-          {screen !== 'login' && (
-            <Link href={'/account/login?next=' + encodeURIComponent(next)}>Sign in</Link>
+        <nav className="auth-links" aria-label="Account options">
+          {screen === 'login' ? (
+            <p>
+              New to TenderPilot?{' '}
+              <Link href={authPaths.register + returnQuery}>Create an account</Link>
+            </p>
+          ) : (
+            <Link href={authPaths.login + returnQuery}>Back to sign in</Link>
           )}
-          {screen !== 'register' && (
-            <Link href={'/account/register?next=' + encodeURIComponent(next)}>
-              Create an account
-            </Link>
-          )}
-          <Link href="/account/forgot">Forgot password</Link>
-          <Link href="/account/reset">Enter reset code</Link>
-          <Link href="/account/verify">Verify email</Link>
+          {screen === 'forgot' && <Link href={authPaths.reset}>I have a reset code</Link>}
         </nav>
       )}
     </section>
@@ -248,7 +285,7 @@ function Settings({ user }: { user: UserAccount }) {
     setNotice('');
     try {
       await accountRequest(path, method, data);
-      if (leave) router.replace('/account/login');
+      if (leave) router.replace(authPaths.login);
       else {
         setNotice('Account updated.');
         void load();
@@ -261,10 +298,15 @@ function Settings({ user }: { user: UserAccount }) {
   }
   return (
     <div className="space-y-5">
-      <h1 className="text-3xl font-semibold">Account settings</h1>
-      <p>
-        {user.email} · {user.verified_at ? 'Verified' : 'Email verification pending'}
-      </p>
+      <PageHeading
+        className="glass workspace-welcome"
+        title="Account settings"
+        description={
+          <>
+            {user.email} · {user.verified_at ? 'Verified' : 'Email verification pending'}
+          </>
+        }
+      />
       {error && <ErrorState message={error} />}
       {notice && <p role="status">{notice}</p>}
       <div className="flex flex-wrap gap-3">
@@ -292,7 +334,10 @@ function Settings({ user }: { user: UserAccount }) {
         <p>Google sign-in is linked to this account.</p>
       ) : (
         canLink && (
-          <form className="surface space-y-3 p-4" onSubmit={(event) => void linkGoogle(event)}>
+          <form
+            className="glass workspace-panel space-y-3"
+            onSubmit={(event) => void linkGoogle(event)}
+          >
             <h2 className="text-xl font-semibold">Link Google sign-in</h2>
             <label className="block">
               Current password
@@ -310,8 +355,22 @@ function Settings({ user }: { user: UserAccount }) {
           </form>
         )
       )}
-      <section className="surface space-y-3 p-4">
-        <h2 className="text-xl font-semibold">Active sessions</h2>
+      <div className="grid gap-3 md:grid-cols-2">
+        <section className="glass workspace-panel">
+          <PanelHeading title="Business profile" icon={UserRound} />
+          <Link className="text-primary underline" href="/account/onboarding">
+            Edit profile and tender preferences
+          </Link>
+        </section>
+        <section className="glass workspace-panel">
+          <PanelHeading title="Notifications" icon={Bell} />
+          <Link className="text-primary underline" href="/account/searches">
+            Manage saved searches and alerts
+          </Link>
+        </section>
+      </div>
+      <section className="glass workspace-panel space-y-3">
+        <PanelHeading title="Active sessions" icon={ShieldCheck} />
         {sessions.map((session) => (
           <div key={session.id} className="flex flex-wrap items-center gap-2">
             <p>Signed in {new Date(session.created_at).toLocaleString()}</p>
@@ -325,7 +384,7 @@ function Settings({ user }: { user: UserAccount }) {
         ))}
       </section>
       <form
-        className="surface space-y-3 p-4"
+        className="glass workspace-panel space-y-3"
         onSubmit={(event) => {
           event.preventDefault();
           void action(
@@ -336,7 +395,7 @@ function Settings({ user }: { user: UserAccount }) {
           );
         }}
       >
-        <h2 className="text-xl font-semibold">Change password</h2>
+        <PanelHeading title="Change password" icon={KeyRound} />
         <label className="block">
           Current password
           <input
@@ -362,7 +421,7 @@ function Settings({ user }: { user: UserAccount }) {
           Change password and sign out
         </Button>
       </form>
-      <section className="surface space-y-3 p-4">
+      <section className="glass workspace-panel space-y-3">
         <h2 className="text-xl font-semibold">Delete stored data</h2>
         <p className="text-sm">
           Deleting your business profile removes its assessments and checklist progress. Deleting
@@ -427,8 +486,19 @@ function Dashboard({ user, demo }: { user: UserAccount; demo: boolean }) {
   }, []);
   return (
     <div className="space-y-5">
-      <h1 className="text-3xl font-semibold">Your tender workspace</h1>
-      <p>Signed in as {user.full_name}</p>
+      <PageHeading
+        className="glass workspace-welcome"
+        title="Your tender workspace"
+        description={`Welcome, ${user.full_name}. Pick up where you left off.`}
+        actions={
+          <Link
+            href={demo ? '/development/tenders' : '/tenders'}
+            className={buttonClass('primary')}
+          >
+            Discover tenders
+          </Link>
+        }
+      />
       {error && <ErrorState message={error} />}
       {!data && !error && <LoadingState label="Loading workspace…" />}
       {data && <WorkspaceHome data={data} demo={demo} />}
@@ -436,8 +506,9 @@ function Dashboard({ user, demo }: { user: UserAccount; demo: boolean }) {
   );
 }
 
-function PrivateAccount({ screen, demo }: { screen: string; demo: boolean }) {
+function PrivateAccount({ screen, demo, next }: { screen: string; demo: boolean; next: string }) {
   const router = useRouter();
+  const path = usePathname();
   const [user, setUser] = useState<UserAccount>();
   const [error, setError] = useState('');
   useEffect(() => {
@@ -448,18 +519,22 @@ function PrivateAccount({ screen, demo }: { screen: string; demo: boolean }) {
       })
       .catch((e: Error) => {
         if (!here) return;
-        if (e instanceof AccountError && e.status === 401) router.replace('/account/login');
+        if (e instanceof AccountError && e.status === 401)
+          router.replace(demo ? '/account/login' : signInPath(path));
         else setError(e.message);
       });
     return () => {
       here = false;
     };
-  }, [router]);
+  }, [demo, path, router]);
   if (error) return <ErrorState message={error} />;
   if (!user) return <LoadingState label="Checking your session…" />;
   return (
     <>
-      <nav aria-label="Workspace navigation" className="mb-5 flex flex-wrap gap-4 text-primary">
+      <nav
+        aria-label="Account pages"
+        className="account-fallback-nav mb-5 flex flex-wrap gap-4 text-primary"
+      >
         <Link href="/account/dashboard">Dashboard</Link>
         <Link href="/account/searches">Saved searches</Link>
         <Link href="/account/notifications">Notifications</Link>
@@ -483,7 +558,7 @@ function PrivateAccount({ screen, demo }: { screen: string; demo: boolean }) {
       {screen === 'settings' ? (
         <Settings user={user} />
       ) : screen === 'onboarding' ? (
-        <Onboarding account={user} />
+        <Onboarding account={user} next={next} />
       ) : screen === 'notifications' ? (
         <NotificationCenter demo={demo} />
       ) : screen === 'searches' ? (
@@ -506,9 +581,10 @@ export function AccountPages({
   next: string;
   demo?: boolean;
 }) {
-  return screen in authTitles ? (
+  if (screen === 'continue') return <ContinueSession next={next} />;
+  return Object.hasOwn(authTitles, screen) ? (
     <AuthForm screen={screen} next={next} demo={demo} googleFailed={googleFailed} />
   ) : (
-    <PrivateAccount screen={screen} demo={demo} />
+    <PrivateAccount screen={screen} demo={demo} next={next} />
   );
 }

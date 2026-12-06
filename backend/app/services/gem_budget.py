@@ -2,6 +2,7 @@
 
 import asyncio
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from pydantic import AwareDatetime, BaseModel, Field
 from sqlalchemy.dialects.postgresql import insert
@@ -13,6 +14,7 @@ from app.integrations.tenders.gem import SOURCE_KEY
 from app.integrations.tenders.gem_http import ProbeError
 
 WINDOW_SECONDS = 14_400
+SERVERLESS_LEASE_SECONDS = 320
 
 
 class Batch(BaseModel):
@@ -32,6 +34,9 @@ class GeMProgress(BaseModel):
     total_requests: int = 0
     last_request: AwareDatetime | None = None
     last_coordinated: AwareDatetime | None = None
+    serverless_lease_owner: str | None = None
+    serverless_lease_until: AwareDatetime | None = None
+    last_serverless_run: dict[str, Any] | None = None
 
 
 def window_number(now: datetime) -> int:

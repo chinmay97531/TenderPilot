@@ -15,7 +15,7 @@ from app.core.config import Settings
 from app.db.models.document import DocumentPage, DocumentVersion
 from app.retrieval.jobs import EXTRACTED, enqueue
 from app.schemas.documents import Extraction
-from app.services.document_storage import WORKSPACE, DocumentError, document_storage
+from app.services.document_storage import DocumentError, document_storage
 
 EXTRACTOR = "pdfplumber-v1"
 
@@ -69,8 +69,8 @@ async def claim_job(session: AsyncSession, settings: Settings) -> Job | None:
 
 
 async def extract_in_worker(settings: Settings, key: str) -> Extraction:
-    root = WORKSPACE / "local-data"
-    root.mkdir(exist_ok=True, mode=0o700)
+    root = settings.serverless_temp_root
+    root.mkdir(parents=True, exist_ok=True, mode=0o700)
     with TemporaryDirectory(dir=root, prefix=".extract-") as directory:
         path = await asyncio.to_thread(
             lambda: document_storage(settings, key=key).materialize(

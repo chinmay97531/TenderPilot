@@ -135,3 +135,8 @@ class AcquisitionMetrics(BaseModel):
     pause_reason: str | None
     quota_paused: bool | None
     recent_errors: dict[str, int]
+    execution_mode: str = "celery"
+    serverless_document_limit: int = 8
+    serverless_time_budget_seconds: int = 240
+    lease_active: bool = False
+    last_serverless_run: dict[str, object] | None = None

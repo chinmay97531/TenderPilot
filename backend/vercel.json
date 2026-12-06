@@ -1,0 +1,14 @@
+{
+  "crons": [
+    {
+      "path": "/api/v1/internal/ingestion/run",
+      "schedule": "0 2 * * *"
+    }
+  ],
+  "functions": {
+    "app/main.py": {
+      "maxDuration": 300,
+      "memory": 1024
+    }
+  }
+}

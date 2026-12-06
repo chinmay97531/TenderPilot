@@ -52,6 +52,11 @@ export function WorkspaceMenu() {
         <Link className="control" href="/account/settings">
           Account settings
         </Link>
+        {user.role === 'admin' && (
+          <Link className="control" href="/admin/ingestion">
+            Ingestion operations
+          </Link>
+        )}
       </nav>
     </details>
   );

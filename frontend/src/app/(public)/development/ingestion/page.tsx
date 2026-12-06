@@ -28,7 +28,12 @@ async function AcquisitionPanel() {
     );
   }
   const seen = (date: string | null | undefined) => (date ? closingDate(date) : 'No observation');
+  const lastRun = data.last_serverless_run;
   const counts = [
+    ['Execution mode', data.execution_mode],
+    ['Serverless document limit', data.serverless_document_limit],
+    ['Serverless time budget (s)', data.serverless_time_budget_seconds],
+    ['Lease active', data.lease_active ? 'Yes' : 'No'],
     ['Tenders', data.tenders],
     ['Discovered documents', data.discovered],
     ['Verified GeM references', data.verified_references],
@@ -38,6 +43,16 @@ async function AcquisitionPanel() {
     ['Requests today (UTC)', `${data.daily_http_requests} / ${data.daily_request_limit}`],
     ['Last coordinator execution', seen(data.last_coordinated)],
     ['Next coordinator execution (estimated)', seen(data.next_scheduled)],
+    [
+      'Last serverless run',
+      lastRun && typeof lastRun.finished_at === 'string'
+        ? closingDate(lastRun.finished_at)
+        : 'None',
+    ],
+    [
+      'Last serverless status',
+      lastRun && typeof lastRun.stop_reason === 'string' ? lastRun.stop_reason : 'None',
+    ],
 
     ['Pending downloads', data.pending_downloads],
     ['Download attempts reserved', data.download_requests],
@@ -69,6 +84,11 @@ async function AcquisitionPanel() {
             ? 'Enabled'
             : 'Disabled'}
       </p>
+      {!data.lease_active && (
+        <form method="post" action="/development/ingestion/run">
+          <button className={buttonClass('primary')}>Run bounded ingestion batch</button>
+        </form>
+      )}
       <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {counts.map(([label, value]) => (
           <div key={label}>
@@ -213,7 +233,7 @@ async function IntelligenceMetrics() {
 }
 
 export default async function Ingestion({ searchParams }: PageProps<'/development/ingestion'>) {
-  const { page: raw, retry } = await searchParams;
+  const { page: raw, retry, batch } = await searchParams;
   const page =
     typeof raw === 'string' && /^\d{1,4}$/.test(raw) ? Math.min(5000, Number(raw) || 1) : 1;
   const get = await developmentClient();
@@ -235,6 +255,11 @@ export default async function Ingestion({ searchParams }: PageProps<'/developmen
       {retry === 'paused' && <p role="status">GeM acquisition paused.</p>}
       {retry === 'resumed' && <p role="status">GeM acquisition resumed.</p>}
       {retry === 'failed' && <p role="alert">The acquisition operation could not be completed.</p>}
+      {batch === 'completed' && <p role="status">Bounded ingestion cycle completed.</p>}
+      {batch === 'busy' && (
+        <p role="status">Another ingestion cycle still holds the lease.</p>
+      )}
+      {batch === 'failed' && <p role="alert">The bounded ingestion cycle could not be completed.</p>}
       <Suspense fallback={<p role="status">Loading acquisition metrics…</p>}>
         <AcquisitionPanel />
       </Suspense>

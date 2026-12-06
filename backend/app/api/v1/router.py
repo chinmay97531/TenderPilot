@@ -10,6 +10,7 @@ from app.api.v1.endpoints import (
     eligibility,
     google,
     health,
+    ingestion_ops,
     profile,
     tenders,
     workspace,
@@ -34,3 +35,5 @@ api_router.include_router(workspace.router)
 api_router.include_router(alerts.router)
 
 api_router.include_router(catalog_preparation.router)
+api_router.include_router(ingestion_ops.router)
+api_router.include_router(ingestion_ops.admin_router)

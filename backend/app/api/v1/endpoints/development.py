@@ -21,6 +21,7 @@ from app.repositories.tenders import catalog_overview, get_tender, search_tender
 from app.schemas.development import SourceMonitor
 from app.schemas.tenders import CatalogOverview, TenderDetail, TenderFilters, TenderPage
 from app.services.gem_documents import enabled, retry_failed, source_state
+from app.services.serverless_ingestion import run_cycle
 
 LOCAL_HOST = re.compile(r"(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]+)?", re.ASCII)
 NO_STORE = {"Cache-Control": "private, no-store"}
@@ -113,3 +114,12 @@ async def retry_acquisition(
         queued = 0
     await session.commit()
     return {"queued": queued}
+
+
+@router.post("/ingestion-run")
+async def development_ingestion_run(request: Request) -> dict[str, object]:
+    settings: Settings = request.app.state.settings
+    result = await run_cycle(settings, trigger="development")
+    if result.get("status") == "lease_conflict":
+        raise HTTPException(409, detail=result, headers=NO_STORE)
+    return result

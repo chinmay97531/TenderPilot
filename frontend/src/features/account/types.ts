@@ -35,6 +35,7 @@ export type UserAccount = {
   email: string;
   full_name: string;
   account_type: (typeof accountTypes)[number];
+  role?: 'user' | 'admin';
   google_linked?: boolean;
   verified_at: string | null;
 };

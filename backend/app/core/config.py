@@ -1,3 +1,4 @@
+import os
 import re
 from decimal import Decimal
 from pathlib import Path
@@ -11,11 +12,13 @@ from sqlalchemy.exc import ArgumentError
 
 SslMode = Literal["disable", "allow", "prefer", "require", "verify-ca", "verify-full"]
 Process = Literal["api", "worker", "migration"]
+IngestionExecutionMode = Literal["celery", "serverless"]
 GEMINI_GENERATION_MODEL = "gemini-3.5-flash-lite"
 GEMINI_EMBEDDING_MODEL = "gemini-embedding-001"
 
 LOOPBACK = {"localhost", "127.0.0.1", "::1"}
 SIGNING_KEY = re.compile(r"(?:[0-9a-f]{2}){32,64}")
+CRON_SECRET = re.compile(r"[0-9a-f]{64,}")
 
 
 def _check_database(
@@ -172,9 +175,23 @@ class Settings(BaseSettings):
     document_extraction_interval_seconds: int = Field(15, ge=5, le=3600)
     document_index_interval_seconds: int = Field(20, ge=5, le=3600)
 
+    ingestion_execution_mode: IngestionExecutionMode = "celery"
+    cron_secret: SecretStr | None = None
+    serverless_ingestion_document_limit: int = Field(8, ge=1, le=10)
+    serverless_ingestion_time_budget_seconds: int = Field(240, ge=30, le=290)
+    serverless_ingestion_temp_dir: Path | None = None
+
     @property
     def gem_remote_enabled(self) -> bool:
         return self.fetch_data and self.gem_live_authorized
+
+    @property
+    def serverless_temp_root(self) -> Path:
+        if self.serverless_ingestion_temp_dir is not None:
+            return self.serverless_ingestion_temp_dir
+        if os.environ.get("VERCEL") == "1":
+            return Path("/tmp/tenderpilot")
+        return Path(__file__).resolve().parents[2] / "local-data"
 
     # Provider keys and generation budgets
     gemini_api_key: SecretStr | None = None
@@ -333,6 +350,12 @@ class Settings(BaseSettings):
             raise ValueError("AUTH_SIGNING_KEY must be 32–64 random bytes encoded in lowercase hex")
         if self.auth_dev_outbox:
             raise ValueError("AUTH_DEV_OUTBOX is unavailable in production")
+        if self.ingestion_execution_mode == "serverless":
+            secret = self.cron_secret.get_secret_value() if self.cron_secret else ""
+            if not CRON_SECRET.fullmatch(secret):
+                raise ValueError(
+                    "CRON_SECRET must be at least 32 random bytes encoded as lowercase hex"
+                )
 
     @field_validator("api_v1_prefix")
     @classmethod
@@ -375,5 +398,16 @@ class Settings(BaseSettings):
         if self.celery_task_soft_time_limit >= self.celery_task_time_limit:
             raise ValueError(
                 "CELERY_TASK_SOFT_TIME_LIMIT must be shorter than CELERY_TASK_TIME_LIMIT"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def validate_serverless_cron_secret(self) -> Self:
+        if self.cron_secret is None:
+            return self
+        secret = self.cron_secret.get_secret_value()
+        if not CRON_SECRET.fullmatch(secret):
+            raise ValueError(
+                "CRON_SECRET must be at least 32 random bytes encoded as lowercase hex"
             )
         return self

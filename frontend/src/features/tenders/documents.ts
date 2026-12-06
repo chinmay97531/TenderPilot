@@ -126,4 +126,9 @@ export const acquisitionMetrics = z.object({
   pause_reason: z.string().nullable(),
   quota_paused: z.boolean().nullable(),
   recent_errors: z.record(z.string(), z.number().int().nonnegative()),
+  execution_mode: z.enum(['celery', 'serverless']).default('celery'),
+  serverless_document_limit: z.number().int().positive().default(8),
+  serverless_time_budget_seconds: z.number().int().positive().default(240),
+  lease_active: z.boolean().default(false),
+  last_serverless_run: z.record(z.string(), z.unknown()).nullable().optional(),
 });

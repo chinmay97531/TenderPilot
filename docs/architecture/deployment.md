@@ -8,8 +8,8 @@ multi-stage build and a non-root runtime.
 | --- | --- | --- |
 | Frontend | Vercel or AWS container hosting | Set the project root to `frontend/` on Vercel, or run the standalone image on ECS or EC2. Set the public API URL at build time, configure `API_INTERNAL_BASE_URL` when a private API address is available, and include the frontend origin in the API CORS allowlist. |
 | API | AWS EC2 or ECS | Run the backend image and use `/api/v1/health` for process liveness and `/api/v1/ready` for dependency readiness. Inject service URLs and place the API network close to its dependencies. |
-| Stateless API option | Vercel Functions | Supply an entrypoint exporting `app = create_app()` in the backend project. Validate function lifecycle, connection limits, network reachability, and request duration before selecting it. |
-| Worker | AWS EC2 or ECS | Deploy the Celery command as a separate long-running process. Use a broker and result endpoint reachable by both workers and producers. |
+| Stateless API option | Vercel Functions | Root the project at `backend/`. Use `INGESTION_EXECUTION_MODE=serverless`, `DATABASE_POOL_MODE=null`, and `CRON_SECRET`. [`backend/vercel.json`](../../backend/vercel.json) schedules a daily Hobby-compatible cron at `/api/v1/internal/ingestion/run` with a 300 s / 1024 MiB function ceiling and a 240 s internal budget. |
+| Worker | AWS EC2 or ECS (optional) | Required only when `INGESTION_EXECUTION_MODE=celery`. Serverless mode runs bounded acquire/extract/index/alert cycles inside the API invocation and leaves Beat empty. |
 | PostgreSQL | AWS RDS or Neon | Set `DATABASE_URL` and optionally `MIGRATION_DATABASE_URL`. Check the chosen engine and role support `vector`. |
 | Cache and broker | Amazon ElastiCache for Valkey or self-hosted Valkey | Use a standalone-compatible endpoint. Use separate logical databases where supported or separate endpoints for distinct workloads. Prefer verified TLS and network-restricted access. |
 | Object storage | Amazon S3 | The environment accepts storage backend, region, and bucket settings. A future S3 adapter should use the AWS runtime role. |
@@ -148,7 +148,9 @@ was created or verified.
   is daily; [Daemons beta](https://vercel.com/docs/daemons/limits) allows
   420 GB-hours and 5 active CPU-hours monthly, insufficient for even one
   1-GiB daemon continuously for a month. The [queue-backed Celery integration](https://vercel.com/docs/frameworks/backend/celery)
-  uses a different transport and is not the shipped runtime.
+  uses a different transport and is not the shipped runtime. Prefer
+  `INGESTION_EXECUTION_MODE=serverless` with the repo `backend/vercel.json`
+  cron instead of a permanent worker on Hobby.
 - [Render free web](https://render.com/docs/free) can host a stateless
   FastAPI evaluation with managed TLS, but suspends after 15 minutes without
   inbound traffic, can take about a minute to resume, has an ephemeral

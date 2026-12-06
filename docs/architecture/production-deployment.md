@@ -31,7 +31,11 @@ process environment taking precedence. Keep the examples credential-free.
 | `S3_PRESIGNED_URL_EXPIRY` | 300 s by default, with a validated range of 30–900 s |
 | AWS credentials | Workload role or standard SDK chain. If needed, inject `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and temporary `AWS_SESSION_TOKEN` server-side |
 | `FETCH_DATA`, `GEM_LIVE_AUTHORIZED` | Both `false` until source permissions and execution are approved |
-| `GEM_SYNC_INTERVAL_SECONDS` | Zero disables scheduling. When approved, set an interval within the permitted rate limits |
+| `INGESTION_EXECUTION_MODE` | `serverless` on Vercel Hobby (no permanent worker/Beat). `celery` when a worker and Beat are hosted |
+| `CRON_SECRET` | `openssl rand -hex 32` (or longer). Required for serverless production; Vercel Cron sends `Authorization: Bearer …` |
+| `DATABASE_POOL_MODE` | `null` on Vercel Functions; `queue` for long-lived API containers |
+| `SERVERLESS_INGESTION_DOCUMENT_LIMIT`, `SERVERLESS_INGESTION_TIME_BUDGET_SECONDS` | Defaults 8 and 240. Cap documents per invocation and stop before the platform duration limit |
+| `GEM_SYNC_INTERVAL_SECONDS` | Zero disables Celery listing scheduling. Serverless coordination still runs when live GeM is approved and the cron/admin cycle executes |
 | `GEMINI_API_KEY` | Server-only key for Gemini generation and embeddings |
 | `ASSISTANT_ENABLED`, `RAG_ENABLED` | Both true for Gemini-backed assistant and indexing |
 | `ASSISTANT_ALLOW_EXTERNAL_PRIVATE`, `RAG_ALLOW_EXTERNAL_PRIVATE`, `RAG_ALLOW_EXTERNAL_QUERIES` | Enable where sending the authorized source content and queries to Gemini is approved |
@@ -83,6 +87,16 @@ worker processes a graceful termination window for their bounded tasks.
 A persistent volume shared by API and workers is required only for old
 local-backed PDFs or when deploying with local storage. Replicate or import
 approved local PDFs before removing that volume.
+
+### Vercel serverless API (Hobby)
+
+When the API project root is `backend/` and `INGESTION_EXECUTION_MODE=serverless`:
+
+1. Set `CRON_SECRET`, `DATABASE_POOL_MODE=null`, and the usual Neon/Valkey/S3/CORS/auth secrets in the Vercel project.
+2. Deploy so [`backend/vercel.json`](../../backend/vercel.json) registers the daily cron (`0 2 * * *` → `GET /api/v1/internal/ingestion/run` with `Authorization: Bearer $CRON_SECRET`).
+3. Do **not** run Celery worker or Beat. The cron (and admin `POST /api/v1/admin/ingestion/run`) execute a bounded cycle: coordinate/snapshot → acquire ≤8 documents → extract/index/analyze while time remains → alerts/avatars if ≥20 s remain. Internal budget defaults to 240 s under the 300 s function ceiling.
+4. Keep `FETCH_DATA=false` and `GEM_LIVE_AUTHORIZED=false` until live GeM is approved. Stored-document extract/index still runs when queued work exists.
+5. Limitations on Hobby: cron is daily only (no 15–30 s polling), alerts/avatar cleanup share that cadence, `/tmp` is the only writable workspace, and large PDFs may exhaust memory/time and resume via existing leases on the next run.
 
 ## S3 storage and publication
 

@@ -272,47 +272,47 @@ def create_celery(settings: Settings) -> Celery:
         if not demo and available(settings):
             asyncio.run(execute())
 
-    schedule = {
-        "dispatch-alerts": {
+    schedule: dict[str, dict[str, object]] = {}
+    if settings.ingestion_execution_mode == "celery":
+        schedule["dispatch-alerts"] = {
             "task": "tenderpilot.dispatch_alerts",
             "schedule": ALERT_BEAT_SECONDS,
         }
-    }
-    if not demo:
-        if settings.aws_s3_bucket and settings.aws_region:
-            schedule["clean-avatars"] = {"task": "tenderpilot.clean_avatars", "schedule": 900}
-        if document_acquisition_enabled(settings) and settings.gem_budget_ready:
-            schedule["acquire-gem-documents"] = {
-                "task": "tenderpilot.acquire_gem_documents",
-                "schedule": settings.gem_document_interval_seconds,
-                "kwargs": {"scheduled": True},
-                "options": {"expires": settings.gem_document_interval_seconds},
+        if not demo:
+            if settings.aws_s3_bucket and settings.aws_region:
+                schedule["clean-avatars"] = {"task": "tenderpilot.clean_avatars", "schedule": 900}
+            if document_acquisition_enabled(settings) and settings.gem_budget_ready:
+                schedule["acquire-gem-documents"] = {
+                    "task": "tenderpilot.acquire_gem_documents",
+                    "schedule": settings.gem_document_interval_seconds,
+                    "kwargs": {"scheduled": True},
+                    "options": {"expires": settings.gem_document_interval_seconds},
+                }
+            schedule["extract-document"] = {
+                "task": "tenderpilot.process_document",
+                "schedule": settings.document_extraction_interval_seconds,
             }
-        schedule["extract-document"] = {
-            "task": "tenderpilot.process_document",
-            "schedule": settings.document_extraction_interval_seconds,
-        }
-        if settings.rag_enabled and settings.embedding_available:
-            schedule["index-document"] = {
-                "task": "tenderpilot.index_document",
-                "schedule": settings.document_index_interval_seconds,
-            }
-        if settings.ai_enabled:
-            schedule["analyze-document"] = {
-                "task": "tenderpilot.analyze_document",
-                "schedule": 30,
-            }
-    if settings.fetch_data and settings.gem_sync_interval_seconds:
-        if settings.gem_live_authorized and settings.gem_budget_ready:
-            schedule["sync-gem"] = {
-                "task": "tenderpilot.sync_gem",
-                "schedule": max(60, settings.gem_sync_interval_seconds),
-            }
-        elif settings.gem_snapshot_path is not None:
-            schedule["ingest-gem-snapshot"] = {
-                "task": "tenderpilot.ingest_gem_snapshot",
-                "schedule": settings.gem_sync_interval_seconds,
-            }
+            if settings.rag_enabled and settings.embedding_available:
+                schedule["index-document"] = {
+                    "task": "tenderpilot.index_document",
+                    "schedule": settings.document_index_interval_seconds,
+                }
+            if settings.ai_enabled:
+                schedule["analyze-document"] = {
+                    "task": "tenderpilot.analyze_document",
+                    "schedule": 30,
+                }
+        if settings.fetch_data and settings.gem_sync_interval_seconds:
+            if settings.gem_live_authorized and settings.gem_budget_ready:
+                schedule["sync-gem"] = {
+                    "task": "tenderpilot.sync_gem",
+                    "schedule": max(60, settings.gem_sync_interval_seconds),
+                }
+            elif settings.gem_snapshot_path is not None:
+                schedule["ingest-gem-snapshot"] = {
+                    "task": "tenderpilot.ingest_gem_snapshot",
+                    "schedule": settings.gem_sync_interval_seconds,
+                }
     app.conf.beat_schedule = schedule
 
     return app

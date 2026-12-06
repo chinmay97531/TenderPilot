@@ -1,0 +1,315 @@
+"""Serverless ingestion mode: auth, leases, budgets, and Celery coexistence."""
+
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+from pydantic import SecretStr
+from sqlalchemy import delete
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import Settings
+from app.db.models.document import DocumentAcquisitionState
+from app.main import create_app
+from app.services.gem_budget import GeMProgress, locked_state
+from app.services.serverless_ingestion import acquire_lease, release_lease, run_cycle
+from app.workers.celery_app import create_celery
+
+CRON = "a" * 64
+
+
+def serverless_settings(**overrides: object) -> Settings:
+    values: dict[str, object] = {
+        "ingestion_execution_mode": "serverless",
+        "cron_secret": SecretStr(CRON),
+        "serverless_ingestion_document_limit": 5,
+        "serverless_ingestion_time_budget_seconds": 60,
+        "fetch_data": False,
+        "gem_live_authorized": False,
+    }
+    values.update(overrides)
+    return Settings(_env_file=None, **values)
+
+
+def test_serverless_temp_root_uses_tmp_on_vercel(monkeypatch):
+    monkeypatch.setenv("VERCEL", "1")
+    settings = Settings(_env_file=None, serverless_ingestion_temp_dir=None)
+    assert settings.serverless_temp_root == Path("/tmp/tenderpilot")
+
+
+def test_serverless_temp_root_honors_explicit_directory():
+    settings = Settings(
+        _env_file=None, serverless_ingestion_temp_dir=Path("/var/tmp/tenderpilot-extract")
+    )
+    assert settings.serverless_temp_root == Path("/var/tmp/tenderpilot-extract")
+
+
+def test_production_serverless_requires_cron_secret():
+    signing = bytes(range(32)).hex()
+    with pytest.raises(ValueError, match="CRON_SECRET"):
+        Settings(
+            _env_file=None,
+            app_env="production",
+            ingestion_execution_mode="serverless",
+            database_url=SecretStr(
+                "postgresql+asyncpg://app:x@db.example/tenderpilot?sslmode=verify-full"
+            ),
+            redis_url=SecretStr(
+                "rediss://:secret@cache.example:6379/0"
+                "?ssl_cert_reqs=required&ssl_check_hostname=true"
+            ),
+            cors_origins=["https://frontend.example"],
+            auth_signing_key=SecretStr(signing),
+        ).validate_process("api")
+
+
+def test_celery_beat_empty_in_serverless_mode():
+    celery = create_celery(serverless_settings(fetch_data=True, gem_live_authorized=True))
+    try:
+        assert celery.conf.beat_schedule == {}
+    finally:
+        celery.close()
+
+
+def test_celery_beat_keeps_dispatch_in_celery_mode():
+    celery = create_celery(Settings(_env_file=None, ingestion_execution_mode="celery"))
+    try:
+        assert "dispatch-alerts" in celery.conf.beat_schedule
+    finally:
+        celery.close()
+
+
+@pytest.mark.asyncio
+async def test_cron_endpoint_auth_and_lease_conflict_response():
+    settings = serverless_settings()
+    app = create_app(settings)
+    transport = ASGITransport(app=app, client=("127.0.0.1", 50000))
+    summary = {
+        "status": "ok",
+        "trigger": "cron",
+        "stop_reason": "completed",
+        "stages": [],
+        "execution_mode": "serverless",
+    }
+    with patch(
+        "app.api.v1.endpoints.ingestion_ops.run_cycle",
+        new=AsyncMock(return_value=summary),
+    ) as mocked:
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            assert (await client.get("/api/v1/internal/ingestion/run")).status_code == 401
+            ok = await client.get(
+                "/api/v1/internal/ingestion/run",
+                headers={"Authorization": f"Bearer {CRON}"},
+            )
+            assert ok.status_code == 200
+            assert ok.json()["status"] == "ok"
+            mocked.assert_awaited_once()
+    with patch(
+        "app.api.v1.endpoints.ingestion_ops.run_cycle",
+        new=AsyncMock(
+            return_value={
+                "status": "lease_conflict",
+                "trigger": "cron",
+                "stop_reason": "lease_conflict",
+                "stages": [],
+                "execution_mode": "serverless",
+            }
+        ),
+    ):
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            conflict = await client.get(
+                "/api/v1/internal/ingestion/run",
+                headers={"Authorization": f"Bearer {CRON}"},
+            )
+            assert conflict.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_admin_endpoints_require_admin_role():
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from app.accounts import security
+    from app.accounts.security import Principal
+
+    settings = serverless_settings(
+        auth_signing_key=SecretStr("cd" * 32),
+        app_env="development",
+    )
+    app = create_app(settings)
+    user = SimpleNamespace(
+        id=uuid4(),
+        email="user@example.com",
+        full_name="User",
+        account_type="individual",
+        role="user",
+    )
+    principal = Principal(user=user, session_id=uuid4())  # type: ignore[arg-type]
+
+    async def identify():
+        return principal
+
+    app.dependency_overrides[security.identify] = identify
+    transport = ASGITransport(app=app, client=("127.0.0.1", 50000))
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        denied = await client.post(
+            "/api/v1/admin/ingestion/run",
+            headers={"Origin": "http://localhost:3000"},
+        )
+        assert denied.status_code == 403
+    user.role = "admin"
+    with patch(
+        "app.api.v1.endpoints.ingestion_ops.run_cycle",
+        new=AsyncMock(
+            return_value={
+                "status": "ok",
+                "trigger": "admin",
+                "stop_reason": "completed",
+                "stages": [],
+                "execution_mode": "serverless",
+            }
+        ),
+    ):
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            allowed = await client.post(
+                "/api/v1/admin/ingestion/run",
+                headers={"Origin": "http://localhost:3000"},
+            )
+            assert allowed.status_code == 200
+            assert allowed.json()["trigger"] == "admin"
+
+
+def _sessionmaker_stub():
+    sessions = MagicMock()
+    context = AsyncMock()
+    context.__aenter__.return_value = MagicMock()
+    context.__aexit__.return_value = None
+    sessions.begin = MagicMock(return_value=context)
+    return sessions
+
+
+@pytest.mark.asyncio
+async def test_run_cycle_skips_remote_gem_when_gates_disabled():
+    settings = serverless_settings(serverless_ingestion_time_budget_seconds=90)
+    with (
+        patch("app.services.serverless_ingestion.create_database_engine") as engine_factory,
+        patch(
+            "app.services.serverless_ingestion.acquire_lease",
+            new=AsyncMock(return_value=GeMProgress()),
+        ),
+        patch("app.services.serverless_ingestion.release_lease", new=AsyncMock()),
+        patch("app.services.serverless_ingestion.queue_counts", new=AsyncMock(return_value={})),
+        patch("app.services.serverless_ingestion.coordinate", new=AsyncMock()) as coordinate,
+        patch(
+            "app.services.serverless_ingestion.run_batch", new=AsyncMock(return_value=0)
+        ) as batch,
+        patch("app.services.serverless_ingestion.process_one", new=AsyncMock(return_value=False)),
+        patch("app.services.serverless_ingestion.process_index", new=AsyncMock(return_value=False)),
+        patch(
+            "app.services.serverless_ingestion.process_analysis", new=AsyncMock(return_value=False)
+        ),
+        patch("app.alerts.service.dispatch_alerts", new=AsyncMock(return_value={"created": 0})),
+        patch("app.accounts.avatars.available", return_value=False),
+        patch(
+            "app.services.serverless_ingestion.async_sessionmaker",
+            return_value=_sessionmaker_stub(),
+        ),
+    ):
+        engine = AsyncMock()
+        engine.dispose = AsyncMock()
+        engine_factory.return_value = engine
+        result = await run_cycle(settings, trigger="cron")
+    assert result["status"] == "ok"
+    assert any(stage.get("result", {}).get("status") == "disabled" for stage in result["stages"])
+    coordinate.assert_not_awaited()
+    batch.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_run_cycle_stops_on_time_budget():
+    settings = serverless_settings(
+        serverless_ingestion_time_budget_seconds=30,
+        fetch_data=True,
+        gem_live_authorized=True,
+        gem_approved_requests_per_day=10,
+        gem_approved_documents_per_batch=10,
+        gem_approved_request_delay_seconds=1,
+    )
+
+    def remaining_values(_deadline: float) -> float:
+        # First coordinate check has enough budget; later stages see exhaustion.
+        remaining_values.calls += 1  # type: ignore[attr-defined]
+        return 40 if remaining_values.calls == 1 else 5  # type: ignore[attr-defined]
+
+    remaining_values.calls = 0  # type: ignore[attr-defined]
+
+    with (
+        patch("app.services.serverless_ingestion.create_database_engine") as engine_factory,
+        patch(
+            "app.services.serverless_ingestion.acquire_lease",
+            new=AsyncMock(return_value=GeMProgress()),
+        ),
+        patch("app.services.serverless_ingestion.release_lease", new=AsyncMock()),
+        patch("app.services.serverless_ingestion.queue_counts", new=AsyncMock(return_value={})),
+        patch("app.services.serverless_ingestion.remaining", side_effect=remaining_values),
+        patch(
+            "app.services.serverless_ingestion.coordinate",
+            new=AsyncMock(return_value={"status": "ok"}),
+        ),
+        patch("app.services.serverless_ingestion.run_batch", new=AsyncMock(return_value=0)),
+        patch("app.services.serverless_ingestion.process_one", new=AsyncMock(return_value=False)),
+        patch("app.alerts.service.dispatch_alerts", new=AsyncMock(return_value={})),
+        patch("app.accounts.avatars.available", return_value=False),
+        patch(
+            "app.services.serverless_ingestion.async_sessionmaker",
+            return_value=_sessionmaker_stub(),
+        ),
+    ):
+        engine = AsyncMock()
+        engine.dispose = AsyncMock()
+        engine_factory.return_value = engine
+        result = await run_cycle(settings, trigger="cron")
+    assert result["stop_reason"] == "time_budget"
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_lease_blocks_duplicate_invocations(isolated_settings):
+    from app.db.session import create_database_engine
+
+    cfg = isolated_settings.model_copy(
+        update={
+            "ingestion_execution_mode": "serverless",
+            "cron_secret": SecretStr(CRON),
+            "serverless_ingestion_time_budget_seconds": 60,
+        }
+    )
+    engine = create_database_engine(cfg)
+    try:
+        async with AsyncSession(engine) as session, session.begin():
+            held = await acquire_lease(
+                session,
+                owner="first",
+                until=datetime.now(UTC) + timedelta(minutes=5),
+            )
+            assert held is not None
+        async with AsyncSession(engine) as session, session.begin():
+            assert (
+                await acquire_lease(
+                    session,
+                    owner="second",
+                    until=datetime.now(UTC) + timedelta(minutes=5),
+                )
+                is None
+            )
+        async with AsyncSession(engine) as session, session.begin():
+            await release_lease(session, owner="first", summary={"status": "ok"})
+            progress = GeMProgress.model_validate((await locked_state(session)).coordination)
+            assert progress.serverless_lease_owner is None
+            assert progress.last_serverless_run == {"status": "ok"}
+    finally:
+        async with AsyncSession(engine) as session, session.begin():
+            await session.execute(delete(DocumentAcquisitionState))
+        await engine.dispose()

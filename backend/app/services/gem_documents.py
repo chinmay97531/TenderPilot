@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import httpx
-from sqlalchemy import and_, case, exists, func, or_, select, text, update
+from sqlalchemy import and_, case, exists, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from sqlalchemy.sql.elements import ColumnElement
@@ -19,9 +19,8 @@ from app.integrations.tenders.gem import SOURCE_KEY
 from app.integrations.tenders.gem_http import ProbeError, retry_deadline
 from app.services.document_acquisition import download_verified, persist_version, reference_url
 from app.services.document_storage import DocumentError, StoredPDF
-from app.services.gem_budget import GeMProgress, locked_state
+from app.services.gem_budget import SERVERLESS_LEASE_SECONDS, GeMProgress, locked_state
 
-LOCK = "SELECT pg_try_advisory_xact_lock(hashtext('tenderpilot:gem-bounded-ingestion'))"
 REFERENCE_PATTERN = r"^https://bidplus\.gem\.gov\.in/showbidDocument/[0-9]{1,180}$"
 STOP = {"access_restricted", "access_disabled", "missing_csrf", "ambiguous_csrf", "session_expired"}
 RETRY = {"rate_limited", "unavailable", "request_failed", "network_error"}
@@ -249,22 +248,78 @@ async def finish(
         job.status = "failed"
 
 
+async def _lease_held(session: AsyncSession, owner: str) -> bool:
+    state = await locked_state(session)
+    progress = GeMProgress.model_validate(state.coordination)
+    now = datetime.now(UTC)
+    return (
+        progress.serverless_lease_owner == owner
+        and progress.serverless_lease_until is not None
+        and progress.serverless_lease_until > now
+    )
+
+
+async def _claim_batch_lease(session: AsyncSession, owner: str, *, seconds: int) -> bool:
+    """Exclusive GeM download lease stored in coordination JSONB (Neon-safe)."""
+    state = await locked_state(session)
+    progress = GeMProgress.model_validate(state.coordination)
+    now = datetime.now(UTC)
+    if (
+        progress.serverless_lease_owner
+        and progress.serverless_lease_until
+        and progress.serverless_lease_until > now
+        and progress.serverless_lease_owner != owner
+    ):
+        return False
+    progress.serverless_lease_owner = owner
+    progress.serverless_lease_until = now + timedelta(seconds=seconds)
+    state.coordination = progress.model_dump(mode="json")
+    return True
+
+
+async def _release_batch_lease(session: AsyncSession, owner: str) -> None:
+    state = await locked_state(session)
+    progress = GeMProgress.model_validate(state.coordination)
+    if progress.serverless_lease_owner == owner:
+        progress.serverless_lease_owner = None
+        progress.serverless_lease_until = None
+        state.coordination = progress.model_dump(mode="json")
+
+
 async def run_batch(
     engine: AsyncEngine,
     settings: Settings,
     *,
     scheduled: bool = False,
     transport: httpx.MockTransport | None = None,
+    require_lease_owner: str | None = None,
 ) -> int:
     if not enabled(settings) or (transport is None and not settings.gem_budget_ready):
         return 0
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     count = 0
-    async with engine.begin() as lock:
-        if not await lock.scalar(text(LOCK)):
-            return 0
+    owns_lease = require_lease_owner is None
+    owner = require_lease_owner or f"batch:{uuid4()}"
+    lease_seconds = max(
+        SERVERLESS_LEASE_SECONDS,
+        int(
+            settings.gem_document_batch_size
+            * (settings.document_timeout_seconds + settings.gem_document_request_delay_seconds + 45)
+        ),
+    )
+    try:
+        if owns_lease:
+            async with sessions.begin() as session:
+                if not await _claim_batch_lease(session, owner, seconds=lease_seconds):
+                    return 0
+        else:
+            async with sessions.begin() as session:
+                if not await _lease_held(session, owner):
+                    return 0
         for _ in range(settings.gem_document_batch_size):
             async with sessions.begin() as session:
+                if not await _lease_held(session, owner):
+                    break
                 job = await claim_one(session, settings, scheduled=scheduled)
             if job is None:
                 break
@@ -292,6 +347,10 @@ async def run_batch(
                 break
             if count < settings.gem_document_batch_size:
                 await asyncio.sleep(settings.gem_document_request_delay_seconds)
+    finally:
+        if owns_lease:
+            async with sessions.begin() as session:
+                await _release_batch_lease(session, owner)
     return count
 
 

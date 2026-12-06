@@ -63,6 +63,11 @@ A JSON array is required for list values.
 | `AUTH_DEV_OUTBOX` | false | Boolean for the local development account outbox. |
 | `DEV_CATALOG_ENABLED`, `DEV_CATALOG_TOKEN` | false, unset | Loopback preview in development with a shared server-side lowercase hex token of 32 random bytes. |
 | `FETCH_DATA`, `GEM_LIVE_AUTHORIZED` | false, false | Source-fetch kill switch and explicit approval for automated GeM jobs. Stored-document processing is independent. |
+| `INGESTION_EXECUTION_MODE` | `celery` | `celery` keeps Beat/worker scheduling. `serverless` runs bounded cycles in the FastAPI process (Vercel Cron / admin). |
+| `CRON_SECRET` | Unset | Lowercase hex of at least 32 random bytes. Required in production when `INGESTION_EXECUTION_MODE=serverless`. |
+| `SERVERLESS_INGESTION_DOCUMENT_LIMIT` | 8 | Documents acquired per serverless cycle, range 1–10. |
+| `SERVERLESS_INGESTION_TIME_BUDGET_SECONDS` | 240 | Wall-clock budget per serverless cycle, range 30–290 (leave headroom under Vercel’s 300s ceiling). |
+| `SERVERLESS_INGESTION_TEMP_DIR` | Unset | Writable extraction workspace. Defaults to `/tmp/tenderpilot` when `VERCEL=1`, otherwise `backend/local-data`. |
 | `GEM_SNAPSHOT_PATH`, `GEM_SYNC_INTERVAL_SECONDS` | Unset, 0 | Operator-supplied snapshot file and nonnegative scheduling interval. Zero disables scheduling. |
 | `STORAGE_BACKEND`, `AWS_REGION`, `S3_BUCKET_NAME` | `local`, unset, unset | PDF storage mode, common AWS region, and default S3 bucket. `AWS_S3_BUCKET` is the legacy bucket alias. |
 | `S3_DOCUMENT_BUCKET_NAME` | Unset | Optional bucket in `AWS_REGION` for new tender PDFs and corrigenda. Avatars and older S3 PDF references continue using `S3_BUCKET_NAME`. |

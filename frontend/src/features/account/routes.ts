@@ -14,6 +14,7 @@ const developmentTender = new RegExp(
   'i',
 );
 const account = /^\/account(?:\/(?:dashboard|notifications|searches|settings|onboarding))?$/;
+const adminIngestion = /^\/admin\/ingestion$/;
 export const dashboard = '/account/dashboard';
 
 export const authPaths = {
@@ -25,7 +26,12 @@ export const authPaths = {
 } as const;
 
 export function protectedPath(path: string) {
-  return path === '/assistant' || account.test(path) || protectedTender.test(path);
+  return (
+    path === '/assistant' ||
+    account.test(path) ||
+    adminIngestion.test(path) ||
+    protectedTender.test(path)
+  );
 }
 
 export function safeReturn(value: string | string[] | undefined) {

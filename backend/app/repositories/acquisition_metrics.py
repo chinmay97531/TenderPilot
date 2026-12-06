@@ -84,6 +84,11 @@ async def read_acquisition_metrics(
             pass
     progress = GeMProgress.model_validate(state.coordination if state else {})
     now = datetime.now(UTC)
+    lease_active = bool(
+        progress.serverless_lease_owner
+        and progress.serverless_lease_until
+        and progress.serverless_lease_until > now
+    )
     references = (
         select(func.count()).select_from(TenderDocument).join(Tender).where(verified_reference())
     )
@@ -194,4 +199,9 @@ async def read_acquisition_metrics(
         pause_reason=state.pause_code if state else None,
         quota_paused=quota_paused,
         recent_errors={code: count for code, count in errors if code},
+        execution_mode=settings.ingestion_execution_mode,
+        serverless_document_limit=settings.serverless_ingestion_document_limit,
+        serverless_time_budget_seconds=settings.serverless_ingestion_time_budget_seconds,
+        lease_active=lease_active,
+        last_serverless_run=progress.last_serverless_run,
     )

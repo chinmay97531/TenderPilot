@@ -43,7 +43,11 @@ def main() -> int:
     parser.add_argument(
         "--max-records", type=int, default=100, help="Record cap between 10 and 100."
     )
-    parser.add_argument("--dry-run", action="store_true", help="Validate listings without writes.")
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Validate listings without storing tender rows. Request reservations still apply.",
+    )
     parser.add_argument("--resume", type=UUID, help="Resume the next page saved by this run ID.")
     parser.add_argument(
         "--live-approved",

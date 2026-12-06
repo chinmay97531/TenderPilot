@@ -1,6 +1,6 @@
 import re
 from secrets import compare_digest
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, Security
@@ -20,7 +20,7 @@ from app.repositories.ingestion import read_source_monitor
 from app.repositories.tenders import catalog_overview, get_tender, search_tenders
 from app.schemas.development import SourceMonitor
 from app.schemas.tenders import CatalogOverview, TenderDetail, TenderFilters, TenderPage
-from app.services.gem_documents import enabled, retry_failed
+from app.services.gem_documents import enabled, retry_failed, source_state
 
 LOCAL_HOST = re.compile(r"(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]+)?", re.ASCII)
 NO_STORE = {"Cache-Control": "private, no-store"}
@@ -94,10 +94,22 @@ async def ingestion(
 
 @router.post("/document-acquisition-retry")
 async def retry_acquisition(
-    request: Request, session: Session, limit: Annotated[int, Query(ge=1, le=20)] = 10
+    request: Request,
+    session: Session,
+    limit: Annotated[int, Query(ge=1, le=20)] = 10,
+    action: Literal["retry", "pause", "resume"] = "retry",
 ) -> dict[str, int]:
     if not enabled(request.app.state.settings):
         raise HTTPException(409, "Document acquisition is disabled", headers=NO_STORE)
-    queued = await retry_failed(session, limit)
+    if action == "retry":
+        queued = await retry_failed(session, limit)
+    else:
+        state = await source_state(session)
+        if state.pause_code not in (None, "operator_paused"):
+            raise HTTPException(
+                409, "Review the source restriction before resuming", headers=NO_STORE
+            )
+        state.pause_code = "operator_paused" if action == "pause" else None
+        queued = 0
     await session.commit()
     return {"queued": queued}

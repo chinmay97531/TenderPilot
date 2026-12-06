@@ -27,10 +27,18 @@ async function AcquisitionPanel() {
       </p>
     );
   }
-  const seen = (date: string | null) => (date ? closingDate(date) : 'No observation');
+  const seen = (date: string | null | undefined) => (date ? closingDate(date) : 'No observation');
   const counts = [
     ['Tenders', data.tenders],
     ['Discovered documents', data.discovered],
+    ['Verified GeM references', data.verified_references],
+    ['Remaining eligible documents', data.eligible_remaining],
+    ['Searchable documents', data.searchable_documents],
+    ['GeM HTTP request reservations', data.total_http_requests],
+    ['Requests today (UTC)', `${data.daily_http_requests} / ${data.daily_request_limit}`],
+    ['Last coordinator execution', seen(data.last_coordinated)],
+    ['Next coordinator execution (estimated)', seen(data.next_scheduled)],
+
     ['Pending downloads', data.pending_downloads],
     ['Download attempts reserved', data.download_requests],
     ['Successful storage operations', data.stored_payloads],
@@ -69,6 +77,33 @@ async function AcquisitionPanel() {
           </div>
         ))}
       </dl>
+      {[
+        ['Current batch', data.batch],
+        ['Previous batch', data.previous_batch],
+      ].map(
+        ([label, batch]) =>
+          batch &&
+          typeof batch !== 'string' && (
+            <div key={String(label)} className="space-y-1">
+              <h3 className="font-semibold">{label as string}</h3>
+              <p>
+                {batch.documents} unique documents attempted · {batch.stored} new versions ·{' '}
+                {batch.duplicates} duplicates · {batch.requests} HTTP requests reserved ·{' '}
+                {(batch.reserved_bytes / 1024 ** 2).toFixed(2)} MiB reserved
+              </p>
+            </div>
+          ),
+      )}
+      {data.enabled && (!data.pause_reason || data.pause_reason === 'operator_paused') && (
+        <form
+          method="post"
+          action={'/development/ingestion/retry?action=' + (data.pause_reason ? 'resume' : 'pause')}
+        >
+          <button className={buttonClass('secondary')}>
+            {data.pause_reason ? 'Resume acquisition' : 'Pause acquisition'}
+          </button>
+        </form>
+      )}
       {data.enabled && data.failed_downloads > 0 && (
         <form method="post" action="/development/ingestion/retry">
           <button className={buttonClass('secondary')}>Retry up to 10 failed downloads</button>
@@ -197,7 +232,9 @@ export default async function Ingestion({ searchParams }: PageProps<'/developmen
       {retry === 'queued' && (
         <p role="status">Retry requested. Monitor the pending downloads below.</p>
       )}
-      {retry === 'failed' && <p role="alert">The download retry could not be queued.</p>}
+      {retry === 'paused' && <p role="status">GeM acquisition paused.</p>}
+      {retry === 'resumed' && <p role="status">GeM acquisition resumed.</p>}
+      {retry === 'failed' && <p role="alert">The acquisition operation could not be completed.</p>}
       <Suspense fallback={<p role="status">Loading acquisition metrics…</p>}>
         <AcquisitionPanel />
       </Suspense>

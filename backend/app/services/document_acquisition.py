@@ -9,11 +9,12 @@ from uuid import UUID
 
 import httpx
 from sqlalchemy import func, select, text
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.core.config import Settings
 from app.db.models.document import DocumentAcquisitionState, DocumentVersion
 from app.db.models.tender import Tender, TenderDocument, TenderSource
+from app.db.session import create_database_engine
 from app.integrations.tenders.gem_http import ProbeError, check_status, mime_type
 from app.services.document_storage import (
     PDF_MIME,
@@ -24,6 +25,7 @@ from app.services.document_storage import (
     document_storage,
     local_file,
 )
+from app.services.gem_budget import reserve
 
 DOCUMENT_TYPES = ("bid", "boq", "technical", "corrigendum", "attachment", "conditions")
 
@@ -47,10 +49,26 @@ async def download_verified(
     *,
     transport: httpx.MockTransport | None = None,
     retry_transport: bool = True,
+    budget_engine: AsyncEngine | None = None,
 ) -> StoredPDF:
     if not settings.gem_remote_enabled:
         raise DocumentError("access_disabled")
     verified = reference_url(url)
+    if transport is None and not settings.gem_budget_ready:
+        raise DocumentError("source_limits_required")
+    if settings.gem_budget_ready and budget_engine is None:
+        engine = create_database_engine(settings)
+        try:
+            return await download_verified(
+                verified,
+                settings,
+                transport=transport,
+                retry_transport=retry_transport,
+                budget_engine=engine,
+            )
+        finally:
+            await engine.dispose()
+
     storage = document_storage(settings)
     temp = WORKSPACE / "local-data"
     temp.mkdir(exist_ok=True, mode=0o700)
@@ -59,6 +77,8 @@ async def download_verified(
             if not settings.gem_remote_enabled:
                 raise DocumentError("access_disabled")
             try:
+                if budget_engine is not None:
+                    await reserve(budget_engine, settings, document=verified)
                 async with (
                     httpx.AsyncClient(
                         trust_env=False,

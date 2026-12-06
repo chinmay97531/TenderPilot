@@ -1,7 +1,7 @@
 """GeM listing contract and normalization for permitted captures and mock transports."""
 
 import re
-from collections.abc import Awaitable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -299,6 +299,7 @@ class GemConnector:
         self.request_delay = request_delay
         self.request_metrics = RequestMetrics()
         self.transport = transport
+        self.reserve_request: Callable[[], Awaitable[None]] | None = None
         self.timeout = httpx.Timeout(timeout, connect=connect_timeout)
         self.stack = AsyncExitStack()
         self.session: GemSession | None = None
@@ -309,9 +310,13 @@ class GemConnector:
             return
         if not (self.authorized and self.settings and self.settings.gem_remote_enabled):
             raise ProbeError("Live GeM access is disabled.", code="access_disabled")
+        if self.reserve_request is None or not self.settings.gem_budget_ready:
+            raise ProbeError("GeM source limits are not configured.", code="source_limits_required")
 
     async def authorize_request(self, _request: httpx.Request) -> None:
         self.require_access()
+        if self.reserve_request is not None:
+            await self.reserve_request()
 
     async def __aenter__(self) -> "GemConnector":
         self.require_access()

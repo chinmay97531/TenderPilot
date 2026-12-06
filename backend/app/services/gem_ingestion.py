@@ -10,8 +10,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import DateTime, cast, func, select, text
-from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.ext.asyncio import AsyncConnection
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession
 
 from app.core.config import Settings
 from app.db.models.document import DocumentAcquisitionState
@@ -20,6 +19,7 @@ from app.db.session import create_database_engine
 from app.integrations.tenders.gem_connector import GEM, PAGE_SIZE, GemConnector
 from app.integrations.tenders.gem_http import LISTING_QUERY, ProbeError, retry_deadline
 from app.integrations.tenders.source import ObservedPage
+from app.services.gem_budget import locked_state, reserve
 from app.services.source_ingestion import ConnectorCheckpoint, connector_pages, ingest
 
 LOCK = "hashtext('tenderpilot:gem-bounded-ingestion')"
@@ -32,6 +32,7 @@ class GemRunOptions(BaseModel):
     request_delay: float = Field(default=2, ge=0, allow_inf_nan=False)
     dry_run: bool = False
     resume: UUID | None = None
+    stream: str | None = None
 
 
 @dataclass
@@ -102,6 +103,7 @@ async def prepare_checkpoint(
         return ConnectorCheckpoint(
             query=query,
             observed_at=now,
+            stream=options.stream,
             next_page=options.start_page,
         )
 
@@ -154,6 +156,25 @@ async def validate_pages(
         report.error = "invalid_records"
 
 
+async def record_pause(engine: AsyncEngine, report: GemReport) -> None:
+    restricted = report.error in {
+        "access_restricted",
+        "missing_csrf",
+        "ambiguous_csrf",
+        "session_expired",
+    }
+    deadline = report.retry_not_before
+    if report.error == "rate_limited" and deadline is None:
+        deadline = datetime.now(UTC) + timedelta(seconds=60)
+    if restricted or deadline:
+        async with AsyncSession(engine) as session, session.begin():
+            state = await locked_state(session)
+            if restricted:
+                state.pause_code = report.error
+            if deadline:
+                state.next_request_at = max(state.next_request_at or deadline, deadline)
+
+
 async def run_gem(
     settings: Settings,
     connector: GemConnector,
@@ -163,6 +184,15 @@ async def run_gem(
         return GemReport(status="failed", error="fetch_disabled", dry_run=options.dry_run)
     began = perf_counter()
     engine = create_database_engine(settings)
+    if connector.transport is None and not settings.gem_budget_ready:
+        await engine.dispose()
+        return GemReport(status="failed", error="source_limits_required", dry_run=options.dry_run)
+
+    async def reserve_listing() -> None:
+        await reserve(engine, settings)
+
+    if settings.gem_budget_ready:
+        connector.reserve_request = reserve_listing
     fetched = Fetched()
     report = GemReport(dry_run=options.dry_run)
     try:
@@ -226,29 +256,15 @@ async def run_gem(
                 report.last_successful_page = saved.last_successful_page
                 report.next_page = saved.next_page
                 report.retry_not_before = saved.retry_not_before
+            await record_pause(engine, report)
     except asyncio.CancelledError:
         report.status, report.error = "failed", "cancelled"
     except ProbeError as exc:
         report.status, report.error = "failed", exc.code
         report.retry_not_before = retry_deadline(exc.retry_after)
-    else:
-        if report.retry_not_before or report.error == "rate_limited":
-            deadline = report.retry_not_before or datetime.now(UTC) + timedelta(seconds=60)
-            async with engine.begin() as connection:
-                values = insert(DocumentAcquisitionState).values(
-                    source_key=GEM.code, next_request_at=deadline
-                )
-                await connection.execute(
-                    values.on_conflict_do_update(
-                        index_elements=[DocumentAcquisitionState.source_key],
-                        set_={
-                            "next_request_at": func.greatest(
-                                DocumentAcquisitionState.next_request_at, deadline
-                            )
-                        },
-                    )
-                )
+        await record_pause(engine, report)
     finally:
+        connector.reserve_request = None
         await engine.dispose()
     report.pages_fetched = fetched.pages
     report.records_fetched = fetched.records

@@ -10,17 +10,22 @@ export async function POST(request: Request) {
   if (!host || (site && site !== 'same-origin') || (!matchingOrigin && !opaqueSameOrigin)) {
     return new Response(null, { status: 403 });
   }
+  const action = new URL(request.url).searchParams.get('action') ?? 'retry';
+  if (!['retry', 'pause', 'resume'].includes(action)) return new Response(null, { status: 400 });
   const { address, token, scope } = await developmentConnection();
   if (scope !== 'development') return new Response(null, { status: 404 });
   let queued = false;
   try {
-    const upstream = await fetch(address + '/development/document-acquisition-retry', {
-      method: 'POST',
-      headers: { Authorization: 'Bearer ' + token },
-      cache: 'no-store',
-      redirect: 'error',
-      signal: AbortSignal.timeout(10_000),
-    });
+    const upstream = await fetch(
+      address + '/development/document-acquisition-retry?action=' + action,
+      {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token },
+        cache: 'no-store',
+        redirect: 'error',
+        signal: AbortSignal.timeout(10_000),
+      },
+    );
     queued = upstream.ok;
   } catch {
     // Keep upstream details private and report the failed request on the operator page.
@@ -28,7 +33,9 @@ export async function POST(request: Request) {
   return new Response(null, {
     status: 303,
     headers: {
-      Location: '/development/ingestion?retry=' + (queued ? 'queued' : 'failed'),
+      Location:
+        '/development/ingestion?retry=' +
+        (queued ? { retry: 'queued', pause: 'paused', resume: 'resumed' }[action] : 'failed'),
       'Cache-Control': 'private, no-store',
     },
   });

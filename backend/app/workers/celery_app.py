@@ -6,7 +6,6 @@ from uuid import UUID
 
 from asyncpg.exceptions import CannotConnectNowError, PostgresConnectionError  # type: ignore[import-untyped]
 from celery import Celery
-from sqlalchemy import update
 from sqlalchemy.exc import InterfaceError, OperationalError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
@@ -14,18 +13,16 @@ from app.ai.jobs import process_one as process_analysis
 from app.alerts.spec import ALERT_BEAT_SECONDS
 from app.core.config import Settings
 from app.core.logging import configure_logging
-from app.db.models.tender import TenderSource
 from app.db.session import create_database_engine
 from app.demo.config import DemoSettings
-from app.integrations.tenders.gem_connector import GEM, GemConnector
 from app.integrations.tenders.gem_http import ProbeError
 from app.retrieval.jobs import process_index
 from app.services.document_acquisition import import_remote
 from app.services.document_jobs import process_one
 from app.services.document_storage import DocumentError
+from app.services.gem_coordinator import coordinate
 from app.services.gem_documents import enabled as document_acquisition_enabled
 from app.services.gem_documents import run_batch
-from app.services.gem_ingestion import GemRunOptions, run_gem
 from app.services.tender_ingestion import ingest_gem_snapshot
 
 logger = logging.getLogger(__name__)
@@ -96,42 +93,11 @@ def create_celery(settings: Settings) -> Celery:
         name="tenderpilot.sync_gem",
         shared=False,
         rate_limit="1/m",
-        soft_time_limit=100,
-        time_limit=120,
+        soft_time_limit=1_080,
+        time_limit=1_200,
     )
-    def sync_gem() -> dict[str, str | int | None]:
-        if not settings.fetch_data or not settings.gem_live_authorized:
-            return {"status": "disabled"}
-
-        async def execute() -> dict[str, str | int | None]:
-            report = await run_gem(
-                settings,
-                GemConnector(authorized=True, settings=settings, request_delay=2),
-                GemRunOptions(),
-            )
-            if report.error in {"access_restricted", "missing_csrf", "ambiguous_csrf"}:
-                engine = create_database_engine(settings)
-                try:
-                    async with engine.begin() as connection:
-                        await connection.execute(
-                            update(TenderSource)
-                            .where(TenderSource.key == GEM.code)
-                            .values(enabled=False)
-                        )
-                finally:
-                    await engine.dispose()
-            fields = {
-                "status": report.status,
-                "error": report.error,
-                "pages": report.pages_fetched,
-                "inserted": report.inserted,
-                "updated": report.updated,
-                "run_id": str(report.run_id) if report.run_id else None,
-            }
-            logger.info("gem.sync", extra={"event_fields": fields})
-            return fields
-
-        return asyncio.run(execute())
+    def sync_gem() -> dict[str, object]:
+        return asyncio.run(coordinate(settings))
 
     @app.task(
         name="tenderpilot.acquire_gem_document",
@@ -165,7 +131,14 @@ def create_celery(settings: Settings) -> Celery:
         return asyncio.run(execute())
 
     acquisition_seconds = settings.gem_document_batch_size * (
-        settings.document_timeout_seconds + int(settings.gem_document_request_delay_seconds) + 45
+        settings.document_timeout_seconds
+        + int(
+            max(
+                settings.gem_document_request_delay_seconds,
+                settings.gem_approved_request_delay_seconds,
+            )
+        )
+        + 45
     )
 
     @app.task(
@@ -308,7 +281,7 @@ def create_celery(settings: Settings) -> Celery:
     if not demo:
         if settings.aws_s3_bucket and settings.aws_region:
             schedule["clean-avatars"] = {"task": "tenderpilot.clean_avatars", "schedule": 900}
-        if document_acquisition_enabled(settings):
+        if document_acquisition_enabled(settings) and settings.gem_budget_ready:
             schedule["acquire-gem-documents"] = {
                 "task": "tenderpilot.acquire_gem_documents",
                 "schedule": settings.gem_document_interval_seconds,
@@ -330,7 +303,7 @@ def create_celery(settings: Settings) -> Celery:
                 "schedule": 30,
             }
     if settings.fetch_data and settings.gem_sync_interval_seconds:
-        if settings.gem_live_authorized:
+        if settings.gem_live_authorized and settings.gem_budget_ready:
             schedule["sync-gem"] = {
                 "task": "tenderpilot.sync_gem",
                 "schedule": max(60, settings.gem_sync_interval_seconds),

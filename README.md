@@ -99,6 +99,14 @@ Live GeM access rights, real-tender accuracy, production email delivery and
 hosted release validation remain open. A repository-level license has not
 been established. Bundled third-party notices remain in their source paths.
 
+## Scheduled GeM ingestion
+
+The coordinator can refresh recent listings every four hours and resume a
+backfill across runs. Live access stays disabled until the issuer's approved
+limits are configured. The protected ingestion page shows acquisition budgets,
+queue progress and pause controls.
+[Configuration and pilot runbook](docs/architecture/gem-document-pipeline.md#phase-16a-scheduled-synchronization)
+
 ## Additional developer references
 
 - <a id="local-preview-for-private-tender-records"></a>[Private preview](docs/development.md#local-preview-for-private-tender-records)

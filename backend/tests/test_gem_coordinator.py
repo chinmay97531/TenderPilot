@@ -1,0 +1,215 @@
+import asyncio
+from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
+
+import pytest
+from sqlalchemy import delete
+from sqlalchemy.ext.asyncio import AsyncSession
+from test_gem_bounded_ingestion import listing, mock_connector, record
+from test_integration import isolated_settings as isolated_settings
+
+from app.db.models.document import DocumentAcquisitionState
+from app.db.models.tender import IngestionJob, Tender
+from app.db.session import create_database_engine
+from app.integrations.tenders.gem_http import ProbeError
+from app.services.gem_budget import Batch, GeMProgress, locked_state, reserve, window_number
+from app.services.gem_coordinator import coordinate
+from app.workers.celery_app import create_celery
+
+pytestmark = pytest.mark.integration
+
+
+def configured(base, **overrides):
+    return base.model_copy(
+        update={
+            "fetch_data": True,
+            "gem_live_authorized": True,
+            "gem_approved_requests_per_day": 50,
+            "gem_approved_documents_per_batch": 1000,
+            "gem_approved_request_delay_seconds": 0.00001,
+            "gem_document_request_delay_seconds": 0,
+            "gem_sync_interval_seconds": 14400,
+            **overrides,
+        }
+    )
+
+
+async def test_shared_concurrent_budget_and_rollover(isolated_settings):
+    cfg = configured(isolated_settings, gem_max_batch_bytes=100_000_000, document_max_bytes=10_000)
+    engine = create_database_engine(cfg)
+    now = datetime.now(UTC)
+    window = window_number(now)
+    try:
+        async with AsyncSession(engine) as db, db.begin():
+            state = await locked_state(db)
+            state.coordination = GeMProgress(
+                batch=Batch(window=window, documents={str(n) for n in range(999)}),
+            ).model_dump(mode="json")
+        jobs = await asyncio.gather(
+            reserve(engine, cfg, document="one"),
+            reserve(engine, cfg, document="two"),
+            return_exceptions=True,
+        )
+        assert sum(job is None for job in jobs) == 1
+        error = next(job for job in jobs if job is not None)
+        assert isinstance(error, ProbeError) and error.code == "batch_document_budget"
+        limited = configured(
+            isolated_settings, document_max_bytes=10_000, gem_max_batch_bytes=15_000
+        )
+        async with AsyncSession(engine) as db, db.begin():
+            state = await locked_state(db)
+            progress = GeMProgress.model_validate(state.coordination)
+            assert len(progress.batch.documents) == 1000
+            previous_document = next(iter(progress.batch.documents))
+        with pytest.raises(ProbeError, match="byte budget") as error:
+            await reserve(engine, limited, document=previous_document)
+        assert error.value.code == "batch_byte_budget"
+        with pytest.raises(ProbeError, match="Daily"):
+            await reserve(engine, cfg.model_copy(update={"gem_approved_requests_per_day": 1}))
+        async with AsyncSession(engine) as db, db.begin():
+            state = await locked_state(db)
+            progress = GeMProgress.model_validate(state.coordination)
+            progress.batch.window -= 1
+            progress.day = (now - timedelta(days=1)).date().isoformat()
+            state.coordination = progress.model_dump(mode="json")
+        await reserve(engine, cfg, document="new-window")
+        async with AsyncSession(engine) as db, db.begin():
+            progress = GeMProgress.model_validate((await locked_state(db)).coordination)
+            assert progress.previous_batch is not None
+            assert len(progress.previous_batch.documents) == 1000
+            assert progress.batch.documents == {"new-window"}
+            assert progress.daily_requests == 1 and progress.total_requests == 2
+    finally:
+        async with AsyncSession(engine) as db, db.begin():
+            await db.execute(delete(DocumentAcquisitionState))
+        await engine.dispose()
+
+
+async def test_schedule_preserves_cursor_and_terminates_backfill(isolated_settings):
+    cfg = configured(isolated_settings)
+    engine = create_database_engine(cfg)
+    now = datetime.now(UTC)
+    pages = []
+
+    async def api(page):
+        pages.append(page)
+        start = (page - 1) * 10
+        return listing(
+            page, [record(920000 + index) for index in range(start, min(42, start + 10))], total=42
+        )
+
+    def factory():
+        return mock_connector(api)
+
+    try:
+        first = await coordinate(cfg, connector_factory=factory)
+        assert first["status"] == "succeeded" and first["backfill_next_page"] == 5
+        assert pages == [1, 2, 3, 4]
+        assert (await coordinate(cfg, connector_factory=factory))["status"] == "already_coordinated"
+        for shift, expected in ((1, [1, 2, 5]), (2, [1, 2])):
+
+            class Clock(datetime):
+                @classmethod
+                def now(cls, tz=None, offset=shift):
+                    return now + timedelta(hours=4 * offset)
+
+            pages.clear()
+            with patch("app.services.gem_coordinator.datetime", Clock):
+                result = await coordinate(cfg, connector_factory=factory)
+            assert result["status"] == "succeeded" and result["backfill_next_page"] is None
+            assert pages == expected
+    finally:
+        async with AsyncSession(engine) as db, db.begin():
+            await db.execute(delete(Tender).where(Tender.provider_external_id.like("9200%")))
+            await db.execute(
+                delete(IngestionJob).where(
+                    IngestionJob.connector_checkpoint["stream"].astext.startswith("scheduled-head:")
+                    | (IngestionJob.connector_checkpoint["stream"].astext == "active-backfill")
+                )
+            )
+            await db.execute(delete(DocumentAcquisitionState))
+        await engine.dispose()
+
+
+async def test_beat_schedule_requires_configured_source_limits(isolated_settings):
+    cfg = configured(isolated_settings, storage_backend="s3")
+    celery = create_celery(cfg)
+    disabled = create_celery(cfg.model_copy(update={"gem_approved_requests_per_day": 0}))
+    try:
+        beat = celery.conf.beat_schedule
+        assert beat["sync-gem"]["schedule"] == 14400
+        assert beat["acquire-gem-documents"]["task"] == "tenderpilot.acquire_gem_documents"
+        assert "sync-gem" not in disabled.conf.beat_schedule
+        assert "acquire-gem-documents" not in disabled.conf.beat_schedule
+    finally:
+        celery.close()
+        disabled.close()
+
+
+async def test_monitor_pause_resume_and_source_restriction(isolated_settings):
+    from httpx import ASGITransport, AsyncClient
+    from pydantic import SecretStr
+
+    from app.main import create_app
+
+    token = "c" * 64
+    cfg = configured(
+        isolated_settings,
+        app_env="development",
+        dev_catalog_enabled=True,
+        dev_catalog_token=SecretStr(token),
+        storage_backend="s3",
+    )
+    app = create_app(cfg)
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(
+            transport=ASGITransport(app=app, client=("127.0.0.1", 10000)),
+            base_url="http://127.0.0.1/api/v1/development/",
+        ) as client,
+    ):
+        headers = {"Authorization": "Bearer " + token}
+        path = "document-acquisition-retry?action="
+        assert (await client.get("document-acquisition-metrics")).status_code == 401
+        try:
+            assert (await client.post(path + "pause", headers=headers)).status_code == 200
+            metrics = await client.get("document-acquisition-metrics", headers=headers)
+            assert metrics.status_code == 200
+            assert metrics.json()["pause_reason"] == "operator_paused"
+            assert metrics.json()["daily_request_limit"] == cfg.gem_approved_requests_per_day
+            assert (await client.post(path + "resume", headers=headers)).status_code == 200
+            async with app.state.sessions.begin() as db:
+                (await locked_state(db)).pause_code = "access_restricted"
+            assert (await client.post(path + "resume", headers=headers)).status_code == 409
+        finally:
+            async with app.state.sessions.begin() as db:
+                await db.execute(delete(DocumentAcquisitionState))
+
+
+async def test_retry_after_pauses_every_live_request_path(isolated_settings):
+    import httpx
+
+    from app.services.gem_ingestion import GemRunOptions, run_gem
+
+    cfg = configured(isolated_settings)
+    engine = create_database_engine(cfg)
+
+    async def rejected(_page):
+        return httpx.Response(429, headers={"Retry-After": "120"})
+
+    try:
+        first = await run_gem(cfg, mock_connector(rejected), GemRunOptions())
+        assert first.error == "rate_limited"
+        second = await run_gem(cfg, mock_connector(rejected), GemRunOptions(dry_run=True))
+        assert second.error == "retry_not_before" and second.requests == 0
+        with pytest.raises(ProbeError, match="cooldown"):
+            await reserve(engine, cfg, document="verified-fixture")
+        async with AsyncSession(engine) as db, db.begin():
+            state = await locked_state(db)
+            progress = GeMProgress.model_validate(state.coordination)
+            assert progress.total_requests == 2  # Session initialization and the rejected POST.
+            assert state.next_request_at > datetime.now(UTC) + timedelta(seconds=100)
+    finally:
+        async with AsyncSession(engine) as db, db.begin():
+            await db.execute(delete(DocumentAcquisitionState))
+        await engine.dispose()

@@ -93,7 +93,27 @@ class DocumentMetrics(BaseModel):
     next_retry_at: datetime | None
 
 
+class AcquisitionBatchMetrics(BaseModel):
+    documents: int
+    reserved_bytes: int
+    requests: int
+    stored: int
+    duplicates: int
+
+
 class AcquisitionMetrics(BaseModel):
+    verified_references: int = 0
+    eligible_remaining: int = 0
+    total_http_requests: int = 0
+    daily_http_requests: int = 0
+    daily_request_limit: int = 0
+    document_limit: int = 0
+    batch_byte_limit: int = 0
+    searchable_documents: int = 0
+    next_scheduled: datetime | None = None
+    last_coordinated: datetime | None = None
+    batch: AcquisitionBatchMetrics | None = None
+    previous_batch: AcquisitionBatchMetrics | None = None
     enabled: bool
     tenders: int
     discovered: int

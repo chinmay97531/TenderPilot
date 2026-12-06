@@ -30,6 +30,24 @@ describe('development document retry proxy', () => {
     expect(upstream).toHaveBeenCalledOnce();
   });
 
+  it('forwards pause and resume and rejects unknown actions', async () => {
+    const upstream = vi.fn(async () => new Response('{"queued":0}', { status: 200 }));
+    vi.stubGlobal('fetch', upstream);
+    for (const [action, status] of [
+      ['pause', 'paused'],
+      ['resume', 'resumed'],
+    ]) {
+      const incoming = request('null', 'same-origin');
+      const withAction = new Request(target + '?action=' + action, incoming);
+      expect((await POST(withAction)).headers.get('Location')).toBe(
+        '/development/ingestion?retry=' + status,
+      );
+    }
+    const invalid = new Request(target + '?action=other', request('null', 'same-origin'));
+    expect((await POST(invalid)).status).toBe(400);
+    expect(upstream).toHaveBeenCalledTimes(2);
+  });
+
   it('rejects cross-site forms and unexpected explicit origins before forwarding', async () => {
     const upstream = vi.fn();
     vi.stubGlobal('fetch', upstream);

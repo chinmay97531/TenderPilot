@@ -42,6 +42,7 @@ Normalize = Callable[[object], NormalizedTender]
 
 class ConnectorCheckpoint(BaseModel):
     query: str
+    stream: str | None = None
     observed_at: AwareDatetime
     next_page: int | None = Field(ge=1)
     last_successful_page: int | None = Field(default=None, ge=1)

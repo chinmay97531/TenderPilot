@@ -147,6 +147,24 @@ class Settings(BaseSettings):
     gem_live_authorized: bool = False
     gem_snapshot_path: Path | None = None
     gem_sync_interval_seconds: int = Field(0, ge=0)
+    gem_max_documents_per_batch: int = Field(1000, ge=1, le=1000)
+    gem_max_batch_bytes: int = Field(200 * 1024 * 1024, gt=0)
+    gem_approved_documents_per_batch: int = Field(0, ge=0)
+    gem_approved_requests_per_day: int = Field(0, ge=0)
+    gem_approved_request_delay_seconds: float = Field(0, ge=0, le=120, allow_inf_nan=False)
+
+    @property
+    def gem_budget_ready(self) -> bool:
+        return bool(
+            self.gem_approved_documents_per_batch
+            and self.gem_approved_requests_per_day
+            and self.gem_approved_request_delay_seconds
+        )
+
+    @property
+    def gem_document_limit(self) -> int:
+        return min(self.gem_max_documents_per_batch, self.gem_approved_documents_per_batch)
+
     gem_document_interval_seconds: int = Field(60, ge=30, le=3600)
     gem_document_batch_size: int = Field(2, ge=1, le=5)
     gem_document_request_delay_seconds: float = Field(5, ge=2, le=120)

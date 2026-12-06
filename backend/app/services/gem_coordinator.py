@@ -1,0 +1,130 @@
+"""Schedule bounded head refreshes and resume the same active-listing backfill."""
+
+from collections.abc import Callable
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import Settings
+from app.db.models.document import DocumentAcquisitionState
+from app.db.models.tender import IngestionJob
+from app.db.session import create_database_engine
+from app.integrations.tenders.gem_connector import GEM, GemConnector
+from app.services.gem_budget import GeMProgress, locked_state, window_number
+from app.services.gem_documents import backfill
+from app.services.gem_ingestion import GemRunOptions, run_gem
+from app.services.source_ingestion import ConnectorCheckpoint
+
+COORDINATOR_LOCK = "SELECT pg_try_advisory_xact_lock(hashtext('tenderpilot:gem-coordinator'))"
+
+
+async def latest(session: AsyncSession, stream: str) -> IngestionJob | None:
+    rows = await session.scalars(
+        select(IngestionJob)
+        .where(
+            IngestionJob.source_key == GEM.code,
+            IngestionJob.connector_checkpoint["stream"].astext == stream,
+        )
+        .order_by(IngestionJob.created_at.desc(), IngestionJob.id.desc())
+        .limit(1)
+    )
+    return rows.one_or_none()
+
+
+async def coordinate(
+    settings: Settings, *, connector_factory: Callable[[], GemConnector] | None = None
+) -> dict[str, Any]:
+    if not (settings.gem_remote_enabled and settings.gem_budget_ready):
+        return {"status": "disabled"}
+    engine = create_database_engine(settings)
+
+    def connector() -> GemConnector:
+        if connector_factory:
+            return connector_factory()
+        return GemConnector(authorized=True, settings=settings)
+
+    try:
+        async with engine.begin() as lock:
+            if not await lock.scalar(text(COORDINATOR_LOCK)):
+                return {"status": "run_in_progress"}
+            now = datetime.now(UTC)
+            slot = window_number(now)
+            head_stream = f"scheduled-head:{slot}"
+            async with AsyncSession(engine) as session:
+                source = await session.get(DocumentAcquisitionState, GEM.code)
+                if source is not None:
+                    progress = GeMProgress.model_validate(source.coordination)
+                    if source.pause_code:
+                        return {"status": "source_paused"}
+                    if (
+                        progress.last_coordinated
+                        and window_number(progress.last_coordinated) == slot
+                    ):
+                        return {"status": "already_coordinated"}
+                head = await latest(session, head_stream)
+                previous = await latest(session, "active-backfill")
+
+            if head is None or head.status != "succeeded":
+                scan = await run_gem(
+                    settings,
+                    connector(),
+                    GemRunOptions(
+                        max_pages=2,
+                        max_records=20,
+                        stream=head_stream,
+                        resume=head.id if head is not None else None,
+                    ),
+                )
+                if scan.status != "succeeded":
+                    return {"status": scan.status, "error": scan.error}
+                head_next = scan.next_page
+            else:
+                head_next = ConnectorCheckpoint.model_validate(head.connector_checkpoint).next_page
+
+            cursor = (
+                ConnectorCheckpoint.model_validate(previous.connector_checkpoint).next_page
+                if previous is not None
+                else head_next
+            )
+            if cursor is not None:
+                scan = await run_gem(
+                    settings,
+                    connector(),
+                    GemRunOptions(
+                        max_pages=2,
+                        max_records=20,
+                        stream="active-backfill",
+                        start_page=cursor,
+                        resume=previous.id if previous else None,
+                    ),
+                )
+                if scan.status != "succeeded":
+                    return {"status": scan.status, "error": scan.error}
+                cursor = scan.next_page
+
+            cap = min(
+                settings.gem_document_limit,
+                settings.gem_approved_requests_per_day,
+                settings.gem_max_batch_bytes // settings.document_max_bytes,
+            )
+            async with AsyncSession(engine) as session, session.begin():
+                if cap and settings.storage_backend == "s3":
+                    plan = await backfill(
+                        session,
+                        settings,
+                        max_tenders=cap,
+                        max_documents=cap,
+                        include_expired=False,
+                        dry_run=False,
+                    )
+                else:
+                    plan = {"queued": 0, "maximum_download_bytes": 0}
+                state = await locked_state(session)
+                progress = GeMProgress.model_validate(state.coordination)
+                progress.last_coordinated = now
+                state.coordination = progress.model_dump(mode="json")
+            return {"status": "succeeded", "backfill_next_page": cursor, **plan}
+    finally:
+        await engine.dispose()

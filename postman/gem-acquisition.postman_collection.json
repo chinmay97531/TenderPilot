@@ -1,0 +1,38 @@
+{
+  "info": {
+    "name": "TenderPilot GeM acquisition controls",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {"key": "apiBase", "value": "http://127.0.0.1:18462/api/v1"},
+    {"key": "previewToken", "value": ""}
+  ],
+  "item": [
+    {
+      "name": "Protect acquisition metrics",
+      "request": {"method": "GET", "url": "{{apiBase}}/development/document-acquisition-metrics"},
+      "event": [{"listen": "test", "script": {"exec": ["pm.test('Preview credentials required', () => pm.response.to.have.status(401));"]}}]
+    },
+    {
+      "name": "Read shared budget metrics",
+      "request": {
+        "method": "GET",
+        "header": [{"key": "Authorization", "value": "Bearer {{previewToken}}"}],
+        "url": "{{apiBase}}/development/document-acquisition-metrics"
+      },
+      "event": [{"listen": "test", "script": {"exec": [
+        "pm.test('Valid response', () => pm.response.to.have.status(200));",
+        "pm.test('Reports durable limits', () => pm.expect(pm.response.json()).to.include.keys('total_http_requests', 'daily_request_limit', 'batch_byte_limit', 'batch', 'previous_batch'));"
+      ]}}]
+    },
+    {
+      "name": "Reject controls while acquisition is disabled",
+      "request": {
+        "method": "POST",
+        "header": [{"key": "Authorization", "value": "Bearer {{previewToken}}"}],
+        "url": "{{apiBase}}/development/document-acquisition-retry?action=resume"
+      },
+      "event": [{"listen": "test", "script": {"exec": ["pm.test('Disabled source stays disabled', () => pm.response.to.have.status(409));"]}}]
+    }
+  ]
+}

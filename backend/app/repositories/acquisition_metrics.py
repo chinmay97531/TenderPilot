@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
@@ -14,8 +14,9 @@ from app.db.models.tender import IngestionJob, Tender, TenderDocument
 from app.integrations.tenders.gem import SOURCE_KEY
 from app.retrieval.jobs import EXTRACTED
 from app.retrieval.provider import layout, profile
-from app.schemas.documents import AcquisitionMetrics
-from app.services.gem_documents import enabled
+from app.schemas.documents import AcquisitionBatchMetrics, AcquisitionMetrics
+from app.services.gem_budget import Batch, GeMProgress, window_number
+from app.services.gem_documents import active_tender, enabled, verified_reference
 
 
 async def read_acquisition_metrics(
@@ -81,12 +82,86 @@ async def read_acquisition_metrics(
             )
         except RedisError:
             pass
+    progress = GeMProgress.model_validate(state.coordination if state else {})
+    now = datetime.now(UTC)
+    references = (
+        select(func.count()).select_from(TenderDocument).join(Tender).where(verified_reference())
+    )
+    stored = exists(
+        select(DocumentVersion.id).where(DocumentVersion.document_id == TenderDocument.id)
+    )
+    searchable = (
+        select(TenderDocument.id, Tender.id.label("tender_id"))
+        .select_from(Tender)
+        .join(TenderDocument, TenderDocument.tender_id == Tender.id)
+        .join(DocumentVersion, DocumentVersion.document_id == TenderDocument.id)
+        .join(IndexJob, IndexJob.version_id == DocumentVersion.id)
+        .where(
+            *current,
+            Tender.catalog_visible.is_(True),
+            TenderDocument.assistant_searchable.is_(True),
+            TenderDocument.processing_status != "unverified",
+            DocumentVersion.status.in_(EXTRACTED),
+            IndexJob.status == "ready",
+            IndexJob.chunks_built.is_(True),
+            latest,
+        )
+        .subquery()
+    )
+
+    def batch_summary(batch: Batch | None) -> AcquisitionBatchMetrics | None:
+        if batch is None or batch.window < 0:
+            return None
+        return AcquisitionBatchMetrics(
+            documents=len(batch.documents),
+            reserved_bytes=batch.reserved_bytes,
+            requests=batch.requests,
+            stored=batch.stored,
+            duplicates=batch.duplicates,
+        )
+
+    scheduled = progress.last_coordinated
+    next_run = (
+        scheduled + timedelta(seconds=settings.gem_sync_interval_seconds)
+        if scheduled
+        and settings.gem_sync_interval_seconds
+        and enabled(settings)
+        and settings.gem_budget_ready
+        else None
+    )
+    current_window = progress.batch.window == window_number(now)
     return AcquisitionMetrics(
-        enabled=enabled(settings),
+        verified_references=await session.scalar(references) or 0,
+        eligible_remaining=await session.scalar(references.where(active_tender(now), ~stored)) or 0,
+        total_http_requests=progress.total_requests,
+        daily_http_requests=progress.daily_requests
+        if progress.day == now.date().isoformat()
+        else 0,
+        daily_request_limit=settings.gem_approved_requests_per_day,
+        document_limit=settings.gem_document_limit,
+        batch_byte_limit=settings.gem_max_batch_bytes,
+        next_scheduled=next_run,
+        last_coordinated=scheduled,
+        batch=batch_summary(progress.batch) if current_window else None,
+        previous_batch=batch_summary(progress.previous_batch if current_window else progress.batch),
+        searchable_documents=await session.scalar(select(func.count(distinct(searchable.c.id))))
+        or 0,
+        enabled=enabled(settings) and settings.gem_budget_ready,
         tenders=await session.scalar(select(func.count()).select_from(Tender)) or 0,
         discovered=await session.scalar(select(func.count()).select_from(TenderDocument)) or 0,
         pending_downloads=queue.get("queued", 0) + queue.get("fetching", 0),
-        downloaded=queue.get("stored", 0),
+        downloaded=await session.scalar(
+            select(func.count())
+            .select_from(DocumentAcquisition)
+            .where(
+                exists(
+                    select(DocumentVersion.id).where(
+                        DocumentVersion.document_id == DocumentAcquisition.document_id
+                    )
+                )
+            )
+        )
+        or 0,
         download_requests=state.download_requests if state else 0,
         stored_payloads=state.stored_payloads if state else 0,
         failed_downloads=queue.get("failed", 0),
@@ -109,21 +184,7 @@ async def read_acquisition_metrics(
         )
         or 0,
         searchable_tenders=await session.scalar(
-            select(func.count(distinct(Tender.id)))
-            .select_from(Tender)
-            .join(TenderDocument, TenderDocument.tender_id == Tender.id)
-            .join(DocumentVersion, DocumentVersion.document_id == TenderDocument.id)
-            .join(IndexJob, IndexJob.version_id == DocumentVersion.id)
-            .where(
-                *current,
-                Tender.catalog_visible.is_(True),
-                TenderDocument.assistant_searchable.is_(True),
-                TenderDocument.processing_status != "unverified",
-                DocumentVersion.status.in_(EXTRACTED),
-                IndexJob.status == "ready",
-                IndexJob.chunks_built.is_(True),
-                latest,
-            )
+            select(func.count(distinct(searchable.c.tender_id)))
         )
         or 0,
         last_sync=last_sync,

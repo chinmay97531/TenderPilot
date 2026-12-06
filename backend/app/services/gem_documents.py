@@ -19,11 +19,19 @@ from app.integrations.tenders.gem import SOURCE_KEY
 from app.integrations.tenders.gem_http import ProbeError, retry_deadline
 from app.services.document_acquisition import download_verified, persist_version, reference_url
 from app.services.document_storage import DocumentError, StoredPDF
+from app.services.gem_budget import GeMProgress, locked_state
 
 LOCK = "SELECT pg_try_advisory_xact_lock(hashtext('tenderpilot:gem-bounded-ingestion'))"
 REFERENCE_PATTERN = r"^https://bidplus\.gem\.gov\.in/showbidDocument/[0-9]{1,180}$"
 STOP = {"access_restricted", "access_disabled", "missing_csrf", "ambiguous_csrf", "session_expired"}
 RETRY = {"rate_limited", "unavailable", "request_failed", "network_error"}
+BUDGET_STOP = {
+    "source_paused",
+    "daily_request_budget",
+    "batch_document_budget",
+    "batch_byte_budget",
+    "retry_not_before",
+}
 
 
 def observed_reference(url: str, metadata: Mapping[str, object]) -> bool:
@@ -101,12 +109,7 @@ def active_tender(now: datetime) -> ColumnElement[bool]:
 
 
 async def source_state(session: AsyncSession) -> DocumentAcquisitionState:
-    await session.execute(
-        insert(DocumentAcquisitionState).values(source_key=SOURCE_KEY).on_conflict_do_nothing()
-    )
-    state = await session.get(DocumentAcquisitionState, SOURCE_KEY, with_for_update=True)
-    assert state is not None
-    return state
+    return await locked_state(session)
 
 
 async def claim_one(
@@ -148,6 +151,7 @@ async def claim_one(
             )
             .order_by(
                 case((active_tender(now), 0), else_=1),
+                DocumentAcquisition.requested_at.desc(),
                 Tender.closes_at.asc().nulls_last(),
                 DocumentAcquisition.available_at,
                 DocumentAcquisition.document_id,
@@ -175,7 +179,8 @@ async def claim_one(
     job.attempts += 1
     state.download_requests += 1
     job.lease_until = now + timedelta(seconds=settings.document_timeout_seconds + 120)
-    state.next_request_at = now + timedelta(seconds=settings.gem_document_request_delay_seconds)
+    if not settings.gem_budget_ready:
+        state.next_request_at = now + timedelta(seconds=settings.gem_document_request_delay_seconds)
     return Claim(job.document_id, tender.id, document.url, token, job.attempts, job.requested_at)
 
 
@@ -194,10 +199,26 @@ async def finish(
     if job is None or document is None or job.claim != claim.token:
         return
     now = datetime.now(UTC)
-    state.next_request_at = now + timedelta(seconds=settings.gem_document_request_delay_seconds)
     job.claim, job.lease_until = None, None
     if error is None and stored is not None:
+        duplicate = await session.scalar(
+            select(DocumentVersion.id).where(
+                DocumentVersion.document_id == document.id,
+                DocumentVersion.sha256 == stored.checksum,
+            )
+        )
         await persist_version(session, document, stored, "source-document.pdf", settings)
+        if settings.gem_budget_ready:
+            progress = GeMProgress.model_validate(state.coordination)
+            if duplicate:
+                progress.batch.duplicates += 1
+            else:
+                progress.batch.stored += 1
+            state.coordination = progress.model_dump(mode="json")
+        else:
+            state.next_request_at = now + timedelta(
+                seconds=settings.gem_document_request_delay_seconds
+            )
         state.stored_payloads += 1
         job.status, job.error_code = "stored", None
         if job.requested_at > claim.requested_at:
@@ -206,6 +227,10 @@ async def finish(
         return
     assert error is not None
     job.error_code = error.code
+    if error.code in BUDGET_STOP:
+        job.status = "queued"
+        job.attempts -= 1
+        return
     if error.code in STOP:
         state.pause_code = error.code
         job.status = "queued"
@@ -214,7 +239,7 @@ async def finish(
     delay = timedelta(seconds=min(3600, 30 * 2 ** (claim.attempts - 1)))
     retry_at = retry_deadline(error.retry_after) if isinstance(error, ProbeError) else None
     if error.code == "rate_limited" or retry_at:
-        state.next_request_at = max(state.next_request_at, retry_at or now + delay)
+        state.next_request_at = max(state.next_request_at or now, retry_at or now + delay)
     if (
         error.code in RETRY or (isinstance(error, DocumentError) and error.retryable)
     ) and job.attempts < settings.document_max_attempts:
@@ -231,7 +256,7 @@ async def run_batch(
     scheduled: bool = False,
     transport: httpx.MockTransport | None = None,
 ) -> int:
-    if not enabled(settings):
+    if not enabled(settings) or (transport is None and not settings.gem_budget_ready):
         return 0
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     count = 0
@@ -246,7 +271,11 @@ async def run_batch(
             stored, error = None, None
             try:
                 stored = await download_verified(
-                    job.url, settings, retry_transport=False, transport=transport
+                    job.url,
+                    settings,
+                    retry_transport=False,
+                    transport=transport,
+                    budget_engine=engine if settings.gem_budget_ready else None,
                 )
             except (DocumentError, ProbeError) as exc:
                 error = exc
@@ -256,7 +285,7 @@ async def run_batch(
                 await finish(session, settings, job, stored, error)
             count += 1
             if error and (
-                error.code in STOP
+                error.code in STOP | BUDGET_STOP
                 or error.code == "rate_limited"
                 or (isinstance(error, ProbeError) and error.retry_after is not None)
             ):
@@ -264,6 +293,29 @@ async def run_batch(
             if count < settings.gem_document_batch_size:
                 await asyncio.sleep(settings.gem_document_request_delay_seconds)
     return count
+
+
+def verified_reference() -> ColumnElement[bool]:
+    values = func.jsonb_each(Tender.raw_metadata).table_valued("key", "value")
+    observed = exists(
+        select(1)
+        .select_from(values)
+        .where(
+            or_(
+                values.c.value == func.to_jsonb(TenderDocument.url),
+                and_(
+                    func.jsonb_typeof(values.c.value) == "array",
+                    values.c.value.bool_op("@>")(func.jsonb_build_array(TenderDocument.url)),
+                ),
+            )
+        )
+        .correlate(Tender, TenderDocument)
+    )
+    return and_(
+        Tender.source_key == SOURCE_KEY,
+        TenderDocument.url.op("~")(REFERENCE_PATTERN),
+        or_(TenderDocument.processing_status == "linked", observed),
+    )
 
 
 async def backfill(
@@ -277,9 +329,7 @@ async def backfill(
 ) -> dict[str, int]:
     now = datetime.now(UTC)
     missing = and_(
-        Tender.source_key == SOURCE_KEY,
-        TenderDocument.processing_status == "linked",
-        TenderDocument.url.op("~")(REFERENCE_PATTERN),
+        verified_reference(),
         ~exists(
             select(DocumentAcquisition.document_id).where(
                 DocumentAcquisition.document_id == TenderDocument.id

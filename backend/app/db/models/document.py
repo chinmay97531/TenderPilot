@@ -99,3 +99,4 @@ class DocumentAcquisitionState(Base):
     pause_code: Mapped[str | None] = mapped_column(String(48))
     download_requests: Mapped[int] = mapped_column(BigInteger, server_default="0")
     stored_payloads: Mapped[int] = mapped_column(BigInteger, server_default="0")
+    coordination: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))

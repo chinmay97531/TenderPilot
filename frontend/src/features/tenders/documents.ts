@@ -84,7 +84,27 @@ export function pageNumber(raw: string | string[] | undefined) {
   return typeof raw === 'string' && /^\d{1,4}$/.test(raw) ? Math.min(5000, Number(raw) || 1) : 1;
 }
 
+const acquisitionBatch = z.object({
+  documents: z.number(),
+  reserved_bytes: z.number(),
+  requests: z.number(),
+  stored: z.number(),
+  duplicates: z.number(),
+});
+
 export const acquisitionMetrics = z.object({
+  verified_references: z.number().default(0),
+  eligible_remaining: z.number().default(0),
+  total_http_requests: z.number().default(0),
+  daily_http_requests: z.number().default(0),
+  daily_request_limit: z.number().default(0),
+  document_limit: z.number().default(0),
+  batch_byte_limit: z.number().default(0),
+  searchable_documents: z.number().default(0),
+  next_scheduled: z.string().nullish(),
+  last_coordinated: z.string().nullish(),
+  batch: acquisitionBatch.nullish(),
+  previous_batch: acquisitionBatch.nullish(),
   enabled: z.boolean(),
   tenders: z.number().int().nonnegative(),
   discovered: z.number().int().nonnegative(),

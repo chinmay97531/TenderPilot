@@ -10,6 +10,7 @@ from app.core.cache import create_cache
 from app.core.config import Settings
 from app.db.session import create_database_engine
 from app.repositories.acquisition_metrics import read_acquisition_metrics
+from app.services.gem_coordinator import coordinate
 from app.services.gem_documents import backfill, enabled, retry_failed
 
 
@@ -22,6 +23,17 @@ def bounded(value: str) -> int:
 
 async def execute(args: argparse.Namespace) -> int:
     settings = Settings()
+    if args.command == "coordinate":
+        if not args.live_approved or not (
+            settings.gem_remote_enabled
+            and settings.gem_budget_ready
+            and 0 < settings.gem_document_limit <= 10
+        ):
+            print(json.dumps({"error": "pilot_authorization_and_limit_required"}))
+            return 1
+        result = await coordinate(settings)
+        print(json.dumps(result))
+        return int(result.get("status") not in {"succeeded", "already_coordinated"})
     if args.command != "status" and not getattr(args, "dry_run", False) and not enabled(settings):
         print(json.dumps({"error": "acquisition_disabled"}))
         return 1
@@ -71,6 +83,10 @@ def main() -> int:
         help="Clear a source pause after reviewing access restrictions.",
     )
     sub.add_parser("status")
+    pilot = sub.add_parser(
+        "coordinate", help="Start an approved pilot with an effective cap of 10."
+    )
+    pilot.add_argument("--live-approved", action="store_true")
     return asyncio.run(execute(parser.parse_args()))
 
 

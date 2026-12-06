@@ -258,16 +258,21 @@ async def test_backfill_resumes_retries_and_honors_source_pause(isolated_setting
                 .values(closes_at=datetime.now(UTC) + timedelta(minutes=10))
             )
         async with sessions.begin() as db:
-            assert (
-                await gem_documents.backfill(
-                    db,
-                    settings,
-                    max_tenders=1,
-                    max_documents=1,
-                    include_expired=False,
-                    dry_run=True,
-                )
-            )["queued"] == 0
+            plan = await gem_documents.backfill(
+                db,
+                settings,
+                max_tenders=1,
+                max_documents=1,
+                include_expired=False,
+                dry_run=True,
+            )
+            assert plan == {
+                "documents": 1,
+                "tenders": 1,
+                "queued": 0,
+                "maximum_download_bytes": settings.document_max_bytes,
+            }
+            assert await db.get(DocumentAcquisition, doc_id) is None
             assert (
                 await gem_documents.backfill(
                     db,
@@ -280,6 +285,76 @@ async def test_backfill_resumes_retries_and_honors_source_pause(isolated_setting
             )["queued"] == 1
         async with sessions() as db:
             assert await db.get(DocumentAcquisition, doc_id)
+    finally:
+        async with sessions.begin() as db:
+            await db.execute(delete(Tender).where(Tender.provider_external_id == str(number)))
+            await db.execute(delete(DocumentAcquisitionState))
+        await engine.dispose()
+
+
+@pytest.mark.integration
+async def test_download_and_s3_failures_keep_a_retryable_job(isolated_settings, monkeypatch):
+    settings = configured(isolated_settings)
+    engine = create_database_engine(settings)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    sdk = client()
+    monkeypatch.setattr(s3_storage.boto3, "client", lambda *_args, **_kwargs: sdk)
+    number = 780021
+    data = pdf(text_page("Synthetic retry notice"))
+    key, checksum = metadata(data)
+
+    def timed_out(request):
+        raise httpx.ReadTimeout("Synthetic timeout", request=request)
+
+    pdf_response = httpx.MockTransport(
+        lambda _: httpx.Response(200, headers={"Content-Type": "application/pdf"}, content=data)
+    )
+    try:
+        await ingest(settings, GEM, observed([record(number)], datetime.now(UTC)), normalize_gem)
+        async with sessions() as db:
+            doc_id = await db.scalar(
+                select(TenderDocument.id)
+                .join(Tender)
+                .where(Tender.provider_external_id == str(number))
+            )
+            assert doc_id is not None
+
+        async def check_retry(code, attempts):
+            async with sessions.begin() as db:
+                job = await db.get(DocumentAcquisition, doc_id)
+                assert (job.status, job.error_code, job.attempts) == ("queued", code, attempts)
+                assert job.claim is None and job.lease_until is None
+                version = await db.scalar(
+                    select(DocumentVersion.id).where(DocumentVersion.document_id == doc_id)
+                )
+                assert version is None
+                assert job.available_at > datetime.now(UTC)
+                job.available_at = datetime.now(UTC)
+                (await db.get(DocumentAcquisitionState, "gem")).next_request_at = None
+
+        assert (
+            await gem_documents.run_batch(
+                engine, settings, transport=httpx.MockTransport(timed_out)
+            )
+            == 1
+        )
+        await check_retry("document_transport_failed", 1)
+        with Stubber(sdk) as stub:
+            stub.add_client_error("put_object", "ServiceUnavailable", http_status_code=503)
+            assert await gem_documents.run_batch(engine, settings, transport=pdf_response) == 1
+            await check_retry("storage_upload_failed", 2)
+            expect_put(stub, data, key, checksum)
+            assert await gem_documents.run_batch(engine, settings, transport=pdf_response) == 1
+            stub.assert_no_pending_responses()
+        async with sessions() as db:
+            job = await db.get(DocumentAcquisition, doc_id)
+            assert (job.status, job.error_code) == ("stored", None)
+            version = (
+                await db.scalars(
+                    select(DocumentVersion).where(DocumentVersion.document_id == doc_id)
+                )
+            ).one()
+            assert version.status == "queued" and version.sha256
     finally:
         async with sessions.begin() as db:
             await db.execute(delete(Tender).where(Tender.provider_external_id == str(number)))

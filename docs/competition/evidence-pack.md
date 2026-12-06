@@ -139,3 +139,15 @@ skipped repeatedly. Benchmarks still identify dispatch as a cost center.
 
 [Architecture diagrams](architecture.md) · [Evaluation evidence](evaluation.md)
 · [Demo recording plan](demo-script.md) · [Publication audit](publication-audit.md)
+
+## Phase 15 verification addendum
+
+**December 6, 2026 IST · Codex · source baseline `23cc8c7` plus Phase 15 changes**
+
+A new 54-question annotation set was exercised against five synthetic PDFs
+through real local PDF extraction and PostgreSQL/pgvector. Deterministic test
+embeddings achieved hybrid Recall@5 of 56/56 expected references. The offline
+assistant matched 63/63 quoted excerpts to their source pages and abstained on
+all five designed negatives. Hosted checks were read-only. The live GeM and
+Gemini trials still require explicit approval and verified access conditions.
+[Phase 15 verification](../architecture/phase-15-verification.md)

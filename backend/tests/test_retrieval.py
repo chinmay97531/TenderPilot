@@ -60,6 +60,20 @@ def test_chunking_preserves_unicode_clauses_tables_and_versions():
     assert all(item.tokens <= 64 for item in chunk_pages(ident, [page(1, "long " * 200)], 64, 15))
 
 
+def test_chunking_omits_unreadable_pages_and_preserves_page_boundaries():
+    pages = [
+        page(1, "Submit a valid certificate."),
+        page(2, "A scanned page with incidental native text.").model_copy(
+            update={"method": "ocr_required"}
+        ),
+        page(3, "Text from a failed partial extraction.").model_copy(update={"method": "failed"}),
+        page(4, "The final date is 18 April 2031."),
+    ]
+    chunks = chunk_pages(uuid4(), pages)
+    assert [(chunk.page_start, chunk.page_end) for chunk in chunks] == [(1, 1), (4, 4)]
+    assert [chunk.content for chunk in chunks] == [pages[0].original_text, pages[-1].original_text]
+
+
 async def test_openai_provider_retries_validates_and_requires_opt_in(settings, monkeypatch):
     settings.rag_embedding_key = SecretStr("synthetic-test-key")
     settings.rag_dimensions = 3

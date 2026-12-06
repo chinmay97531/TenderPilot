@@ -47,6 +47,9 @@ def token_count(text: str) -> int:
 def blocks(pages: Iterable[ExtractedPage]) -> Iterable[Block]:
     section = ""
     for page in sorted(pages, key=lambda row: row.page_number):
+        if page.method in {"ocr_required", "failed"}:
+            section = ""
+            continue
         paragraph: list[str] = []
         for line in [*page.original_text.splitlines(keepends=True), "\n"]:
             heading = normalize(line)
@@ -141,9 +144,9 @@ def chunk_pages(
             size = token_count(normalize(block.text))
             if not size:
                 continue
-            if window and (window[-1][0].kind, window[-1][0].section) != (
-                block.kind,
-                block.section,
+            if window and (
+                (window[-1][0].kind, window[-1][0].section) != (block.kind, block.section)
+                or block.page > window[-1][0].page + 1
             ):
                 emit()
                 window, total = [], 0

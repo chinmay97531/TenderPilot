@@ -108,11 +108,20 @@ class EvidenceScope:
     search_completed: bool = False
     catalog_scope: CatalogScope | None = None
 
-    def coverage(self) -> list[UUID | None]:
-        return (
-            list(self.catalog_scope.tender_ids)
-            if self.catalog_scope and self.catalog_scope.tender_ids
-            else [self.tender_id]
+    async def coverage(self, session: AsyncSession) -> list[UUID | None]:
+        catalog = self.catalog_scope
+        if catalog is None or catalog.mode == "all":
+            return [self.tender_id]
+        if catalog.tender_ids:
+            return list(catalog.tender_ids)
+        return list(
+            await session.scalars(
+                select(TenderDocument.tender_id)
+                .join(Tender, Tender.id == TenderDocument.tender_id)
+                .where(*self.constraints())
+                .distinct()
+                .order_by(TenderDocument.tender_id)
+            )
         )
 
     def constraints(self) -> tuple[ColumnElement[bool], ...]:
@@ -137,14 +146,17 @@ class EvidenceScope:
             provider = embedding_provider(self.settings, "search")
         if "disqualification" in topics(query):
             query = "reject rejection disqualification noncompliance " + query
-        search = SearchInput(
-            query=query.strip()[:360],
-            mode="hybrid" if provider else "keyword",
-            top_k=max(2, self.settings.assistant_chunk_limit // len(self.coverage())),
-            document_type=kind,
-        )
         catalog = self.catalog_scope
         async with self.sessions() as session:
+            coverage = await self.coverage(session)
+            if not coverage:
+                return []
+            search = SearchInput(
+                query=query.strip()[:360],
+                mode="hybrid" if provider else "keyword",
+                top_k=max(2, self.settings.assistant_chunk_limit // len(coverage)),
+                document_type=kind,
+            )
             groups = [
                 await retrieve(
                     session,
@@ -156,7 +168,7 @@ class EvidenceScope:
                     catalog=catalog is not None,
                     documents=(catalog.document_ids or None) if catalog else None,
                 )
-                for tender in self.coverage()
+                for tender in coverage
             ]
         passages = [item for level in zip_longest(*groups) for item in level if item is not None]
         seen = {item.chunk_id for item in self.evidence.values()}
@@ -189,11 +201,32 @@ class EvidenceScope:
         return results
 
     async def metadata(self) -> dict[str, object]:
-        if self.tender_id is None:
-            return {"scope": self.catalog_scope.mode if self.catalog_scope else "all"}
+        if self.tender_id is None and (not self.catalog_scope or self.catalog_scope.mode == "all"):
+            return {"scope": "all"}
         async with self.sessions() as session:
-            row = await session.get(Tender, self.tender_id)
-            return {"reference": row.reference_number, "title": row.title[:160]} if row else {}
+            ids = await self.coverage(session)
+            statement = select(Tender).where(Tender.id.in_(ids)).order_by(Tender.reference_number)
+            if self.catalog_scope is not None:
+                statement = statement.where(Tender.catalog_visible.is_(True))
+            rows = await session.scalars(statement)
+            tenders: list[dict[str, object]] = [
+                {
+                    "reference": row.reference_number,
+                    "title": row.title[:160],
+                    "buyer": row.organization,
+                    "department": row.department,
+                    "closes_at": row.closes_at.isoformat() if row.closes_at else None,
+                    "quantity": str(row.quantity) if row.quantity is not None else None,
+                    "estimated_value": str(row.estimated_value)
+                    if row.estimated_value is not None
+                    else None,
+                    "emd": str(row.emd) if row.emd is not None else None,
+                }
+                for row in rows
+            ]
+        if len(tenders) == 1:
+            return tenders[0]
+        return {"tenders": tenders}
 
     async def versions(self) -> list[dict[str, object]]:
         async with self.sessions() as session:

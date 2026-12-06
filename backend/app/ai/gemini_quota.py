@@ -6,6 +6,7 @@ from time import time
 from typing import cast
 
 from httpx import AsyncBaseTransport, AsyncHTTPTransport, Request, Response, TransportError
+from pydantic import SecretStr
 from redis.exceptions import RedisError
 
 from app.core.cache import create_cache
@@ -20,12 +21,16 @@ return 2
 """
 
 
+def quota_key_prefix(key: SecretStr) -> str:
+    fingerprint = sha256(key.get_secret_value().encode()).hexdigest()[:20]
+    return "tenderpilot:gemini:{" + fingerprint + "}"
+
+
 class GeminiQuotaTransport(AsyncBaseTransport):
     def __init__(self, settings: Settings) -> None:
         key = settings.gemini_api_key
         assert key is not None
-        fingerprint = sha256(key.get_secret_value().encode()).hexdigest()[:20]
-        self.prefix = "tenderpilot:gemini:{" + fingerprint + "}"
+        self.prefix = quota_key_prefix(key)
         self.settings = settings
         self.cache = create_cache(settings)
         self.network = AsyncHTTPTransport(retries=0)

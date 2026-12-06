@@ -2,7 +2,19 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Bell, Eye, EyeOff, KeyRound, ShieldCheck, UserRound } from 'lucide-react';
+import {
+  BellRing,
+  Compass,
+  Eye,
+  EyeOff,
+  KeyRound,
+  LogIn,
+  LogOut,
+  Pencil,
+  ShieldCheck,
+  UserPlus,
+  UserRound,
+} from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
 import { Button, buttonClass } from '@/components/ui/button';
 import { PanelHeading, PageHeading } from '@/components/ui/workspace';
@@ -10,6 +22,8 @@ import { ErrorState } from '@/components/ui/error-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { AccountError, accountRequest } from './client';
 import { authPaths, signInPath } from './routes';
+import { AvatarEditor } from './avatar-editor';
+import { UserAvatar } from './avatar';
 import { ContinueSession } from './continue-session';
 import { accountNames, accountTypes, type UserAccount } from './types';
 import { NotificationCenter, SavedSearches } from './alerts-center';
@@ -221,7 +235,12 @@ function AuthForm({
             {message}
           </p>
         )}
-        <Button className="auth-submit" type="submit" disabled={pending}>
+        <Button
+          className="auth-submit"
+          type="submit"
+          loading={pending}
+          leadingIcon={screen === 'login' ? LogIn : screen === 'register' ? UserPlus : KeyRound}
+        >
           {pending ? 'Working…' : authTitles[screen]}
         </Button>
       </form>
@@ -242,7 +261,7 @@ function AuthForm({
   );
 }
 
-function Settings({ user }: { user: UserAccount }) {
+function Settings({ user, googleAvatar }: { user: UserAccount; googleAvatar?: string }) {
   const router = useRouter();
   const [sessions, setSessions] = useState<Session[]>([]);
   const [error, setError] = useState('');
@@ -309,8 +328,10 @@ function Settings({ user }: { user: UserAccount }) {
       />
       {error && <ErrorState message={error} />}
       {notice && <p role="status">{notice}</p>}
+      <AvatarEditor user={user} googleResult={googleAvatar} />
       <div className="flex flex-wrap gap-3">
         <Button
+          leadingIcon={LogOut}
           disabled={pending}
           onClick={() => void action('auth/logout', 'POST', undefined, true)}
         >
@@ -359,11 +380,12 @@ function Settings({ user }: { user: UserAccount }) {
         <section className="glass workspace-panel">
           <PanelHeading title="Business profile" icon={UserRound} />
           <Link className="text-primary underline" href="/account/onboarding">
-            Edit profile and tender preferences
+            <Pencil size={16} aria-hidden="true" className="mr-1 inline" /> Edit profile and tender
+            preferences
           </Link>
         </section>
         <section className="glass workspace-panel">
-          <PanelHeading title="Notifications" icon={Bell} />
+          <PanelHeading title="Notifications" icon={BellRing} />
           <Link className="text-primary underline" href="/account/searches">
             Manage saved searches and alerts
           </Link>
@@ -488,14 +510,19 @@ function Dashboard({ user, demo }: { user: UserAccount; demo: boolean }) {
     <div className="space-y-5">
       <PageHeading
         className="glass workspace-welcome"
-        title="Your tender workspace"
+        title={
+          <span className="flex flex-wrap items-center gap-2">
+            {!demo && <UserAvatar userId={user.id} name={user.full_name} size="medium" />} Your
+            tender workspace
+          </span>
+        }
         description={`Welcome, ${user.full_name}. Pick up where you left off.`}
         actions={
           <Link
             href={demo ? '/development/tenders' : '/tenders'}
             className={buttonClass('primary')}
           >
-            Discover tenders
+            <Compass size={17} aria-hidden="true" /> Discover tenders
           </Link>
         }
       />
@@ -506,7 +533,17 @@ function Dashboard({ user, demo }: { user: UserAccount; demo: boolean }) {
   );
 }
 
-function PrivateAccount({ screen, demo, next }: { screen: string; demo: boolean; next: string }) {
+function PrivateAccount({
+  screen,
+  demo,
+  next,
+  googleAvatar,
+}: {
+  screen: string;
+  demo: boolean;
+  next: string;
+  googleAvatar?: string;
+}) {
   const router = useRouter();
   const path = usePathname();
   const [user, setUser] = useState<UserAccount>();
@@ -556,7 +593,7 @@ function PrivateAccount({ screen, demo, next }: { screen: string; demo: boolean;
         )}
       </nav>
       {screen === 'settings' ? (
-        <Settings user={user} />
+        <Settings user={user} googleAvatar={googleAvatar} />
       ) : screen === 'onboarding' ? (
         <Onboarding account={user} next={next} />
       ) : screen === 'notifications' ? (
@@ -572,11 +609,13 @@ function PrivateAccount({ screen, demo, next }: { screen: string; demo: boolean;
 
 export function AccountPages({
   googleFailed = false,
+  googleAvatar,
   screen,
   next,
   demo = false,
 }: {
   googleFailed?: boolean;
+  googleAvatar?: string;
   screen: string;
   next: string;
   demo?: boolean;
@@ -585,6 +624,6 @@ export function AccountPages({
   return Object.hasOwn(authTitles, screen) ? (
     <AuthForm screen={screen} next={next} demo={demo} googleFailed={googleFailed} />
   ) : (
-    <PrivateAccount screen={screen} demo={demo} next={next} />
+    <PrivateAccount screen={screen} demo={demo} next={next} googleAvatar={googleAvatar} />
   );
 }

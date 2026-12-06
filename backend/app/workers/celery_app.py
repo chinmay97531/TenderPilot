@@ -23,6 +23,8 @@ from app.retrieval.jobs import process_index
 from app.services.document_acquisition import import_remote
 from app.services.document_jobs import process_one
 from app.services.document_storage import DocumentError
+from app.services.gem_documents import enabled as document_acquisition_enabled
+from app.services.gem_documents import run_batch
 from app.services.gem_ingestion import GemRunOptions, run_gem
 from app.services.tender_ingestion import ingest_gem_snapshot
 
@@ -103,7 +105,9 @@ def create_celery(settings: Settings) -> Celery:
 
         async def execute() -> dict[str, str | int | None]:
             report = await run_gem(
-                settings, GemConnector(authorized=True, request_delay=2), GemRunOptions()
+                settings,
+                GemConnector(authorized=True, settings=settings, request_delay=2),
+                GemRunOptions(),
             )
             if report.error in {"access_restricted", "missing_csrf", "ambiguous_csrf"}:
                 engine = create_database_engine(settings)
@@ -159,6 +163,31 @@ def create_celery(settings: Settings) -> Celery:
                 await engine.dispose()
 
         return asyncio.run(execute())
+
+    acquisition_seconds = settings.gem_document_batch_size * (
+        settings.document_timeout_seconds + int(settings.gem_document_request_delay_seconds) + 45
+    )
+
+    @app.task(
+        name="tenderpilot.acquire_gem_documents",
+        shared=False,
+        ignore_result=True,
+        rate_limit="2/m",
+        soft_time_limit=acquisition_seconds,
+        time_limit=acquisition_seconds + 30,
+    )
+    def acquire_gem_documents(scheduled: bool = False) -> None:
+        if demo or not document_acquisition_enabled(settings):
+            return
+
+        async def execute() -> None:
+            engine = create_database_engine(settings)
+            try:
+                await run_batch(engine, settings, scheduled=scheduled)
+            finally:
+                await engine.dispose()
+
+        asyncio.run(execute())
 
     @app.task(
         name="tenderpilot.process_document",
@@ -256,6 +285,20 @@ def create_celery(settings: Settings) -> Celery:
 
         asyncio.run(execute())
 
+    @app.task(name="tenderpilot.clean_avatars", shared=False, ignore_result=True, time_limit=300)
+    def clean_avatar_objects() -> None:
+        from app.accounts.avatars import available, clean_avatars
+
+        async def execute() -> None:
+            engine = create_database_engine(settings)
+            try:
+                await clean_avatars(settings, async_sessionmaker(engine, expire_on_commit=False))
+            finally:
+                await engine.dispose()
+
+        if not demo and available(settings):
+            asyncio.run(execute())
+
     schedule = {
         "dispatch-alerts": {
             "task": "tenderpilot.dispatch_alerts",
@@ -263,9 +306,24 @@ def create_celery(settings: Settings) -> Celery:
         }
     }
     if not demo:
-        schedule["extract-document"] = {"task": "tenderpilot.process_document", "schedule": 15}
+        if settings.aws_s3_bucket and settings.aws_region:
+            schedule["clean-avatars"] = {"task": "tenderpilot.clean_avatars", "schedule": 900}
+        if document_acquisition_enabled(settings):
+            schedule["acquire-gem-documents"] = {
+                "task": "tenderpilot.acquire_gem_documents",
+                "schedule": settings.gem_document_interval_seconds,
+                "kwargs": {"scheduled": True},
+                "options": {"expires": settings.gem_document_interval_seconds},
+            }
+        schedule["extract-document"] = {
+            "task": "tenderpilot.process_document",
+            "schedule": settings.document_extraction_interval_seconds,
+        }
         if settings.rag_enabled and settings.embedding_available:
-            schedule["index-document"] = {"task": "tenderpilot.index_document", "schedule": 20}
+            schedule["index-document"] = {
+                "task": "tenderpilot.index_document",
+                "schedule": settings.document_index_interval_seconds,
+            }
         if settings.ai_enabled:
             schedule["analyze-document"] = {
                 "task": "tenderpilot.analyze_document",

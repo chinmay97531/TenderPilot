@@ -1,5 +1,6 @@
 import asyncio
 import re
+from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryFile
@@ -7,11 +8,11 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 import httpx
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.db.models.document import DocumentVersion
+from app.db.models.document import DocumentAcquisitionState, DocumentVersion
 from app.db.models.tender import Tender, TenderDocument, TenderSource
 from app.integrations.tenders.gem_http import ProbeError, check_status, mime_type
 from app.services.document_storage import (
@@ -41,16 +42,22 @@ def reference_url(url: str) -> str:
 
 
 async def download_verified(
-    url: str, settings: Settings, *, transport: httpx.MockTransport | None = None
+    url: str,
+    settings: Settings,
+    *,
+    transport: httpx.MockTransport | None = None,
+    retry_transport: bool = True,
 ) -> StoredPDF:
-    if not settings.fetch_data:
+    if not settings.gem_remote_enabled:
         raise DocumentError("access_disabled")
     verified = reference_url(url)
     storage = document_storage(settings)
     temp = WORKSPACE / "local-data"
     temp.mkdir(exist_ok=True, mode=0o700)
     with TemporaryFile(dir=temp) as staged:
-        for attempt in range(2):
+        for attempt in range(2 if retry_transport else 1):
+            if not settings.gem_remote_enabled:
+                raise DocumentError("access_disabled")
             try:
                 async with (
                     httpx.AsyncClient(
@@ -65,6 +72,10 @@ async def download_verified(
                     ) as response,
                 ):
                     check_status(response)
+                    if mime_type(response) == "text/html":
+                        raise ProbeError(
+                            "Unexpected HTML document response.", code="access_restricted"
+                        )
                     if (
                         response.status_code != 200
                         or mime_type(response) != PDF_MIME
@@ -80,10 +91,15 @@ async def download_verified(
                         await asyncio.to_thread(staged.write, chunk)
                 break
             except ProbeError as exc:
-                if exc.code != "unavailable" or exc.retry_after is not None or attempt:
+                if (
+                    exc.code != "unavailable"
+                    or exc.retry_after is not None
+                    or attempt
+                    or not retry_transport
+                ):
                     raise
             except (httpx.NetworkError, httpx.TimeoutException, TimeoutError):
-                if attempt:
+                if attempt or not retry_transport:
                     raise DocumentError("document_transport_failed", retryable=True) from None
             staged.seek(0)
             staged.truncate()
@@ -176,8 +192,17 @@ async def import_remote(
     approved: bool,
     skip_existing: bool = False,
 ) -> DocumentVersion:
-    if not settings.fetch_data or not approved:
+    if not settings.gem_remote_enabled or not approved:
         raise DocumentError("access_disabled")
+    if not await session.scalar(
+        text("SELECT pg_try_advisory_xact_lock(hashtext('tenderpilot:gem-bounded-ingestion'))")
+    ):
+        raise DocumentError("run_in_progress")
+    state = await session.get(DocumentAcquisitionState, "gem")
+    if state and (
+        state.pause_code or (state.next_request_at and state.next_request_at > datetime.now(UTC))
+    ):
+        raise DocumentError("source_paused")
     if await session.scalar(select(TenderSource.enabled).where(TenderSource.key == "gem")) is False:
         raise DocumentError("source_disabled")
     if not await session.scalar(

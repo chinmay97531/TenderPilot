@@ -41,3 +41,10 @@ virtual environment the default is the repository’s ignored `local-data/`.
 
 See the [production deployment guide](production-deployment.md) for AWS
 credentials, IAM scope, and backend process configuration.
+
+
+Set `S3_DOCUMENT_BUCKET_NAME` to store new tender PDFs and corrigenda in a
+separate private bucket in `AWS_REGION`. New records use `s3/doc/` references
+and the same `pdf/v1/` object structure. Older `s3/` references still resolve
+against `S3_BUCKET_NAME`. Local references still resolve from disk. Keep both
+bucket mappings available while records reference them.

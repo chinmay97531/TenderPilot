@@ -83,3 +83,27 @@ export function canOpen(version: DocumentVersion) {
 export function pageNumber(raw: string | string[] | undefined) {
   return typeof raw === 'string' && /^\d{1,4}$/.test(raw) ? Math.min(5000, Number(raw) || 1) : 1;
 }
+
+export const acquisitionMetrics = z.object({
+  enabled: z.boolean(),
+  tenders: z.number().int().nonnegative(),
+  discovered: z.number().int().nonnegative(),
+  pending_downloads: z.number().int().nonnegative(),
+  download_requests: z.number().int().nonnegative(),
+  stored_payloads: z.number().int().nonnegative(),
+  downloaded: z.number().int().nonnegative(),
+  failed_downloads: z.number().int().nonnegative(),
+  stored_pdfs: z.number().int().nonnegative(),
+  stored_bytes: z.number().int().nonnegative(),
+  extracted: z.number().int().nonnegative(),
+  pending_embeddings: z.number().int().nonnegative(),
+  indexed: z.number().int().nonnegative(),
+  searchable_tenders: z.number().int().nonnegative(),
+  last_sync: z.string().nullable(),
+  last_worker: z.string().nullable(),
+  last_scheduled: z.string().nullable(),
+  next_request: z.string().nullable(),
+  pause_reason: z.string().nullable(),
+  quota_paused: z.boolean().nullable(),
+  recent_errors: z.record(z.string(), z.number().int().nonnegative()),
+});

@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
+from app.accounts.avatars import enqueue_removal, lock_user
 from app.accounts.recovery import consume, issue
 from app.accounts.schemas import (
     AccountEdit,
@@ -152,7 +153,11 @@ async def delete_account(
     await rate_limit(request, "delete_account", str(principal.user.id))
     if not await verifies(body.current_password.get_secret_value(), principal.user.password_hash):
         raise reject()
-    await session.delete(principal.user)
+    user = await lock_user(session, principal.user.id)
+    if user is None:
+        raise reject()
+    enqueue_removal(session, user.avatar_object_key)
+    await session.delete(user)
     await session.commit()
     clear_cookies(response, settings)
     return Acknowledgment()

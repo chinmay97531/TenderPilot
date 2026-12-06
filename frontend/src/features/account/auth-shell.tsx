@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { ClipboardCheck, Files, Landmark, Search, Sparkles } from 'lucide-react';
+import { ClipboardCheck, Files, Search } from 'lucide-react';
+import { AssistantMark, BrandLogo } from '@/components/ui/brand-logo';
 import type { ReactNode } from 'react';
 
 const capabilities = [
@@ -15,13 +16,12 @@ export function AuthShell({ children }: { children: ReactNode }) {
         <div className="auth-mesh" aria-hidden="true" />
         <div className="auth-brand-content">
           <Link href="/about" className="auth-logo">
-            <span>
-              <Landmark size={21} aria-hidden="true" />
-            </span>
-            TenderPilot
+            <BrandLogo size={42} theme="dark" />
           </Link>
           <div className="auth-brand-copy">
-            <Sparkles aria-hidden="true" className="auth-sparkle" size={28} />
+            <div className="auth-sparkle">
+              <AssistantMark size={32} />
+            </div>
             <p className="auth-tagline">Your next government opportunity starts here.</p>
             <p className="auth-description">
               Discover relevant tenders, understand complex requirements and prepare winning

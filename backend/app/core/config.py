@@ -147,6 +147,16 @@ class Settings(BaseSettings):
     gem_live_authorized: bool = False
     gem_snapshot_path: Path | None = None
     gem_sync_interval_seconds: int = Field(0, ge=0)
+    gem_document_interval_seconds: int = Field(60, ge=30, le=3600)
+    gem_document_batch_size: int = Field(2, ge=1, le=5)
+    gem_document_request_delay_seconds: float = Field(5, ge=2, le=120)
+    gem_document_recheck_seconds: int = Field(3600, ge=300, le=86400)
+    document_extraction_interval_seconds: int = Field(15, ge=5, le=3600)
+    document_index_interval_seconds: int = Field(20, ge=5, le=3600)
+
+    @property
+    def gem_remote_enabled(self) -> bool:
+        return self.fetch_data and self.gem_live_authorized
 
     # Provider keys and generation budgets
     gemini_api_key: SecretStr | None = None
@@ -251,6 +261,7 @@ class Settings(BaseSettings):
     aws_s3_bucket: str | None = Field(
         None, validation_alias=AliasChoices("S3_BUCKET_NAME", "AWS_S3_BUCKET")
     )
+    s3_document_bucket_name: str | None = None
     s3_presigned_url_expiry: int = Field(300, ge=30, le=900)
     aws_access_key_id: SecretStr | None = None
     aws_secret_access_key: SecretStr | None = None
@@ -261,10 +272,11 @@ class Settings(BaseSettings):
         if bool(self.aws_access_key_id) != bool(self.aws_secret_access_key):
             raise ValueError("Configure both AWS credential fields or use the AWS provider chain")
         if self.storage_backend == "s3":
-            if not self.aws_s3_bucket or not re.fullmatch(
-                r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", self.aws_s3_bucket
-            ):
-                raise ValueError("A valid S3_BUCKET_NAME is required for STORAGE_BACKEND=s3")
+            bucket = self.s3_document_bucket_name or self.aws_s3_bucket
+            if not bucket or not re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", bucket):
+                raise ValueError(
+                    "Set a valid S3_DOCUMENT_BUCKET_NAME or S3_BUCKET_NAME for STORAGE_BACKEND=s3"
+                )
             if not self.aws_region:
                 raise ValueError("AWS_REGION is required for STORAGE_BACKEND=s3")
         if bool(self.google_client_id) != bool(self.google_client_secret):

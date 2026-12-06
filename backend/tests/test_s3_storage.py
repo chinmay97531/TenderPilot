@@ -21,7 +21,7 @@ from app.db.models.tender import TenderDocument
 from app.main import create_app
 from app.services.document_acquisition import persist_version
 from app.services.document_jobs import process_one
-from app.services.document_storage import DocumentError
+from app.services.document_storage import DocumentError, document_storage
 from app.services.s3_storage import S3DocumentStorage
 
 
@@ -100,6 +100,57 @@ def test_s3_immutable_replay_checks_checksum_and_bounds(tmp_path):
         stub.assert_no_pending_responses()
 
 
+def test_documents_override_keeps_legacy_reads_and_avatars_in_default_bucket(tmp_path, monkeypatch):
+    from app.accounts.avatars import S3AvatarStorage
+    from app.services import s3_storage
+
+    cfg = Settings(
+        _env_file=None,
+        storage_backend="s3",
+        s3_bucket_name="fixture-default",
+        s3_document_bucket_name="fixture-documents",
+        aws_region="us-east-2",
+    )
+    sdk = client()
+    monkeypatch.setattr(s3_storage.boto3, "client", lambda *_args, **_kwargs: sdk)
+    data = pdf(text_page("Synthetic corrigendum"))
+    object_key, checksum = metadata(data)
+    filename = object_key.removeprefix("pdf/v1/")
+    legacy = "s3/" + filename
+    with Stubber(sdk) as stub:
+        expect_put(stub, data, object_key, checksum)
+        get_response(stub, data, object_key)
+        stub.add_response(
+            "get_object",
+            {
+                "Body": StreamingBody(io.BytesIO(data), len(data)),
+                "ContentType": "application/pdf",
+                "ContentLength": len(data),
+            },
+            {"Bucket": "fixture-default", "Key": object_key},
+        )
+        stored = document_storage(cfg).store(io.BytesIO(data), 100_000)
+        assert stored.key == "s3/doc/" + filename
+        current_dir = tmp_path / "current"
+        current_dir.mkdir()
+        assert (
+            document_storage(cfg, key=stored.key)
+            .materialize(stored.key, current_dir, 100_000)
+            .read_bytes()
+            == data
+        )
+        assert (
+            document_storage(cfg, key=legacy).materialize(legacy, tmp_path, 100_000).read_bytes()
+            == data
+        )
+        stub.assert_no_pending_responses()
+    assert S3AvatarStorage(cfg, client=sdk).bucket == "fixture-default"
+    assert "fixture-default" in S3DocumentStorage(cfg, key=legacy, client=sdk).download_url(legacy)
+    assert "fixture-documents" in S3DocumentStorage(cfg, key=stored.key, client=sdk).download_url(
+        stored.key
+    )
+
+
 @pytest.mark.integration
 async def test_s3_worker_and_published_signed_link(isolated_settings, monkeypatch):
     from app.services import s3_storage
@@ -111,7 +162,8 @@ async def test_s3_worker_and_published_signed_link(isolated_settings, monkeypatc
     cfg = settings(
         isolated_settings,
         storage_backend="s3",
-        aws_s3_bucket="fixture-documents",
+        aws_s3_bucket="fixture-default",
+        s3_document_bucket_name="fixture-documents",
         aws_region="us-east-2",
         fetch_data=False,
     )

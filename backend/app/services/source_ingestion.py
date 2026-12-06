@@ -34,6 +34,7 @@ from app.integrations.tenders.source import (
     SourceInfo,
     TenderSourceConnector,
 )
+from app.services.gem_documents import enqueue, observed_reference, supported
 
 MAX_CAPTURE_BYTES = 4_000_000
 Normalize = Callable[[object], NormalizedTender]
@@ -98,6 +99,7 @@ async def upsert_record(
     record: NormalizedTender,
     observed: datetime,
     synced: datetime,
+    settings: Settings,
 ) -> str:
     fingerprint = content_hash(record)
     # The caller holds the source lock. Probe captures can link to an existing NICSI UUID by
@@ -184,7 +186,7 @@ async def upsert_record(
         row.last_synced_at = row.updated_at = synced
     if record.document_url:
         await session.flush()
-        await session.execute(
+        document_id = await session.scalar(
             insert(TenderDocument)
             .values(
                 tender_id=row.id,
@@ -193,7 +195,19 @@ async def upsert_record(
                 processing_status="unverified",
             )
             .on_conflict_do_nothing(index_elements=["tender_id", "url"])
+            .returning(TenderDocument.id)
         )
+        if info == GEM and supported(record.document_url):
+            document = await session.scalar(
+                select(TenderDocument).where(
+                    TenderDocument.tender_id == row.id, TenderDocument.url == record.document_url
+                )
+            )
+            if document and (
+                document.processing_status == "linked"
+                or observed_reference(record.document_url, record.raw_metadata)
+            ):
+                await enqueue(session, settings, document_id or document.id, observed)
     return "inserted" if inserted else "updated"
 
 
@@ -203,6 +217,7 @@ async def apply_page(
     info: SourceInfo,
     observed_page: ObservedPage,
     normalize: Normalize,
+    settings: Settings,
 ) -> None:
     source = await session.get(TenderSource, info.code, with_for_update=True)
     if source is None or not source.enabled:
@@ -226,7 +241,9 @@ async def apply_page(
                 raise ProbeError(
                     "Normalized source does not match connector.", code="invalid_source"
                 )
-            outcome = await upsert_record(session, info, record, observed_page.observed_at, synced)
+            outcome = await upsert_record(
+                session, info, record, observed_page.observed_at, synced, settings
+            )
         except (ProbeError, ValidationError, ValueError, OverflowError):
             job.records_failed += 1
             continue
@@ -290,7 +307,7 @@ async def ingest(
                     async with sessions.begin() as session:
                         current = await session.get(IngestionJob, job_id)
                         assert current is not None
-                        await apply_page(session, current, info, page, normalize)
+                        await apply_page(session, current, info, page, normalize, settings)
         except asyncio.CancelledError:
             result = await finish(sessions, job_id, "cancelled")
             if checkpoint is not None:

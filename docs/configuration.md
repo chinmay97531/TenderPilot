@@ -14,6 +14,7 @@ credentials. Existing environment files are preserved.
 | `AUTH_SIGNING_KEY` | Account sessions. Use a separate random secret of at least 32 bytes. |
 | `GEMINI_API_KEY` | Optional, backend-only Gemini credential. The same key serves embedding and generation. |
 | `frontend/.env.local` with `NEXT_PUBLIC_API_BASE_URL` | Versioned public URL, required at production build time. |
+| `frontend/.env.local` with `SITE_URL` | Optional frontend origin for social previews. Vercel can supply its production deployment hostname. |
 
 Backend precedence is explicit `Settings` arguments, process environment, the
 backend-local `.env`, and typed defaults. The file location is independent of
@@ -63,7 +64,8 @@ A JSON array is required for list values.
 | `DEV_CATALOG_ENABLED`, `DEV_CATALOG_TOKEN` | false, unset | Loopback preview in development with a shared server-side lowercase hex token of 32 random bytes. |
 | `FETCH_DATA`, `GEM_LIVE_AUTHORIZED` | false, false | Source-fetch kill switch and explicit approval for automated GeM jobs. Stored-document processing is independent. |
 | `GEM_SNAPSHOT_PATH`, `GEM_SYNC_INTERVAL_SECONDS` | Unset, 0 | Operator-supplied snapshot file and nonnegative scheduling interval. Zero disables scheduling. |
-| `STORAGE_BACKEND`, `AWS_REGION`, `S3_BUCKET_NAME` | `local`, unset, unset | `local` or `s3`, with a region and bucket for configured S3 storage. `AWS_S3_BUCKET` is the legacy bucket alias. |
+| `STORAGE_BACKEND`, `AWS_REGION`, `S3_BUCKET_NAME` | `local`, unset, unset | PDF storage mode, common AWS region, and default S3 bucket. `AWS_S3_BUCKET` is the legacy bucket alias. |
+| `S3_DOCUMENT_BUCKET_NAME` | Unset | Optional bucket in `AWS_REGION` for new tender PDFs and corrigenda. Avatars and older S3 PDF references continue using `S3_BUCKET_NAME`. |
 | `S3_PRESIGNED_URL_EXPIRY` | 300 | Authorized download lifetime in seconds, range 30–900. |
 | `DOCUMENT_STORAGE_PATH` | Application local-data directory | Optional path within ignored local storage. |
 | `DOCUMENT_MAX_BYTES`, `DOCUMENT_MAX_PAGES` | 20 MiB, 150 | File size 1 KiB–100 MiB and 1–1000 pages. |

@@ -1,20 +1,24 @@
 """Google OpenID Connect authorization code exchange."""
 
+import re
 from base64 import urlsafe_b64encode
 from hashlib import sha256
 from secrets import compare_digest
 from urllib.parse import urlencode
 
+import anyio
 import httpx
 import jwt
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, SecretStr, ValidationError
 
+from app.accounts.avatar_images import AvatarError, google_image_url
 from app.accounts.schemas import Email, Name
 from app.core.config import Settings
 
 AUTHORIZE = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN = "https://oauth2.googleapis.com/token"
 KEYS = "https://www.googleapis.com/oauth2/v3/certs"
+USERINFO = "https://openidconnect.googleapis.com/v1/userinfo"
 CALLBACK = "/api/workspace/auth/google/callback"
 
 
@@ -23,6 +27,8 @@ class GoogleIdentity(BaseModel):
     email: Email
     name: Name | None = None
     email_verified: bool
+    picture: str | None = None
+    profile_token: SecretStr | None = Field(default=None, exclude=True, repr=False)
 
 
 def challenge(verifier: str) -> str:
@@ -65,7 +71,8 @@ async def exchange(settings: Settings, code: str, nonce: str, verifier: str) -> 
                 },
             )
             response.raise_for_status()
-            token = response.json()["id_token"]
+            payload = response.json()
+            token = payload["id_token"]
             if not isinstance(token, str) or len(token) > 8192:
                 raise ValueError
             header = jwt.get_unverified_header(token)
@@ -91,7 +98,16 @@ async def exchange(settings: Settings, code: str, nonce: str, verifier: str) -> 
             or claims.get("azp", settings.google_client_id) != settings.google_client_id
         ):
             raise ValueError
-        return GoogleIdentity.model_validate(claims)
+        picture = claims.get("picture")
+        if not isinstance(picture, str) or len(picture) > 2048:
+            claims.pop("picture", None)
+        # Build this field only from the token exchange, never from ID token claims.
+        claims.pop("profile_token", None)
+        identity = GoogleIdentity.model_validate(claims)
+        access = payload.get("access_token")
+        if isinstance(access, str) and len(access) <= 8192 and re.fullmatch(r"[!-~]+", access):
+            identity.profile_token = SecretStr(access)
+        return identity
     except (
         httpx.HTTPError,
         jwt.PyJWTError,
@@ -102,3 +118,30 @@ async def exchange(settings: Settings, code: str, nonce: str, verifier: str) -> 
         ValidationError,
     ):
         raise ValueError("Google identity verification failed") from None
+
+
+async def picture_url(identity: GoogleIdentity) -> str | None:
+    picture = identity.picture
+    if picture and google_image_url(picture):
+        return picture
+    if identity.profile_token is None:
+        return picture
+    try:
+        with anyio.fail_after(3):
+            async with httpx.AsyncClient(
+                timeout=2, follow_redirects=False, trust_env=False
+            ) as client:
+                response = await client.get(
+                    USERINFO,
+                    headers={
+                        "Authorization": "Bearer " + identity.profile_token.get_secret_value()
+                    },
+                )
+                response.raise_for_status()
+                info = response.json()
+        if not isinstance(info, dict) or info.get("sub") != identity.sub:
+            raise AvatarError(422)
+        fallback = info.get("picture")
+        return fallback if isinstance(fallback, str) and fallback else picture
+    except (httpx.HTTPError, ValueError, TimeoutError):
+        raise AvatarError(503) from None

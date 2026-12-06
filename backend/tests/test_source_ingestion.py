@@ -242,8 +242,8 @@ async def test_failed_page_rolls_back_and_first_page_remains(
 ) -> None:
     write_record = source_ingestion.upsert_record
 
-    async def interrupted(session, info, tender, observed, synced):
-        result = await write_record(session, info, tender, observed, synced)
+    async def interrupted(session, info, tender, observed, synced, settings):
+        result = await write_record(session, info, tender, observed, synced, settings)
         if tender.external_id == "910052":
             await session.execute(text("SELECT 1 / 0"))
         return result

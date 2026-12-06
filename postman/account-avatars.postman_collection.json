@@ -1,0 +1,171 @@
+{
+  "info": {
+    "name": "TenderPilot account avatar checks",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "apiBase",
+      "value": "http://127.0.0.1:8000/api/v1"
+    },
+    {
+      "key": "origin",
+      "value": "http://localhost:3000"
+    },
+    {
+      "key": "accessToken",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Reject unauthenticated access",
+      "protocolProfileBehavior": {
+        "disableCookies": true
+      },
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{apiBase}}/account/avatar",
+        "description": "Use only against a disposable TenderPilot instance."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Requires an authenticated session\", () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject unauthenticated avatar image reads",
+      "protocolProfileBehavior": {
+        "disableCookies": true
+      },
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{apiBase}}/account/avatar/image"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Requires an authenticated session\", () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read the signed-in avatar",
+      "protocolProfileBehavior": {
+        "disableCookies": true
+      },
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Cookie",
+            "value": "tp_access={{accessToken}}"
+          }
+        ],
+        "url": "{{apiBase}}/account/avatar",
+        "description": "Use only against a disposable TenderPilot instance."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Private avatar metadata\", () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.headers.get(\"Cache-Control\")).to.equal(\"private, no-store\");",
+              "  pm.expect(pm.response.json()).to.include.all.keys(\"user_id\", \"source\", \"url\", \"expires_at\", \"storage_available\", \"google_linked\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject SVG uploads",
+      "protocolProfileBehavior": {
+        "disableCookies": true
+      },
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Cookie",
+            "value": "tp_access={{accessToken}}"
+          },
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "image/svg+xml"
+          }
+        ],
+        "url": "{{apiBase}}/account/avatar",
+        "description": "Use only against a disposable TenderPilot instance.",
+        "body": {
+          "mode": "raw",
+          "raw": "<svg xmlns=\"http://www.w3.org/2000/svg\" />"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"SVG is unsupported\", () => pm.response.to.have.status(415));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject cross-origin removal",
+      "protocolProfileBehavior": {
+        "disableCookies": true
+      },
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Cookie",
+            "value": "tp_access={{accessToken}}"
+          },
+          {
+            "key": "Origin",
+            "value": "https://untrusted.example.invalid"
+          }
+        ],
+        "url": "{{apiBase}}/account/avatar",
+        "description": "Use only against a disposable TenderPilot instance."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Cross-origin writes are rejected\", () => pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -15,6 +15,7 @@ import httpx
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from app.core.config import Settings  # noqa: E402
 from app.integrations.tenders.gem_connector import (  # noqa: E402
     PAGE_SIZE,
     START_FIELDS,
@@ -234,7 +235,17 @@ async def run(client: httpx.AsyncClient, pdf_client: httpx.AsyncClient, output: 
 
 
 async def run_live() -> int:
-    async with httpx.AsyncClient(base_url=ORIGIN, timeout=TIMEOUT, trust_env=False) as client:
+    settings = Settings()
+
+    async def authorize(_request: httpx.Request) -> None:
+        if not settings.gem_remote_enabled:
+            raise ProbeError(
+                "Live GeM access is disabled in backend settings.", code="access_disabled"
+            )
+
+    async with httpx.AsyncClient(
+        base_url=ORIGIN, timeout=TIMEOUT, trust_env=False, event_hooks={"request": [authorize]}
+    ) as client:
         _, issues = await run_listing(GemSession(client))
         return int(bool(issues))
 

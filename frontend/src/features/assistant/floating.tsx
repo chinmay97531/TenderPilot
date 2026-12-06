@@ -2,7 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import { useId, useRef, useState } from 'react';
-import { Sparkles } from 'lucide-react';
+import { AssistantMark } from '@/components/ui/brand-logo';
 import { TenderChat } from './chat';
 
 export function FloatingAssistant() {
@@ -33,7 +33,7 @@ export function FloatingAssistant() {
           dialog.current?.showModal();
         }}
       >
-        <Sparkles size={22} aria-hidden="true" />
+        <AssistantMark size={30} />
         <span>Ask TenderPilot</span>
       </button>
       <dialog

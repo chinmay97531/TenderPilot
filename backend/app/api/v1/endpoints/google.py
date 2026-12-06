@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 
+from app.accounts.avatars import available, import_google_avatar
 from app.accounts.google import authorization_url, exchange
 from app.accounts.schemas import Confirmation
 from app.accounts.security import (
@@ -31,6 +32,7 @@ from app.accounts.security import (
 from app.core.config import Settings
 from app.db.models.account import User
 
+avatar_router = APIRouter(prefix="/account/avatar", tags=["account"])
 router = APIRouter(prefix="/auth/google", tags=["account"])
 Config = Annotated[Settings, Depends(configuration)]
 COOKIE = "tp_google_state"
@@ -44,6 +46,7 @@ class Flow(BaseModel):
     destination: str
     user_id: UUID | None = None
     session_id: UUID | None = None
+    restore_avatar: bool = False
 
 
 def destination(value: str) -> str:
@@ -142,6 +145,27 @@ async def link(
     return {"authorization_url": await start_flow(request, response, settings, flow)}
 
 
+@avatar_router.post("/restore-google", dependencies=[Depends(protect_write)])
+async def restore_google(
+    request: Request, response: Response, settings: Config, principal: CurrentUser
+) -> dict[str, str]:
+    require_enabled(settings)
+    if not available(settings):
+        raise reject(503)
+    if not principal.user.google_subject:
+        raise reject(409)
+    await rate_limit(request, "avatar_write", str(principal.user.id), count=5)
+    flow = Flow(
+        nonce=token_urlsafe(32),
+        verifier=token_urlsafe(48),
+        destination="/account/settings",
+        user_id=principal.user.id,
+        session_id=principal.session_id,
+        restore_avatar=True,
+    )
+    return {"authorization_url": await start_flow(request, response, settings, flow)}
+
+
 @router.get("/callback")
 async def callback(
     request: Request, settings: Config, session: Session, state: str = "", code: str = ""
@@ -169,12 +193,30 @@ async def callback(
     failure = response_for(
         settings, "/account/login?" + urlencode({"google": "failed", "next": flow.destination})
     )
+    if flow.restore_avatar:
+        failure = response_for(settings, "/account/settings?avatar=authorization-failed")
     if not code or len(code) > 2048 or request.query_params.get("error"):
         return failure
     try:
         identity = await exchange(settings, code, flow.nonce, flow.verifier)
     except ValueError:
         return failure
+
+    if flow.restore_avatar:
+        try:
+            principal = await identify(request, session)
+        except HTTPException:
+            return failure
+        if (
+            principal.user.id != flow.user_id
+            or principal.session_id != flow.session_id
+            or principal.user.google_subject != identity.sub
+        ):
+            return failure
+        result = await import_google_avatar(
+            session, settings, principal.user.id, identity, restore=True
+        )
+        return response_for(settings, "/account/settings?avatar=" + result)
 
     if flow.user_id:
         try:
@@ -196,6 +238,7 @@ async def callback(
                     return failure
                 linking_user.google_subject = identity.sub
                 linking_user.verified_at = linking_user.verified_at or datetime.now(UTC)
+            await import_google_avatar(session, settings, flow.user_id, identity)
             return response_for(settings, "/account/settings")
         except (IntegrityError, HTTPException):
             return failure
@@ -226,4 +269,5 @@ async def callback(
         record, token = await open_session(session, settings, user)
     response = response_for(settings, destination(flow.destination))
     cookies(response, settings, record, token)
+    await import_google_avatar(session, settings, user.id, identity)
     return response

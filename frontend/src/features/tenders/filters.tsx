@@ -1,5 +1,5 @@
 import { Dialog } from '@/components/ui/dialog';
-import { ChevronDown, SlidersHorizontal } from 'lucide-react';
+import { ChevronDown, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { catalogHref } from './catalog-navigation';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
@@ -177,7 +177,7 @@ function FilterForm({
         <div className="pb-3">{group(false)}</div>
       </details>
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" variant="primary">
+        <Button type="submit" variant="primary" leadingIcon={SlidersHorizontal}>
           Apply filters
         </Button>
         <Link
@@ -185,7 +185,7 @@ function FilterForm({
           data-dialog-close
           className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline"
         >
-          Clear all
+          <RotateCcw size={15} aria-hidden="true" className="mr-2" /> Clear all
         </Link>
       </div>
     </form>

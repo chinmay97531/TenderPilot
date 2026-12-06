@@ -8,7 +8,6 @@ import {
   Bookmark,
   ClipboardCheck,
   Compass,
-  Landmark,
   LayoutDashboard,
   Menu,
   PanelLeftClose,
@@ -19,6 +18,8 @@ import {
   Sparkles,
   UserRound,
 } from 'lucide-react';
+import { BrandLogo } from '@/components/ui/brand-logo';
+import { UserAvatar, WorkspaceUser } from '@/features/account/avatar';
 import { Dialog } from '@/components/ui/dialog';
 import { ThemeToggle } from './theme-toggle';
 import { accountRequest } from '@/features/account/client';
@@ -84,20 +85,6 @@ function Navigation({
   );
 }
 
-function Initials({ name }: { name: string }) {
-  return (
-    <span className="workspace-avatar" aria-hidden="true">
-      {name
-        .trim()
-        .split(/\s+/)
-        .slice(0, 2)
-        .map((part) => part[0])
-        .join('')
-        .toUpperCase()}
-    </span>
-  );
-}
-
 export function WorkspaceChrome({
   children,
   publicHeader,
@@ -159,15 +146,12 @@ export function WorkspaceChrome({
       {inWorkspace && user && (
         <aside className="workspace-rail glass-sidebar">
           <Link href={dashboard} aria-label="TenderPilot workspace" className="workspace-brand">
-            <span className="brand-mark">
-              <Landmark size={19} aria-hidden="true" />
-            </span>
-            {!collapsed && <span>TenderPilot</span>}
+            <BrandLogo size={36} iconOnly={collapsed} />
           </Link>
           <Navigation active={active} unread={unread} collapsed={collapsed} onNavigate={setHash} />
           <div className="workspace-rail-footer">
             <Link href="/account/settings" className="workspace-profile" title={user.full_name}>
-              <Initials name={user.full_name} />
+              <UserAvatar userId={user.id} name={user.full_name} />
               {!collapsed && <span className="truncate">{user.full_name}</span>}
             </Link>
             <button
@@ -195,6 +179,9 @@ export function WorkspaceChrome({
                     </>
                   }
                 >
+                  <Link href={dashboard} className="mb-3 inline-flex" data-dialog-close>
+                    <BrandLogo size={36} />
+                  </Link>
                   <Navigation active={active} unread={unread} onNavigate={setHash} />
                   <div className="mt-3">
                     <ThemeToggle />
@@ -237,10 +224,13 @@ export function WorkspaceChrome({
               </Link>
               <details className="workspace-profile-menu">
                 <summary className="workspace-profile" aria-label="Account menu">
-                  <Initials name={user.full_name} />
+                  <UserAvatar userId={user.id} name={user.full_name} />
                 </summary>
                 <div className="glass-dropdown">
-                  <p className="truncate px-2 text-sm font-semibold">{user.full_name}</p>
+                  <div className="flex items-center gap-2 px-2">
+                    <UserAvatar userId={user.id} name={user.full_name} />
+                    <p className="truncate text-sm font-semibold">{user.full_name}</p>
+                  </div>
                   <Link href="/account/settings" className="workspace-nav-link">
                     Account settings
                   </Link>
@@ -257,7 +247,7 @@ export function WorkspaceChrome({
         ) : (
           publicHeader
         )}
-        {children}
+        <WorkspaceUser.Provider value={user}>{children}</WorkspaceUser.Provider>
       </div>
     </div>
   );

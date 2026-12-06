@@ -1,0 +1,78 @@
+"""Plan and queue a bounded GeM document backfill, inspect progress, or retry failures."""
+
+import argparse
+import asyncio
+import json
+
+from sqlalchemy.ext.asyncio import async_sessionmaker
+
+from app.core.cache import create_cache
+from app.core.config import Settings
+from app.db.session import create_database_engine
+from app.repositories.acquisition_metrics import read_acquisition_metrics
+from app.services.gem_documents import backfill, enabled, retry_failed
+
+
+def bounded(value: str) -> int:
+    number = int(value)
+    if not 1 <= number <= 100:
+        raise argparse.ArgumentTypeError("choose a limit from 1 to 100")
+    return number
+
+
+async def execute(args: argparse.Namespace) -> int:
+    settings = Settings()
+    if args.command != "status" and not getattr(args, "dry_run", False) and not enabled(settings):
+        print(json.dumps({"error": "acquisition_disabled"}))
+        return 1
+    engine = create_database_engine(settings)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        async with sessions.begin() as session:
+            if args.command == "backfill":
+                result = await backfill(
+                    session,
+                    settings,
+                    max_tenders=args.max_tenders,
+                    max_documents=args.max_documents,
+                    include_expired=args.include_expired,
+                    dry_run=args.dry_run,
+                )
+            elif args.command == "retry":
+                result = {
+                    "queued": await retry_failed(
+                        session, args.limit, resume_source=args.resume_source
+                    )
+                }
+            else:
+                async with create_cache(settings) as cache:
+                    result = (await read_acquisition_metrics(session, settings, cache)).model_dump(
+                        mode="json"
+                    )
+        print(json.dumps(result))
+        return 0
+    finally:
+        await engine.dispose()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    plan = sub.add_parser("backfill")
+    plan.add_argument("--max-tenders", type=bounded, default=10)
+    plan.add_argument("--max-documents", type=bounded, default=10)
+    plan.add_argument("--include-expired", action="store_true")
+    plan.add_argument("--dry-run", action="store_true")
+    retry = sub.add_parser("retry")
+    retry.add_argument("--limit", type=bounded, default=10)
+    retry.add_argument(
+        "--resume-source",
+        action="store_true",
+        help="Clear a source pause after reviewing access restrictions.",
+    )
+    sub.add_parser("status")
+    return asyncio.run(execute(parser.parse_args()))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

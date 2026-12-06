@@ -13,6 +13,7 @@ from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from test_integration import isolated_settings as isolated_settings
 
+from app.db.models.document import DocumentAcquisitionState
 from app.db.models.tender import IngestionJob, Tender
 from app.db.session import create_database_engine
 from app.integrations.tenders.gem_connector import GemConnector, normalize_gem
@@ -26,7 +27,7 @@ from scripts import test_gem_connection as probe
 
 @pytest.fixture
 def gem_settings(isolated_settings):
-    return isolated_settings.model_copy(update={"fetch_data": True})
+    return isolated_settings.model_copy(update={"fetch_data": True, "gem_live_authorized": True})
 
 
 async def test_disabled_flag_stops_before_opening_database_or_connector():
@@ -330,6 +331,7 @@ async def test_rate_limit_stops_and_blocks_resume_and_new_runs_until_allowed(
                     .where(IngestionJob.id == report.run_id)
                     .values(connector_checkpoint={**checkpoint, "retry_not_before": None})
                 )
+                await db.execute(update(DocumentAcquisitionState).values(next_request_at=None))
         finally:
             await engine.dispose()
 
@@ -343,8 +345,8 @@ async def test_database_failure_rolls_back_page_and_checkpoint(gem_settings, mon
 
     original = source_ingestion.upsert_record
 
-    async def fail_page(session, info, item, observed, synced):
-        result = await original(session, info, item, observed, synced)
+    async def fail_page(session, info, item, observed, synced, settings):
+        result = await original(session, info, item, observed, synced, settings)
         if item.external_id == "73612":
             await session.execute(text("SELECT 1 / 0"))
         return result

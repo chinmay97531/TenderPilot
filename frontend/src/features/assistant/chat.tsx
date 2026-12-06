@@ -3,7 +3,21 @@
 import Link from 'next/link';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { ArrowUp, Files, History, Maximize2, Minus, Plus, Sparkles, Square, X } from 'lucide-react';
+import { useContext } from 'react';
+import { UserAvatar, WorkspaceUser } from '@/features/account/avatar';
+import { AssistantMark } from '@/components/ui/brand-logo';
+import {
+  ArrowUp,
+  Copy,
+  Files,
+  History,
+  Maximize2,
+  Minimize2,
+  Plus,
+  RefreshCw,
+  Square,
+  X,
+} from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { accountRequest } from '@/features/account/client';
 import { signInPath } from '@/features/account/routes';
@@ -321,7 +335,7 @@ export function AnswerView({ answer, tender }: { answer: Answer; tender: string 
             .catch(() => setCopied('Clipboard access is unavailable.'));
         }}
       >
-        Copy response
+        <Copy size={16} aria-hidden="true" /> Copy response
       </button>
       {copied && <p role="status">{copied}</p>}
       {answer.next_actions.map((action) => (
@@ -350,6 +364,7 @@ export function TenderChat({
   variant?: 'inline' | 'page' | 'panel';
   dismiss?: () => void;
 }) {
+  const account = useContext(WorkspaceUser);
   const base = catalog
     ? '/api/workspace/assistant/'
     : '/development/tenders/' + tender + '/assistant/data/';
@@ -645,7 +660,7 @@ export function TenderChat({
       <header className="assistant-header">
         <div className="assistant-identity">
           <span className="assistant-emblem">
-            <Sparkles size={20} aria-hidden="true" />
+            <AssistantMark size={30} />
           </span>
           <div>
             <h2>TenderPilot AI</h2>
@@ -723,7 +738,7 @@ export function TenderChat({
                 title="Minimize"
                 aria-label="Minimize"
               >
-                <Minus size={19} aria-hidden="true" />
+                <Minimize2 size={19} aria-hidden="true" />
               </button>
               <button
                 type="button"
@@ -890,7 +905,7 @@ export function TenderChat({
                 {!messages.length && !prompt && (
                   <div className="assistant-welcome">
                     <span className="assistant-emblem">
-                      <Sparkles size={27} aria-hidden="true" />
+                      <AssistantMark size={40} />
                     </span>
                     {name && <p className="assistant-greeting">Hello, {name}.</p>}
                     <h3>What would you like to explore today?</h3>
@@ -918,7 +933,10 @@ export function TenderChat({
                 <div aria-live="polite" className="space-y-5">
                   {messages.map((message) => (
                     <article className="assistant-message" key={message.id}>
-                      <p className="assistant-user-message">{message.question}</p>
+                      <div className="assistant-user-row">
+                        <p className="assistant-user-message">{message.question}</p>
+                        {account && <UserAvatar userId={account.id} name={account.full_name} />}
+                      </div>
                       {message.answer ? (
                         <AnswerView answer={message.answer} tender={tender} />
                       ) : (
@@ -928,7 +946,10 @@ export function TenderChat({
                   ))}
                   {prompt && (
                     <article className="assistant-message">
-                      <p className="assistant-user-message">{prompt}</p>
+                      <div className="assistant-user-row">
+                        <p className="assistant-user-message">{prompt}</p>
+                        {account && <UserAvatar userId={account.id} name={account.full_name} />}
+                      </div>
                       {answer ? (
                         <AnswerView answer={answer} tender={tender} />
                       ) : (
@@ -997,10 +1018,16 @@ export function TenderChat({
                   <button
                     className="assistant-send"
                     disabled={draft.trim().length < 2 || (catalog && !scopeReady)}
-                    title="Send question (Enter)"
+                    title={
+                      error && draft === prompt ? 'Retry question (Enter)' : 'Send question (Enter)'
+                    }
                     aria-label={error && draft === prompt ? 'Retry question' : 'Send question'}
                   >
-                    <ArrowUp size={20} aria-hidden="true" />
+                    {error && draft === prompt ? (
+                      <RefreshCw size={18} aria-hidden="true" />
+                    ) : (
+                      <ArrowUp size={20} aria-hidden="true" />
+                    )}
                   </button>
                 )}
               </form>

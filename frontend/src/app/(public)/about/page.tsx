@@ -1,3 +1,4 @@
+import { BrandLogo } from '@/components/ui/brand-logo';
 import Link from 'next/link';
 import { Suspense } from 'react';
 import {
@@ -295,7 +296,9 @@ export default function Home() {
         className="grid gap-5 border-t border-border py-8 md:grid-cols-[1fr_auto]"
       >
         <div>
-          <h2 className="font-semibold">TenderPilot resources</h2>
+          <Link href="/" aria-label="TenderPilot home">
+            <BrandLogo size={32} />
+          </Link>
           <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm font-medium text-primary">
             <Link href="/tenders" className="inline-flex min-h-11 items-center hover:underline">
               Tender catalog

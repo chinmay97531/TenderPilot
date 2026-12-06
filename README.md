@@ -14,6 +14,9 @@ to be prepared when the notice changes.
 | [Architecture diagrams](docs/competition/architecture.md) | System boundaries and the document, decision and alert flows |
 | [Developer runbook](docs/development.md) | Setup, local data, API, migrations, workers and troubleshooting |
 | [Full-stack user journey](docs/architecture/full-stack-user-journey.md) | Google sign-in, published sources, the catalog assistant and account workflows |
+| [GeM document pipeline](docs/architecture/gem-document-pipeline.md) | Authorized acquisition, backfill, and ingestion monitoring |
+| [Document storage](docs/architecture/document-storage.md) | Local PDF storage and the optional dedicated S3 document bucket |
+| [Account avatars](docs/architecture/account-avatars.md) | Private profile pictures, Google restore, and S3 cleanup |
 | [Production deployment](docs/architecture/production-deployment.md) | Vercel, independent backend processes, private S3, gated source acquisition, and operating costs |
 | [Final repository audit](docs/architecture/final-repository-audit.md) | Cleanup, migration rehearsal, release verification and remaining issues |
 

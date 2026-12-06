@@ -1,6 +1,16 @@
 'use client';
 
 import Link from 'next/link';
+import { BrandLogo } from '@/components/ui/brand-logo';
+import {
+  ClipboardCheck,
+  ClipboardList,
+  Download,
+  FileText,
+  Printer,
+  RefreshCw,
+  Sparkles,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { AssistantError, assistantRequest, jsonRequest } from '@/features/assistant/client';
 import {
@@ -112,13 +122,14 @@ function Printable({ value, root }: { value: Dashboard; root: string }) {
   return (
     <div className="space-y-5 print:text-black">
       <div className="space-y-2">
+        <BrandLogo size={36} className="print:text-black" />
         <p>
           {value.plan.title}
           {value.plan.reference ? ' · ' + value.plan.reference : ''}
         </p>
         <p>Generated {dateTime(generated)}. Personal preparation report.</p>
         <button className="control print:hidden" type="button" onClick={() => window.print()}>
-          Print or save as PDF
+          <Printer size={16} aria-hidden="true" className="mr-2 inline" /> Print or save as PDF
         </button>
       </div>
       <ProfileAndStatus value={value} />
@@ -317,7 +328,7 @@ export function PreparationWorkspace({
                 })
               }
             >
-              Prepare bid
+              <ClipboardList size={16} aria-hidden="true" /> Prepare bid
             </button>
           ) : (
             <Link className="text-primary underline" href={eligibility}>
@@ -330,7 +341,7 @@ export function PreparationWorkspace({
           <ProfileAndStatus value={value} />
           <div className="glass flex flex-wrap items-center gap-2 p-2">
             <Link className="control" href={eligibility}>
-              Review eligibility
+              <ClipboardCheck size={16} aria-hidden="true" /> Review eligibility
             </Link>
             {!archived && value.stale && (
               <button
@@ -338,7 +349,7 @@ export function PreparationWorkspace({
                 disabled={pending}
                 onClick={() => save({ operation: 'reconcile' })}
               >
-                Reconcile checklist
+                <RefreshCw size={16} aria-hidden="true" /> Reconcile checklist
               </button>
             )}
             {!archived && (
@@ -346,14 +357,14 @@ export function PreparationWorkspace({
                 className="control"
                 href={catalog ? '/assistant?tender=' + tender : root + '/assistant?prepare=1'}
               >
-                Ask about my preparation
+                <Sparkles size={16} aria-hidden="true" /> Ask about my preparation
               </Link>
             )}
             <Link className="control" href={root + '/preparation?report=' + value.id}>
-              Open printable report
+              <FileText size={16} aria-hidden="true" /> Open printable report
             </Link>
             <a className="control" href={base + '/' + value.id + '/report'} download>
-              Download preparation report
+              <Download size={16} aria-hidden="true" /> Download preparation report
             </a>
             {archived ? (
               <button

@@ -10,6 +10,7 @@ from decimal import Decimal, InvalidOperation
 import httpx
 from pydantic import JsonValue
 
+from app.core.config import Settings
 from app.integrations.tenders.gem import SOURCE_HOME, SOURCE_KEY, SOURCE_NAME
 from app.integrations.tenders.gem_http import (
     DEFAULT_FILTERS,
@@ -285,6 +286,7 @@ class GemConnector:
         self,
         *,
         authorized: bool = False,
+        settings: Settings | None = None,
         transport: httpx.MockTransport | None = None,
         timeout: float = 15,
         connect_timeout: float = 5,
@@ -292,6 +294,7 @@ class GemConnector:
         filters: GemListingFilters = DEFAULT_FILTERS,
     ) -> None:
         self.authorized = authorized
+        self.settings = settings
         self.filters = filters
         self.request_delay = request_delay
         self.request_metrics = RequestMetrics()
@@ -301,12 +304,17 @@ class GemConnector:
         self.session: GemSession | None = None
         self.documents: httpx.AsyncClient | None = None
 
+    def require_access(self) -> None:
+        if isinstance(self.transport, httpx.MockTransport):
+            return
+        if not (self.authorized and self.settings and self.settings.gem_remote_enabled):
+            raise ProbeError("Live GeM access is disabled.", code="access_disabled")
+
+    async def authorize_request(self, _request: httpx.Request) -> None:
+        self.require_access()
+
     async def __aenter__(self) -> "GemConnector":
-        if not self.authorized and not isinstance(self.transport, httpx.MockTransport):
-            raise ProbeError(
-                "Live GeM access is disabled without explicit operator approval.",
-                code="access_disabled",
-            )
+        self.require_access()
         if self.session is not None:
             raise RuntimeError("GeM connector is already initialized.")
         try:
@@ -316,6 +324,7 @@ class GemConnector:
                     transport=self.transport,
                     timeout=self.timeout,
                     trust_env=False,
+                    event_hooks={"request": [self.authorize_request]},
                 )
             )
             # Use a separate cookie jar for document requests.
@@ -325,6 +334,7 @@ class GemConnector:
                     transport=self.transport,
                     timeout=self.timeout,
                     trust_env=False,
+                    event_hooks={"request": [self.authorize_request]},
                 )
             )
             self.session = GemSession(

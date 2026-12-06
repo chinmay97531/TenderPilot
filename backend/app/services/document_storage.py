@@ -10,6 +10,7 @@ from app.core.config import Settings
 
 WORKSPACE = Path(__file__).resolve().parents[3]
 S3_PREFIX = "s3/"
+S3_DOCUMENT_PREFIX = "s3/doc/"
 KEY = re.compile(r"[0-9a-f]{64}\.pdf")
 PDF_MIME = "application/pdf"
 
@@ -98,7 +99,7 @@ def document_storage(settings: Settings, *, key: str | None = None) -> DocumentS
     if key.startswith(S3_PREFIX) if key is not None else settings.storage_backend == "s3":
         from app.services.s3_storage import S3DocumentStorage
 
-        return S3DocumentStorage(settings)
+        return S3DocumentStorage(settings, key=key)
     root = (settings.document_storage_path or WORKSPACE / "local-data" / "documents").resolve()
     if not root.is_relative_to(WORKSPACE / "local-data"):
         raise DocumentError("invalid_storage_directory")

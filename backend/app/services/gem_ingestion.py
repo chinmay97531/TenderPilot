@@ -4,15 +4,17 @@ import asyncio
 from collections.abc import AsyncGenerator
 from contextlib import aclosing
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from time import perf_counter
 from uuid import UUID
 
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import DateTime, cast, func, select, text
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.core.config import Settings
+from app.db.models.document import DocumentAcquisitionState
 from app.db.models.tender import IngestionJob, TenderSource
 from app.db.session import create_database_engine
 from app.integrations.tenders.gem_connector import GEM, PAGE_SIZE, GemConnector
@@ -157,7 +159,7 @@ async def run_gem(
     connector: GemConnector,
     options: GemRunOptions,
 ) -> GemReport:
-    if not settings.fetch_data:
+    if not settings.gem_remote_enabled:
         return GemReport(status="failed", error="fetch_disabled", dry_run=options.dry_run)
     began = perf_counter()
     engine = create_database_engine(settings)
@@ -169,6 +171,24 @@ async def run_gem(
         async with engine.begin() as connection:
             if not await connection.scalar(text(f"SELECT pg_try_advisory_xact_lock({LOCK})")):
                 raise ProbeError("Another bounded GeM run is active.", code="run_in_progress")
+            now = datetime.now(UTC)
+            state = DocumentAcquisitionState.__table__
+            pause = (
+                await connection.execute(
+                    select(state.c.pause_code, state.c.next_request_at).where(
+                        state.c.source_key == GEM.code
+                    )
+                )
+            ).first()
+            if pause and (
+                pause.pause_code or (pause.next_request_at and pause.next_request_at > now)
+            ):
+                return GemReport(
+                    status="failed",
+                    error="source_paused" if pause.pause_code else "retry_not_before",
+                    retry_not_before=pause.next_request_at,
+                    dry_run=options.dry_run,
+                )
             checkpoint = await prepare_checkpoint(
                 connection, options, connector.filters.checkpoint_key()
             )
@@ -211,6 +231,23 @@ async def run_gem(
     except ProbeError as exc:
         report.status, report.error = "failed", exc.code
         report.retry_not_before = retry_deadline(exc.retry_after)
+    else:
+        if report.retry_not_before or report.error == "rate_limited":
+            deadline = report.retry_not_before or datetime.now(UTC) + timedelta(seconds=60)
+            async with engine.begin() as connection:
+                values = insert(DocumentAcquisitionState).values(
+                    source_key=GEM.code, next_request_at=deadline
+                )
+                await connection.execute(
+                    values.on_conflict_do_update(
+                        index_elements=[DocumentAcquisitionState.source_key],
+                        set_={
+                            "next_request_at": func.greatest(
+                                DocumentAcquisitionState.next_request_at, deadline
+                            )
+                        },
+                    )
+                )
     finally:
         await engine.dispose()
     report.pages_fetched = fetched.pages

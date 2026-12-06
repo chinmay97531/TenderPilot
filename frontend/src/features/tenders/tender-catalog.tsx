@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { LayoutGrid, List, Search, X } from 'lucide-react';
+import { LayoutGrid, List, RotateCcw, Search, X } from 'lucide-react';
 import { PageHeading } from '@/components/ui/workspace';
 import { buttonClass } from '@/components/ui/button';
 import { TenderFilters, fields, selects } from '@/features/tenders/filters';
@@ -88,7 +88,7 @@ export async function TenderCatalog({
                 );
               })}
               <Link href={clear} className={buttonClass('ghost', 'text-primary')}>
-                Clear all
+                <RotateCcw size={16} aria-hidden="true" /> Clear all
               </Link>
             </div>
           )}

@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { ClipboardCheck, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
@@ -217,7 +218,11 @@ export function EligibilityPanel({ tender, version }: { tender: string; version?
         {error && <ErrorState message={error} />}
         <div className="flex flex-wrap gap-3">
           {state?.status === 'ready' && (
-            <Button disabled={pending} onClick={() => void run(endpoint, 'POST')}>
+            <Button
+              loading={pending}
+              leadingIcon={row ? RefreshCw : ClipboardCheck}
+              onClick={() => void run(endpoint, 'POST')}
+            >
               {row ? 'Recalculate assessment' : 'Request assessment'}
             </Button>
           )}

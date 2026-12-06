@@ -21,6 +21,9 @@ const routes: ReadonlyArray<[RegExp, string[]]> = [
   [/^assistant\/conversations$/, ['GET', 'POST']],
   [new RegExp('^assistant/conversations/' + uuid + '$'), ['PATCH', 'DELETE']],
   [new RegExp('^assistant/conversations/' + uuid + '/messages$'), ['GET', 'POST']],
+  [/^account\/avatar\/image$/, ['GET']],
+  [/^account\/avatar$/, ['GET', 'PUT', 'DELETE']],
+  [/^account\/avatar\/restore-google$/, ['POST']],
   [/^auth\/me$/, ['GET', 'PATCH', 'DELETE']],
   [/^auth\/sessions$/, ['GET']],
   [new RegExp('^auth/sessions/' + uuid + '$'), ['DELETE']],
@@ -51,7 +54,7 @@ function sameOrigin(origin: string | null, host: string | null) {
   return host !== null && (origin === 'https://' + host || origin === 'http://' + host);
 }
 
-async function readBody(request: Request) {
+async function readBody(request: Request, limit: number) {
   if (!request.body) return undefined;
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -60,7 +63,7 @@ async function readBody(request: Request) {
     const { value, done } = await reader.read();
     if (done) break;
     length += value.byteLength;
-    if (length > maxBytes) {
+    if (length > limit) {
       await reader.cancel();
       throw new Error('body_too_large');
     }
@@ -98,9 +101,17 @@ async function bridge(request: NextRequest, context: Context) {
   if (!demoDisabled() && (!demo || base !== 'http://demo-backend:8000/api/v1')) {
     return new Response(null, { status: 404, headers: noStore });
   }
-  const googleLink = path === 'auth/google/link';
+  const avatar = path === 'account/avatar';
+  const avatarUpload = avatar && request.method === 'PUT';
+  const avatarImage = path === 'account/avatar/image';
+  const googleLink = path === 'auth/google/link' || path === 'account/avatar/restore-google';
   const googleFlow = path === 'auth/google/start' || path === 'auth/google/callback';
-  if ((path.startsWith('auth/google/') || path.startsWith('assistant/')) && !demoDisabled()) {
+  if (
+    (path.startsWith('auth/google/') ||
+      path.startsWith('assistant/') ||
+      path.startsWith('account/avatar')) &&
+    !demoDisabled()
+  ) {
     return new Response(null, { status: 404, headers: noStore });
   }
   const target = new URL((demo ? 'demo/' : '') + path, base + '/');
@@ -113,7 +124,7 @@ async function bridge(request: NextRequest, context: Context) {
     const value = request.nextUrl.searchParams.get(key);
     if (value && value.length <= (googleFlow ? 2048 : 120)) target.searchParams.set(key, value);
   }
-  const headers = new Headers({ Accept: 'application/json' });
+  const headers = new Headers({ Accept: avatarImage ? 'image/webp' : 'application/json' });
   if (demo) headers.set('Authorization', 'Bearer ' + demo.apiToken);
   const requestId = request.headers.get('X-Request-ID');
   if (requestId && requestIdPattern.test(requestId)) headers.set('X-Request-ID', requestId);
@@ -130,10 +141,14 @@ async function bridge(request: NextRequest, context: Context) {
   const stream =
     request.method === 'POST' && path.startsWith('assistant/') && path.endsWith('/messages');
   try {
-    const body = await readBody(request);
+    // Browser cropping keeps this request comfortably under hosted function body limits.
+    const body = await readBody(request, avatarUpload ? 5 * 1024 * 1024 : maxBytes);
     if (body) {
       const mediaType = request.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase();
-      if (mediaType !== 'application/json') {
+      const accepted = avatarUpload
+        ? ['image/jpeg', 'image/png', 'image/webp'].includes(mediaType ?? '')
+        : mediaType === 'application/json';
+      if (!accepted || !mediaType) {
         return new Response(null, { status: 415, headers: noStore });
       }
       headers.set('Content-Type', mediaType);
@@ -144,14 +159,25 @@ async function bridge(request: NextRequest, context: Context) {
       body,
       redirect: googleFlow ? 'manual' : 'error',
       cache: 'no-store',
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(stream ? 90_000 : 12_000)]),
+      signal: AbortSignal.any([
+        request.signal,
+        AbortSignal.timeout(
+          stream ? 90_000 : avatarUpload || path === 'auth/google/callback' ? 45_000 : 12_000,
+        ),
+      ]),
     });
+    const upstreamType = upstream.headers.get('Content-Type');
+    if (avatarImage && upstream.ok && upstreamType !== 'image/webp') {
+      return new Response(null, { status: 502, headers: noStore });
+    }
     const outgoing = new Headers({
       ...noStore,
       'Content-Type':
-        stream && upstream.headers.get('Content-Type')?.startsWith('text/event-stream')
-          ? 'text/event-stream; charset=utf-8'
-          : 'application/json',
+        avatarImage && upstream.ok
+          ? 'image/webp'
+          : stream && upstreamType?.startsWith('text/event-stream')
+            ? 'text/event-stream; charset=utf-8'
+            : 'application/json',
       'X-Content-Type-Options': 'nosniff',
     });
     if (stream) outgoing.set('X-Accel-Buffering', 'no');

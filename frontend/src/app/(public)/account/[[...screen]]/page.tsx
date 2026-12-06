@@ -54,6 +54,7 @@ export default async function AccountPage({
         demo={demo}
         next={safeReturn(query.next)}
         googleFailed={query.google === 'failed'}
+        googleAvatar={typeof query.avatar === 'string' ? query.avatar : undefined}
       />
     </main>
   );

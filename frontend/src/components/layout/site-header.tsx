@@ -1,6 +1,7 @@
 import Link from 'next/link';
-import { Landmark, Menu, Search } from 'lucide-react';
+import { Menu, Search } from 'lucide-react';
 import { ThemeToggle } from '@/components/layout/theme-toggle';
+import { BrandLogo } from '@/components/ui/brand-logo';
 import { buttonClass } from '@/components/ui/button';
 import { WorkspaceMenu } from '@/components/layout/workspace-menu';
 import { Dialog } from '@/components/ui/dialog';
@@ -30,10 +31,7 @@ export function SiteHeader({ demo = false }: { demo?: boolean }) {
             href={home}
             className="flex shrink-0 items-center gap-2.5 rounded-md font-semibold tracking-tight"
           >
-            <span className="brand-mark">
-              <Landmark size={19} aria-hidden="true" />
-            </span>
-            TenderPilot
+            <BrandLogo size={34} />
           </Link>
           <nav aria-label="Main navigation" className="hidden items-center gap-5 lg:flex xl:gap-7">
             {navigation.map(({ href, label }) => (

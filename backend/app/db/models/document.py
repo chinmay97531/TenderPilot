@@ -67,3 +67,35 @@ class DocumentPage(Base):
     method: Mapped[str] = mapped_column(String(24))
     warnings: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
     tables: Mapped[list[Any]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+
+
+class DocumentAcquisition(Base):
+    __tablename__ = "document_acquisitions"
+    __table_args__ = (
+        CheckConstraint("status IN ('queued', 'fetching', 'stored', 'failed')", name="status"),
+        Index("ix_document_acquisitions_due", "status", "available_at"),
+    )
+
+    document_id: Mapped[UUID] = mapped_column(
+        ForeignKey("tender_documents.id", ondelete="CASCADE"), primary_key=True
+    )
+    status: Mapped[str] = mapped_column(String(12), server_default="queued")
+    attempts: Mapped[int] = mapped_column(server_default="0")
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    claim: Mapped[UUID | None]
+    error_code: Mapped[str | None] = mapped_column(String(48))
+
+
+class DocumentAcquisitionState(Base):
+    __tablename__ = "document_acquisition_state"
+
+    source_key: Mapped[str] = mapped_column(String(32), primary_key=True)
+    next_request_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_worker_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    pause_code: Mapped[str | None] = mapped_column(String(48))
+    download_requests: Mapped[int] = mapped_column(BigInteger, server_default="0")
+    stored_payloads: Mapped[int] = mapped_column(BigInteger, server_default="0")

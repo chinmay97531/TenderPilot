@@ -1,11 +1,15 @@
+import { LoaderCircle, type LucideIcon } from 'lucide-react';
 import type { ComponentProps } from 'react';
 import { cn } from '@/lib/utils';
 
-type Variant = 'secondary' | 'primary' | 'ghost' | 'danger';
+type Variant = 'secondary' | 'primary' | 'glass' | 'outline' | 'ghost' | 'danger';
+type Size = 'small' | 'default' | 'large';
 
 const variants: Record<Variant, string> = {
   secondary: 'border-border bg-card text-foreground hover:bg-muted',
   primary: 'border-transparent bg-primary text-primary-foreground hover:brightness-105',
+  glass: 'border-border bg-card/70 text-foreground hover:bg-muted',
+  outline: 'border-border bg-transparent text-foreground hover:bg-muted',
   ghost: 'border-transparent text-foreground hover:bg-muted',
   danger: 'border-transparent bg-destructive text-background hover:brightness-105',
 };
@@ -18,11 +22,56 @@ export function buttonClass(variant: Variant = 'secondary', className?: string) 
   );
 }
 
+type ButtonProps = ComponentProps<'button'> & {
+  variant?: Variant;
+  size?: Size;
+  leadingIcon?: LucideIcon;
+  trailingIcon?: LucideIcon;
+  loading?: boolean;
+} & ({ iconOnly: true; 'aria-label': string; title: string } | { iconOnly?: false });
+
+const iconSizes = { small: 14, default: 17, large: 20 };
+
 export function Button({
   className,
   variant = 'secondary',
+  size = 'default',
   type = 'button',
+  leadingIcon: Leading,
+  trailingIcon: Trailing,
+  iconOnly,
+  loading,
+  disabled,
+  children,
   ...props
-}: ComponentProps<'button'> & { variant?: Variant }) {
-  return <button type={type} className={buttonClass(variant, className)} {...props} />;
+}: ButtonProps) {
+  const dimension = iconSizes[size];
+  return (
+    <button
+      {...props}
+      type={type}
+      className={buttonClass(
+        variant,
+        cn(size === 'large' && 'min-h-12', iconOnly && 'min-w-11 px-0', className),
+      )}
+      disabled={disabled || loading}
+      aria-busy={loading || props['aria-busy']}
+    >
+      {loading ? (
+        <LoaderCircle
+          size={dimension}
+          aria-hidden="true"
+          className="shrink-0 motion-safe:animate-spin"
+        />
+      ) : (
+        Leading && (
+          <Leading size={dimension} strokeWidth={1.8} aria-hidden="true" className="shrink-0" />
+        )
+      )}
+      {children}
+      {Trailing && (
+        <Trailing size={dimension} strokeWidth={1.8} aria-hidden="true" className="shrink-0" />
+      )}
+    </button>
+  );
 }

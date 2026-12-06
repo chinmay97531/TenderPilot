@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { Command, Landmark, Menu, PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react';
+import { BrandLogo } from '@/components/ui/brand-logo';
+import { Command, Menu, PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { ThemeToggle } from '@/components/layout/theme-toggle';
 import { Button } from '@/components/ui/button';
@@ -108,7 +109,7 @@ export function PreviewShell({
         >
           {!collapsed && (
             <Link href="/preview" className="flex items-center gap-2 px-2 font-semibold">
-              <Landmark size={20} className="text-primary" aria-hidden="true" /> TenderPilot
+              <BrandLogo size={30} />
             </Link>
           )}
           <Button

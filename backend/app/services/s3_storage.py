@@ -13,6 +13,7 @@ from app.core.config import Settings
 from app.services.document_storage import (
     KEY,
     PDF_MIME,
+    S3_DOCUMENT_PREFIX,
     S3_PREFIX,
     WORKSPACE,
     DocumentError,
@@ -21,11 +22,14 @@ from app.services.document_storage import (
 )
 
 
-class S3DocumentStorage:
-    def __init__(self, settings: Settings, *, client: Any = None) -> None:
-        if not settings.aws_s3_bucket or not settings.aws_region:
+class S3Storage:
+    def __init__(
+        self, settings: Settings, *, bucket: str | None = None, client: Any = None
+    ) -> None:
+        bucket = bucket or settings.aws_s3_bucket
+        if not bucket or not settings.aws_region:
             raise DocumentError("storage_configuration_unavailable")
-        self.bucket = settings.aws_s3_bucket
+        self.bucket = bucket
         self.expiry = settings.s3_presigned_url_expiry
         credentials = {}
         if settings.aws_access_key_id and settings.aws_secret_access_key:
@@ -54,18 +58,35 @@ class S3DocumentStorage:
         except BotoCoreError:
             raise DocumentError("storage_unavailable", retryable=True) from None
 
-    @staticmethod
-    def object_key(key: str) -> str:
-        if not key.startswith(S3_PREFIX) or not KEY.fullmatch(key[len(S3_PREFIX) :]):
+
+class S3DocumentStorage(S3Storage):
+    def __init__(self, settings: Settings, *, key: str | None = None, client: Any = None) -> None:
+        use_document_bucket = (
+            key.startswith(S3_DOCUMENT_PREFIX)
+            if key is not None
+            else bool(settings.s3_document_bucket_name)
+        )
+        if use_document_bucket and not settings.s3_document_bucket_name:
+            raise DocumentError("storage_configuration_unavailable")
+        self.storage_prefix = S3_DOCUMENT_PREFIX if use_document_bucket else S3_PREFIX
+        super().__init__(
+            settings,
+            bucket=settings.s3_document_bucket_name if use_document_bucket else None,
+            client=client,
+        )
+
+    def object_key(self, key: str) -> str:
+        filename = key.removeprefix(self.storage_prefix)
+        if filename == key or not KEY.fullmatch(filename):
             raise DocumentError("invalid_storage_key")
-        return "pdf/v1/" + key[len(S3_PREFIX) :]
+        return "pdf/v1/" + filename
 
     def store(self, stream: BinaryIO, limit: int) -> StoredPDF:
         root = WORKSPACE / "local-data"
         root.mkdir(exist_ok=True, mode=0o700)
         with TemporaryFile(dir=root) as staged:
             pdf = stage_pdf(stream, staged, limit)
-            stored = StoredPDF(S3_PREFIX + pdf.key, pdf.checksum, pdf.size)
+            stored = StoredPDF(self.storage_prefix + pdf.key, pdf.checksum, pdf.size)
             key = self.object_key(stored.key)
             checksum = b64encode(bytes.fromhex(stored.checksum)).decode()
             try:
@@ -114,7 +135,10 @@ class S3DocumentStorage:
                     raise DocumentError("size_limit")
                 with target.open("xb") as staged:
                     stored = stage_pdf(body, staged, limit)
-                if stored.key != key[len(S3_PREFIX) :] or stored.size != response["ContentLength"]:
+                if (
+                    stored.key != key.removeprefix(self.storage_prefix)
+                    or stored.size != response["ContentLength"]
+                ):
                     raise DocumentError("storage_checksum_mismatch")
             finally:
                 body.close()

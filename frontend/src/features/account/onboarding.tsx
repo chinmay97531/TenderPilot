@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
 import { LoadingState } from '@/components/ui/loading-state';
+import { UserAvatar } from './avatar';
 import { accountRequest } from './client';
 import {
   accountNames,
@@ -265,9 +266,12 @@ export function Onboarding({
                 ))}
               </select>
             </label>
-            <p className="text-sm">
-              {account.full_name} · {account.email}
-            </p>
+            <div className="flex min-w-0 items-center gap-2 text-sm">
+              <UserAvatar userId={account.id} name={account.full_name} />
+              <span>
+                {account.full_name} · {account.email}
+              </span>
+            </div>
             {(['phone', 'city', 'state'] as const).map((key) => (
               <Text
                 key={key}

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { type FormEvent, useEffect, useState } from 'react';
-import { Bell, BellDot } from 'lucide-react';
+import { Bell, BellDot, Check, CheckCheck } from 'lucide-react';
 import { PageHeading } from '@/components/ui/workspace';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
@@ -60,7 +60,12 @@ export function NotificationCenter({ demo = false }: { demo?: boolean }) {
         description="Track deadlines, matching notices, and tender changes."
         actions={
           rows?.some((notice) => !notice.read_at) && (
-            <Button type="button" disabled={marking} onClick={() => void mark()}>
+            <Button
+              type="button"
+              disabled={marking}
+              leadingIcon={CheckCheck}
+              onClick={() => void mark()}
+            >
               Mark all as read
             </Button>
           )
@@ -107,7 +112,12 @@ export function NotificationCenter({ demo = false }: { demo?: boolean }) {
               </Link>
             )}
             {!notice.read_at && (
-              <Button type="button" disabled={marking} onClick={() => void mark(notice.id)}>
+              <Button
+                type="button"
+                disabled={marking}
+                leadingIcon={Check}
+                onClick={() => void mark(notice.id)}
+              >
                 Mark as read
               </Button>
             )}

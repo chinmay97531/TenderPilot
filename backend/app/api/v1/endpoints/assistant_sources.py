@@ -178,7 +178,9 @@ async def download(
         raise HTTPException(404)
     settings = request.app.state.settings
     try:
-        url = await asyncio.to_thread(lambda: S3DocumentStorage(settings).download_url(key))
+        url = await asyncio.to_thread(
+            lambda: S3DocumentStorage(settings, key=key).download_url(key)
+        )
     except DocumentError:
         raise HTTPException(503, "Document download is temporarily unavailable") from None
     return DownloadURL(url=url, expires_in=settings.s3_presigned_url_expiry)

@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { Bookmark, LogIn } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { accountRequest, AccountError } from '@/features/account/client';
 
@@ -55,7 +56,7 @@ export function TenderActions({
           className="control"
           href={'/sign-in?next=' + encodeURIComponent('/tenders/' + tender)}
         >
-          Sign in to save
+          <LogIn size={16} aria-hidden="true" /> Sign in to save
         </Link>
       ) : (
         <button
@@ -65,6 +66,7 @@ export function TenderActions({
           aria-pressed={saved}
           onClick={() => void toggle()}
         >
+          <Bookmark size={16} fill={saved ? 'currentColor' : 'none'} aria-hidden="true" />
           {saved ? 'Remove saved tender' : 'Save tender'}
         </button>
       )}

@@ -27,6 +27,7 @@ process environment taking precedence. Keep the examples credential-free.
 | `AUTH_SIGNING_KEY` | Independent lowercase hex secret generated with `openssl rand -hex 32` |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Set both to enable Google sign-in |
 | `STORAGE_BACKEND`, `S3_BUCKET_NAME`, `AWS_REGION` | `s3`, the existing private bucket, `us-east-2` for Ohio |
+| `S3_DOCUMENT_BUCKET_NAME` | Optional private bucket for newly stored PDFs and corrigenda in `AWS_REGION` |
 | `S3_PRESIGNED_URL_EXPIRY` | 300 s by default, with a validated range of 30–900 s |
 | AWS credentials | Workload role or standard SDK chain. If needed, inject `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and temporary `AWS_SESSION_TOKEN` server-side |
 | `FETCH_DATA`, `GEM_LIVE_AUTHORIZED` | Both `false` until source permissions and execution are approved |
@@ -86,13 +87,22 @@ approved local PDFs before removing that volume.
 ## S3 storage and publication
 
 Use a workload role with `s3:PutObject` and `s3:GetObject` on
-`arn:aws:s3:::BUCKET/pdf/v1/*`. Existing bucket encryption or KMS may require
+`arn:aws:s3:::BUCKET/pdf/v1/*`. For new PDFs, use `S3_DOCUMENT_BUCKET_NAME`
+when set. Keep read access to `S3_BUCKET_NAME/pdf/v1/*` for older S3 records. Existing bucket encryption or KMS may require
 additional narrowly scoped access. Retain Block Public Access. The adapter
 uses conditional writes, SHA-256 checksums, and bounded, validated reads.
 Stored object keys are stable and supplied to the extractor. Download URLs
 expire and are issued only after the authenticated request passes document
 visibility and version checks. Treat a valid presigned URL as a temporary
 bearer credential. Do not record the complete URL in logs or analytics.
+
+Account pictures use `avatars/{user_id}/{avatar_version}.webp` in the same
+bucket. Give the API role `s3:PutObject`, `s3:GetObject`, and `s3:DeleteObject`
+on `avatars/*`, and the worker role `s3:DeleteObject` on that prefix. Apply revision
+`0018_account_avatars` before running the new API or cleanup worker. Keep
+one Beat replica to schedule removal of retired objects. If bucket versioning
+is enabled, existing S3 retention and lifecycle rules govern noncurrent copies.
+[Account avatar contract](account-avatars.md)
 
 Reviewing a tender and publishing it to the catalog and assistant are separate
 operator actions. A successful upload, import, extraction, or reindex never
@@ -101,6 +111,8 @@ storage references. To move a local document, reimport the same authorized
 PDF using S3 storage; a matching checksum can reuse the existing version.
 
 ## Source acquisition and AI
+
+[Document pipeline, backfill and monitoring](gem-document-pipeline.md)
 
 Leave `FETCH_DATA=false` for initial deployment. Existing authorized documents,
 stored-PDF processing, and bidder workflows continue to operate with source

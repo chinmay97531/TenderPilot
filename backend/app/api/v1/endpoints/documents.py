@@ -11,6 +11,7 @@ from starlette.background import BackgroundTask
 from app.api.v1.endpoints.tenders import Session
 from app.core.config import Settings
 from app.db.models.tender import Tender
+from app.repositories.acquisition_metrics import read_acquisition_metrics
 from app.repositories.documents import (
     document_metrics,
     find_document,
@@ -19,7 +20,13 @@ from app.repositories.documents import (
     list_pages,
     list_versions,
 )
-from app.schemas.documents import DocumentList, DocumentMetrics, DocumentVersions, ExtractedPages
+from app.schemas.documents import (
+    AcquisitionMetrics,
+    DocumentList,
+    DocumentMetrics,
+    DocumentVersions,
+    ExtractedPages,
+)
 from app.services.document_storage import PDF_MIME, WORKSPACE, DocumentError, document_storage
 
 router = APIRouter()
@@ -106,3 +113,10 @@ async def content(
 @router.get("/document-metrics")
 async def metrics(session: Session) -> DocumentMetrics:
     return await document_metrics(session)
+
+
+@router.get("/document-acquisition-metrics")
+async def acquisition_metrics(request: Request, session: Session) -> AcquisitionMetrics:
+    return await read_acquisition_metrics(
+        session, request.app.state.settings, request.app.state.cache
+    )

@@ -6,6 +6,8 @@ export class AccountError extends Error {
         401: 'Sign in with a valid email and password to continue.',
         403: 'This request could not be authorized. Reload the page and try again.',
         404: 'This record is unavailable.',
+        413: 'The image exceeds the upload size limit.',
+        415: 'Choose a JPEG, PNG or WebP image.',
         409: 'Your data or the tender changed. Reload before continuing.',
         422: 'Check the field values, including the required fields and dates.',
         429: 'Too many attempts. Wait a minute before retrying.',
@@ -41,7 +43,10 @@ export async function accountRequest<T>(
   refresh = true,
 ): Promise<T> {
   const init: RequestInit = { method, cache: 'no-store' };
-  if (data !== undefined) {
+  if (data instanceof Blob) {
+    init.headers = { 'Content-Type': data.type };
+    init.body = data;
+  } else if (data !== undefined) {
     init.headers = { 'Content-Type': 'application/json' };
     init.body = JSON.stringify(data);
   }

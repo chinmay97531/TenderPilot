@@ -1,0 +1,136 @@
+from datetime import datetime
+
+from redis.asyncio import Redis
+from redis.exceptions import RedisError
+from sqlalchemy import distinct, exists, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
+
+from app.ai.gemini_quota import quota_key_prefix
+from app.core.config import Settings
+from app.db.models.document import DocumentAcquisition, DocumentAcquisitionState, DocumentVersion
+from app.db.models.retrieval import IndexJob
+from app.db.models.tender import IngestionJob, Tender, TenderDocument
+from app.integrations.tenders.gem import SOURCE_KEY
+from app.retrieval.jobs import EXTRACTED
+from app.retrieval.provider import layout, profile
+from app.schemas.documents import AcquisitionMetrics
+from app.services.gem_documents import enabled
+
+
+async def read_acquisition_metrics(
+    session: AsyncSession, settings: Settings, cache: Redis | None = None
+) -> AcquisitionMetrics:
+    queue = dict(
+        (
+            await session.execute(
+                select(DocumentAcquisition.status, func.count()).group_by(
+                    DocumentAcquisition.status
+                )
+            )
+        )
+        .tuples()
+        .all()
+    )
+    errors = (
+        (
+            await session.execute(
+                select(DocumentAcquisition.error_code, func.count())
+                .where(DocumentAcquisition.error_code.is_not(None))
+                .group_by(DocumentAcquisition.error_code)
+                .order_by(func.count().desc())
+                .limit(10)
+            )
+        )
+        .tuples()
+        .all()
+    )
+    s3_keys = (
+        select(DocumentVersion.storage_key, func.max(DocumentVersion.size_bytes).label("bytes"))
+        .where(DocumentVersion.storage_key.startswith("s3/"))
+        .group_by(DocumentVersion.storage_key)
+        .subquery()
+    )
+    storage = (
+        await session.execute(select(func.count(), func.coalesce(func.sum(s3_keys.c.bytes), 0)))
+    ).one()
+    current = (IndexJob.profile == profile(settings), IndexJob.layout == layout(settings))
+    newer = aliased(DocumentVersion)
+    latest = ~exists(
+        select(newer.id).where(
+            newer.document_id == DocumentVersion.document_id,
+            newer.version_number > DocumentVersion.version_number,
+        )
+    )
+    state = await session.get(DocumentAcquisitionState, SOURCE_KEY)
+    last_sync: datetime | None = await session.scalar(
+        select(func.max(IngestionJob.finished_at)).where(
+            IngestionJob.source_key == SOURCE_KEY, IngestionJob.status == "succeeded"
+        )
+    )
+    quota_paused = None
+    if (
+        cache is not None
+        and settings.rag_enabled
+        and settings.rag_provider == "gemini"
+        and settings.gemini_api_key
+    ):
+        try:
+            quota_paused = bool(
+                await cache.exists(quota_key_prefix(settings.gemini_api_key) + ":quota")
+            )
+        except RedisError:
+            pass
+    return AcquisitionMetrics(
+        enabled=enabled(settings),
+        tenders=await session.scalar(select(func.count()).select_from(Tender)) or 0,
+        discovered=await session.scalar(select(func.count()).select_from(TenderDocument)) or 0,
+        pending_downloads=queue.get("queued", 0) + queue.get("fetching", 0),
+        downloaded=queue.get("stored", 0),
+        download_requests=state.download_requests if state else 0,
+        stored_payloads=state.stored_payloads if state else 0,
+        failed_downloads=queue.get("failed", 0),
+        stored_pdfs=storage[0],
+        stored_bytes=storage[1],
+        extracted=await session.scalar(
+            select(func.count())
+            .select_from(DocumentVersion)
+            .where(DocumentVersion.status.in_(EXTRACTED))
+        )
+        or 0,
+        pending_embeddings=await session.scalar(
+            select(func.count())
+            .select_from(IndexJob)
+            .where(*current, IndexJob.status.in_(("queued", "chunking", "embedding")))
+        )
+        or 0,
+        indexed=await session.scalar(
+            select(func.count()).select_from(IndexJob).where(*current, IndexJob.status == "ready")
+        )
+        or 0,
+        searchable_tenders=await session.scalar(
+            select(func.count(distinct(Tender.id)))
+            .select_from(Tender)
+            .join(TenderDocument, TenderDocument.tender_id == Tender.id)
+            .join(DocumentVersion, DocumentVersion.document_id == TenderDocument.id)
+            .join(IndexJob, IndexJob.version_id == DocumentVersion.id)
+            .where(
+                *current,
+                Tender.catalog_visible.is_(True),
+                TenderDocument.assistant_searchable.is_(True),
+                TenderDocument.processing_status != "unverified",
+                DocumentVersion.status.in_(EXTRACTED),
+                IndexJob.status == "ready",
+                IndexJob.chunks_built.is_(True),
+                latest,
+            )
+        )
+        or 0,
+        last_sync=last_sync,
+        last_worker=state.last_worker_at if state else None,
+        last_scheduled=state.last_scheduled_at if state else None,
+        next_request=state.next_request_at if state else None,
+        pause_reason=state.pause_code if state else None,
+        quota_paused=quota_paused,
+        recent_errors={code: count for code, count in errors if code},
+    )

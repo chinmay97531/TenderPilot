@@ -20,6 +20,7 @@ from app.repositories.ingestion import read_source_monitor
 from app.repositories.tenders import catalog_overview, get_tender, search_tenders
 from app.schemas.development import SourceMonitor
 from app.schemas.tenders import CatalogOverview, TenderDetail, TenderFilters, TenderPage
+from app.services.gem_documents import enabled, retry_failed
 
 LOCAL_HOST = re.compile(r"(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]+)?", re.ASCII)
 NO_STORE = {"Cache-Control": "private, no-store"}
@@ -89,3 +90,14 @@ async def ingestion(
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> SourceMonitor:
     return await read_source_monitor(session, page, page_size)
+
+
+@router.post("/document-acquisition-retry")
+async def retry_acquisition(
+    request: Request, session: Session, limit: Annotated[int, Query(ge=1, le=20)] = 10
+) -> dict[str, int]:
+    if not enabled(request.app.state.settings):
+        raise HTTPException(409, "Document acquisition is disabled", headers=NO_STORE)
+    queued = await retry_failed(session, limit)
+    await session.commit()
+    return {"queued": queued}

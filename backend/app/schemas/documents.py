@@ -91,3 +91,27 @@ class DocumentMetrics(BaseModel):
     extracted_pages: int
     average_processing_seconds: float | None
     next_retry_at: datetime | None
+
+
+class AcquisitionMetrics(BaseModel):
+    enabled: bool
+    tenders: int
+    discovered: int
+    pending_downloads: int
+    download_requests: int
+    stored_payloads: int
+    downloaded: int
+    failed_downloads: int
+    stored_pdfs: int
+    stored_bytes: int
+    extracted: int
+    pending_embeddings: int
+    indexed: int
+    searchable_tenders: int
+    last_sync: datetime | None
+    last_worker: datetime | None
+    last_scheduled: datetime | None
+    next_request: datetime | None
+    pause_reason: str | None
+    quota_paused: bool | None
+    recent_errors: dict[str, int]

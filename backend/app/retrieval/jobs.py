@@ -241,14 +241,22 @@ async def process_index(
         async with sessions.begin() as session:
             job = await locked(session, claim)
             if job:
+                quota = settings.rag_provider == "gemini" and exc.code == "embedding_rate_limit"
+                if quota:
+                    job.attempts = max(0, job.attempts - 1)
                 job.status = (
                     "queued"
-                    if exc.retryable and job.attempts < settings.rag_max_attempts
+                    if quota or (exc.retryable and job.attempts < settings.rag_max_attempts)
                     else "failed"
                 )
                 job.error_code = exc.code
                 job.lease_until = None
                 job.claim = None
                 backoff = datetime.now(UTC) + timedelta(seconds=min(300, 15 * 2**job.attempts))
-                job.available_at = max(backoff, exc.not_before or backoff)
+                resume = exc.not_before
+                if quota and resume is None:
+                    resume = datetime.now(UTC) + timedelta(
+                        seconds=settings.gemini_quota_pause_seconds
+                    )
+                job.available_at = max(backoff, resume or backoff)
     return True

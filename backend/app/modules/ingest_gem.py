@@ -17,7 +17,7 @@ from app.services.gem_ingestion import GemReport, GemRunOptions, run_gem
 
 async def execute(options: GemRunOptions) -> GemReport:
     settings = Settings()
-    if not settings.fetch_data:
+    if not settings.gem_remote_enabled:
         return GemReport(status="failed", error="fetch_disabled", dry_run=options.dry_run)
     if settings.app_env == "production":
         settings.validate_process("worker")
@@ -27,7 +27,9 @@ async def execute(options: GemRunOptions) -> GemReport:
     loop.add_signal_handler(signal.SIGTERM, task.cancel)
     try:
         return await run_gem(
-            settings, GemConnector(authorized=True, request_delay=options.request_delay), options
+            settings,
+            GemConnector(authorized=True, settings=settings, request_delay=options.request_delay),
+            options,
         )
     finally:
         loop.remove_signal_handler(signal.SIGTERM)

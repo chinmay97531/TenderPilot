@@ -28,6 +28,7 @@ from app.integrations.tenders.gem import (
     SnapshotFormatError,
     parse_snapshot,
 )
+from app.services.gem_documents import enqueue, supported
 
 
 @dataclass(frozen=True)
@@ -50,7 +51,11 @@ def read_snapshot(path: Path) -> tuple[list[GemNotice], datetime]:
 
 
 async def apply_notices(
-    session: AsyncSession, notices: list[GemNotice], observed_at: datetime, synced_at: datetime
+    session: AsyncSession,
+    notices: list[GemNotice],
+    observed_at: datetime,
+    synced_at: datetime,
+    settings: Settings,
 ) -> tuple[int, int]:
     if not notices:
         return 0, 0
@@ -137,6 +142,16 @@ async def apply_notices(
                 )
                 .on_conflict_do_nothing(index_elements=["tender_id", "url"])
             )
+            if supported(notice.document_url):
+                document = await session.scalar(
+                    select(TenderDocument).where(
+                        TenderDocument.tender_id == tender.id,
+                        TenderDocument.url == notice.document_url,
+                        TenderDocument.processing_status == "linked",
+                    )
+                )
+                if document:
+                    await enqueue(session, settings, document.id, observed_at)
     return inserted, updated
 
 
@@ -158,7 +173,7 @@ async def ingest_gem_snapshot(settings: Settings, path: Path) -> IngestionResult
             async with sessions.begin() as session:
                 session.add(job)
                 job.records_inserted, job.records_updated = await apply_notices(
-                    session, notices, observed_at, datetime.now(UTC)
+                    session, notices, observed_at, datetime.now(UTC), settings
                 )
                 job.records_changed = job.records_inserted + job.records_updated
                 job.pages_processed = 1

@@ -2,7 +2,16 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, UniqueConstraint, func
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    String,
+    UniqueConstraint,
+    false,
+    func,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -17,11 +26,20 @@ class User(UUIDPrimaryKey, CreatedAt, Base):
             "account_type IN ('individual', 'owner', 'representative')", name="account_type"
         ),
         CheckConstraint("status IN ('active', 'disabled')", name="status"),
+        CheckConstraint(
+            "(avatar_object_key IS NULL AND avatar_source IS NULL) OR "
+            "(avatar_object_key IS NOT NULL AND avatar_source IS NOT NULL "
+            "AND avatar_source IN ('google', 'custom'))",
+            name="avatar_reference",
+        ),
     )
 
     email: Mapped[str] = mapped_column(String(254), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     google_subject: Mapped[str | None] = mapped_column(String(255), unique=True)
+    avatar_object_key: Mapped[str | None] = mapped_column(String(96), unique=True)
+    avatar_source: Mapped[str | None] = mapped_column(String(6))
+    avatar_google_checked: Mapped[bool] = mapped_column(server_default=false())
     full_name: Mapped[str] = mapped_column(String(120))
     role: Mapped[str] = mapped_column(String(12), server_default="user")
     account_type: Mapped[str] = mapped_column(String(20), server_default="individual")
@@ -35,6 +53,13 @@ class User(UUIDPrimaryKey, CreatedAt, Base):
     @property
     def google_linked(self) -> bool:
         return self.google_subject is not None
+
+
+class AvatarCleanup(Base):
+    __tablename__ = "avatar_cleanup"
+
+    object_key: Mapped[str] = mapped_column(String(96), primary_key=True)
+    not_before: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
 
 
 class UserSession(UUIDPrimaryKey, CreatedAt, Base):

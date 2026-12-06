@@ -13,6 +13,7 @@ dependencies = [
     "httpx>=0.28,<1",
     "pdfplumber>=0.11,<0.12",
     "pgvector>=0.4,<1",
+    "pillow>=13,<14",
     "pydantic>=2.11,<3",
     "pydantic-ai-slim[google,openai]>=2.78,<3",
     "pydantic-settings>=2.9,<3",

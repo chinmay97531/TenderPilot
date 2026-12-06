@@ -1,6 +1,15 @@
 import Link from 'next/link';
 import { DetailPending } from './detail-pending';
-import { CalendarClock, CircleCheck, CircleHelp, CircleOff, MapPin } from 'lucide-react';
+import {
+  ArrowUpRight,
+  CalendarClock,
+  CircleCheck,
+  CircleHelp,
+  CircleOff,
+  ClipboardCheck,
+  MapPin,
+  Sparkles,
+} from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { TenderActions } from './tender-actions';
 import {
@@ -170,7 +179,7 @@ export function TenderEntry({
             aria-label={'View details for ' + tender.title}
             className="inline-flex min-h-11 items-center font-semibold text-primary hover:underline"
           >
-            View details <DetailPending />
+            <ArrowUpRight size={16} aria-hidden="true" /> View details <DetailPending />
           </Link>
         </div>
       )}
@@ -178,11 +187,11 @@ export function TenderEntry({
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <TenderActions tender={tender.id} recordView={false} />
           <Link className="control" href={'/assistant?tender=' + tender.id}>
-            Ask AI
+            <Sparkles size={16} aria-hidden="true" /> Ask AI
           </Link>
           {tender.status === 'active' && (
             <Link className="control" href={base + '/' + tender.id + '/eligibility'}>
-              Assess eligibility
+              <ClipboardCheck size={16} aria-hidden="true" /> Assess eligibility
             </Link>
           )}
         </div>

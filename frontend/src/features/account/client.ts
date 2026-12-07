@@ -19,7 +19,7 @@ export class AccountError extends Error {
 
 const base = '/api/workspace/';
 let activeRefresh: Promise<boolean> | null = null;
-async function refreshSession() {
+export async function refreshSession() {
   if (activeRefresh) return activeRefresh;
   async function rotate() {
     const current = await fetch(base + 'auth/me', { cache: 'no-store' });

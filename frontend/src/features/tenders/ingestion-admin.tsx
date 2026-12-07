@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { buttonClass } from '@/components/ui/button';
 import { PageHeading } from '@/components/ui/workspace';
-import { accountRequest, AccountError } from '@/features/account/client';
+import { accountRequest, AccountError, refreshSession } from '@/features/account/client';
 import type { UserAccount } from '@/features/account/types';
 import { closingDate } from '@/features/tenders/catalog';
 
@@ -30,8 +30,17 @@ type IngestionStatus = {
   acquisition_enabled: boolean;
 };
 
+async function ingestionFetch(path: 'status' | 'run', method: 'GET' | 'POST') {
+  const init: RequestInit = { method, cache: 'no-store' };
+  let response = await fetch('/api/admin/ingestion/' + path, init);
+  if (response.status === 401 && (await refreshSession())) {
+    response = await fetch('/api/admin/ingestion/' + path, init);
+  }
+  return response;
+}
+
 async function loadStatus() {
-  const response = await fetch('/api/admin/ingestion/status', { cache: 'no-store' });
+  const response = await ingestionFetch('status', 'GET');
   if (!response.ok) throw new AccountError(response.status);
   return (await response.json()) as IngestionStatus;
 }
@@ -67,10 +76,7 @@ export function IngestionAdmin() {
     setMessage(null);
     setError(null);
     try {
-      const response = await fetch('/api/admin/ingestion/run', {
-        method: 'POST',
-        cache: 'no-store',
-      });
+      const response = await ingestionFetch('run', 'POST');
       if (response.status === 409) {
         setMessage('Another ingestion cycle still holds the lease.');
       } else if (!response.ok) {

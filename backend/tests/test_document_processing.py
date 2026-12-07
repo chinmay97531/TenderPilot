@@ -51,11 +51,23 @@ def test_storage_validates_and_deduplicates(tmp_path):
         "https://bidplus.gem.gov.in@127.0.0.1/showbidDocument/123",
         "https://bidplus.gem.gov.in/showbidDocument/123?url=http://localhost",
         "https://bidplus.gem.gov.in:443/showbidDocument/123",
+        "https://bidplus.gem.gov.in/showbidDocumentPdf/123",
     ],
 )
 def test_remote_reference_requires_exact_issuer(url):
     with pytest.raises(DocumentError, match="untrusted_document_reference"):
         reference_url(url)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://bidplus.gem.gov.in/showbidDocument/123",
+        "https://bidplus.gem.gov.in/showradocumentPdf/456",
+    ],
+)
+def test_remote_reference_accepts_bid_and_reverse_auction_paths(url):
+    assert reference_url(url) == url
 
 
 async def test_remote_stream_rejects_redirect_and_wrong_mime():
@@ -70,7 +82,14 @@ async def test_remote_stream_rejects_redirect_and_wrong_mime():
     with pytest.raises(DocumentError, match="access_disabled"):
         await download_verified(url, settings, transport=httpx.MockTransport(redirect))
     assert not seen
-    settings = Settings(_env_file=None, fetch_data=True, gem_live_authorized=True)
+    settings = Settings(
+        _env_file=None,
+        fetch_data=True,
+        gem_live_authorized=True,
+        gem_approved_documents_per_batch=0,
+        gem_approved_requests_per_day=0,
+        gem_approved_request_delay_seconds=0,
+    )
     with pytest.raises(ProbeError) as error:
         await download_verified(url, settings, transport=httpx.MockTransport(redirect))
     assert error.value.code == "access_restricted"
@@ -80,6 +99,18 @@ async def test_remote_stream_rejects_redirect_and_wrong_mime():
             url,
             settings,
             transport=httpx.MockTransport(lambda _: httpx.Response(200, text="not a PDF")),
+        )
+    with pytest.raises(DocumentError, match="empty_document"):
+        await download_verified(
+            url,
+            settings,
+            transport=httpx.MockTransport(
+                lambda _: httpx.Response(
+                    200,
+                    headers={"Content-Type": "application/pdf", "Content-Length": "0"},
+                    content=b"",
+                )
+            ),
         )
 
 

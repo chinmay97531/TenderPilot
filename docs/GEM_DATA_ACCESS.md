@@ -26,7 +26,8 @@ GeM or NIC may offer a restricted interface through an approval process.
 
 There is no verified external GeM endpoint to list for active bids, incremental
 publication or changes, bid metadata, PDFs, corrigendum records, or historical
-tenders. The standalone script's `/all-bids-data`, `/showbidDocument/{id}`, and
+tenders. The standalone script's `/all-bids-data`, `/showbidDocument/{id}` (bids),
+`/showradocumentPdf/{id}` (reverse auctions), and
 `/public-bid-other-details/{id}` are browser routes used by its mocked contract.
 The last route is modeled as flags for corrigendum and representation. It
 does not establish access to amendment text, files or revision history.

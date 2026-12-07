@@ -20,6 +20,7 @@ from app.integrations.tenders.gem_http import (
     ProbeError,
     RequestMetrics,
     check_application_status,
+    document_url,
     read_flags,
     read_listing,
     read_object,
@@ -260,7 +261,7 @@ def normalize_gem(record: object) -> NormalizedTender:
         is_custom=source_flag(row.get("b_is_custom_item")),
         is_global=source_flag(row.get("ba_is_global_tendering")),
         is_high_value=source_flag(row.get("is_high_value")),
-        document_url=f"{ORIGIN}/showbidDocument/{external_id}",
+        document_url=document_url(external_id, tender_type),
         corrigendum=row["corrigendum"] if isinstance(row.get("corrigendum"), bool) else None,
         representation=row["representation"]
         if isinstance(row.get("representation"), bool)
@@ -377,11 +378,13 @@ class GemConnector:
     async def fetch_detail(self, external_id: str) -> NormalizedTender:
         raise NotImplementedError("The observed GeM contract does not provide full tender detail.")
 
-    async def fetch_document(self, external_id: str) -> bytes:
+    async def fetch_document(self, external_id: str, *, tender_type: TenderType = "bid") -> bytes:
         if self.documents is None:
             raise RuntimeError("Initialize the GeM connector before requesting a document.")
         self.documents.cookies.clear()
-        return await request(read_pdf(self.documents, external_id, limit=10 * 1024 * 1024))
+        return await request(
+            read_pdf(self.documents, external_id, limit=10 * 1024 * 1024, tender_type=tender_type)
+        )
 
     async def check_corrigenda(self, external_id: str) -> CorrigendumFlags:
         values = await request(read_flags(self.initialized_session(), external_id))

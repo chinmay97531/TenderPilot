@@ -37,7 +37,7 @@ def reference_url(url: str) -> str:
         or parts.netloc != "bidplus.gem.gov.in"
         or parts.query
         or parts.fragment
-        or not re.fullmatch(r"/showbidDocument/[0-9]{1,180}", parts.path)
+        or not re.fullmatch(r"/(?:showbidDocument|showradocumentPdf)/[0-9]{1,180}", parts.path)
     ):
         raise DocumentError("untrusted_document_reference")
     return url
@@ -103,12 +103,16 @@ async def download_verified(
                         != "identity"
                     ):
                         raise DocumentError("invalid_document_response")
+                    if response.headers.get("Content-Length") == "0":
+                        raise DocumentError("empty_document")
                     size = 0
                     async for chunk in response.aiter_bytes(chunk_size=64 * 1024):
                         size += len(chunk)
                         if size > settings.document_max_bytes:
                             raise DocumentError("size_limit")
                         await asyncio.to_thread(staged.write, chunk)
+                    if size == 0:
+                        raise DocumentError("empty_document")
                 break
             except ProbeError as exc:
                 if (

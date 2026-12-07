@@ -573,14 +573,31 @@ async def read_listing[T](
     )
 
 
-async def read_pdf(
-    client: httpx.AsyncClient, external_id: str, *, limit: int, diagnostics: bool = False
-) -> bytes:
+def document_path(external_id: str, tender_type: Literal["bid", "reverse_auction"] = "bid") -> str:
+    """Bid notices use showbidDocument; reverse auctions use showradocumentPdf."""
     require_external_id(external_id)
+    if tender_type == "reverse_auction":
+        return f"/showradocumentPdf/{external_id}"
+    return f"/showbidDocument/{external_id}"
+
+
+def document_url(external_id: str, tender_type: Literal["bid", "reverse_auction"] = "bid") -> str:
+    return f"{ORIGIN}{document_path(external_id, tender_type)}"
+
+
+async def read_pdf(
+    client: httpx.AsyncClient,
+    external_id: str,
+    *,
+    limit: int,
+    diagnostics: bool = False,
+    tender_type: Literal["bid", "reverse_auction"] = "bid",
+) -> bytes:
+    path = document_path(external_id, tender_type)
     started = perf_counter()
     async with client.stream(
         "GET",
-        f"/showbidDocument/{external_id}",
+        path,
         headers={"Accept": "application/pdf"},
         follow_redirects=False,
     ) as response:
@@ -594,6 +611,8 @@ async def read_pdf(
             if len(data) + len(chunk) > limit:
                 raise ProbeError("Document exceeded the sample limit.")
             data.extend(chunk)
+    if not data:
+        raise ProbeError("Document response was empty.", code="empty_document")
     if not data.startswith(b"%PDF-") or not data.rstrip().endswith(b"%%EOF"):
         raise ProbeError("Document lacks a PDF header or end marker.")
     return bytes(data)

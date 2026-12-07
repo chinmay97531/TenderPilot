@@ -21,7 +21,9 @@ from app.services.document_acquisition import download_verified, persist_version
 from app.services.document_storage import DocumentError, StoredPDF
 from app.services.gem_budget import SERVERLESS_LEASE_SECONDS, GeMProgress, locked_state
 
-REFERENCE_PATTERN = r"^https://bidplus\.gem\.gov\.in/showbidDocument/[0-9]{1,180}$"
+REFERENCE_PATTERN = (
+    r"^https://bidplus\.gem\.gov\.in/(?:showbidDocument|showradocumentPdf)/[0-9]{1,180}$"
+)
 STOP = {"access_restricted", "access_disabled", "missing_csrf", "ambiguous_csrf", "session_expired"}
 RETRY = {"rate_limited", "unavailable", "request_failed", "network_error"}
 BUDGET_STOP = {

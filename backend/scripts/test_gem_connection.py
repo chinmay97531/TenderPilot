@@ -189,9 +189,18 @@ def compare_pages(first: Page, second: Page) -> list[str]:
     return issues
 
 
-async def download_pdf(client: httpx.AsyncClient, external_id: str, output: Path) -> None:
+async def download_pdf(
+    client: httpx.AsyncClient,
+    external_id: str,
+    output: Path,
+    *,
+    bid_number: str = "",
+) -> None:
     started = perf_counter()
-    data = await read_pdf(client, external_id, limit=PDF_LIMIT, diagnostics=True)
+    tender_type = "reverse_auction" if "/R/" in bid_number else "bid"
+    data = await read_pdf(
+        client, external_id, limit=PDF_LIMIT, diagnostics=True, tender_type=tender_type
+    )
     sample_name = await asyncio.to_thread(save_sample, output, data)
     print(
         f"PDF: {len(data)} bytes in {perf_counter() - started:.3f}s without an existing "
@@ -229,7 +238,12 @@ async def run(client: httpx.AsyncClient, pdf_client: httpx.AsyncClient, output: 
     first, issues = await run_listing(session)
     if not first.tenders:
         raise ProbeError("The first page did not contain a usable tender.")
-    await download_pdf(pdf_client, first.tenders[0].external_id, output)
+    await download_pdf(
+        pdf_client,
+        first.tenders[0].external_id,
+        output,
+        bid_number=first.tenders[0].bid_number,
+    )
     await check_corrigendum(session, first.tenders[0].external_id)
     return int(bool(issues))
 

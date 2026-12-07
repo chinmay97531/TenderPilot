@@ -49,9 +49,14 @@ def test_normalization_and_hash_preserve_uncertain_dates_and_identity() -> None:
     assert tender.quantity == 3 and tender.ministry == "Synthetic Ministry"
     assert tender.category == "Calibration, Equipment maintenance"
     assert tender.corrigendum is True and tender.representation is False
+    assert tender.document_url == f"https://bidplus.gem.gov.in/showbidDocument/{tender.external_id}"
     assert (
         auction.tender_type == "reverse_auction"
         and auction.parent_reference == tender.reference_number
+    )
+    assert (
+        auction.document_url
+        == f"https://bidplus.gem.gov.in/showradocumentPdf/{auction.external_id}"
     )
     assert (
         auction.closes_at is None

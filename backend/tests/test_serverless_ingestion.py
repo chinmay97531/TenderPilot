@@ -14,7 +14,12 @@ from app.core.config import Settings
 from app.db.models.document import DocumentAcquisitionState
 from app.main import create_app
 from app.services.gem_budget import GeMProgress, locked_state
-from app.services.serverless_ingestion import acquire_lease, release_lease, run_cycle
+from app.services.serverless_ingestion import (
+    acquire_lease,
+    read_status,
+    release_lease,
+    run_cycle,
+)
 from app.workers.celery_app import create_celery
 
 CRON = "a" * 64
@@ -188,6 +193,48 @@ def _sessionmaker_stub():
     context.__aexit__.return_value = None
     sessions.begin = MagicMock(return_value=context)
     return sessions
+
+
+@pytest.mark.asyncio
+async def test_read_status_includes_failure_diagnostics():
+    metrics = MagicMock(
+        last_coordinated=None,
+        eligible_remaining=4,
+        pending_downloads=3,
+        failed_downloads=2,
+        pending_embeddings=0,
+        quota_paused=False,
+        daily_http_requests=50,
+        daily_request_limit=50,
+        pause_reason=None,
+        enabled=True,
+        recent_errors={"empty_document": 2, "unverified_reference": 1},
+    )
+    samples = [
+        {
+            "reference_number": "GEM/2026/R/1",
+            "error_code": "empty_document",
+            "url": "https://bidplus.gem.gov.in/showradocumentPdf/1",
+        }
+    ]
+    session = AsyncMock()
+    session.get = AsyncMock(return_value=None)
+    with (
+        patch(
+            "app.repositories.acquisition_metrics.read_acquisition_metrics",
+            new=AsyncMock(return_value=metrics),
+        ),
+        patch(
+            "app.services.serverless_ingestion.failed_download_samples",
+            new=AsyncMock(return_value=samples),
+        ),
+    ):
+        payload = await read_status(session, serverless_settings(), cache=None)
+    assert payload["budget_exhausted"] is True
+    assert payload["recent_errors"] == {"empty_document": 2, "unverified_reference": 1}
+    assert payload["failed_samples"] == samples
+    assert payload["pending_downloads"] == 3
+    assert payload["failed_downloads"] == 2
 
 
 @pytest.mark.asyncio

@@ -289,6 +289,39 @@ async def run_cycle(
             await engine.dispose()
 
 
+async def failed_download_samples(session: AsyncSession, *, limit: int = 8) -> list[dict[str, str]]:
+    """Return recent failed acquisitions with tender reference and error code."""
+    from app.db.models.tender import Tender, TenderDocument
+    from app.integrations.tenders.gem import SOURCE_KEY
+
+    rows = (
+        await session.execute(
+            select(
+                Tender.reference_number,
+                DocumentAcquisition.error_code,
+                TenderDocument.url,
+            )
+            .join(TenderDocument, TenderDocument.id == DocumentAcquisition.document_id)
+            .join(Tender, Tender.id == TenderDocument.tender_id)
+            .where(
+                Tender.source_key == SOURCE_KEY,
+                DocumentAcquisition.status == "failed",
+                DocumentAcquisition.error_code.is_not(None),
+            )
+            .order_by(DocumentAcquisition.available_at.desc().nulls_last())
+            .limit(limit)
+        )
+    ).all()
+    return [
+        {
+            "reference_number": reference,
+            "error_code": error_code or "unknown",
+            "url": url,
+        }
+        for reference, error_code, url in rows
+    ]
+
+
 async def read_status(
     session: AsyncSession, settings: Settings, cache: Any | None = None
 ) -> dict[str, Any]:
@@ -304,6 +337,10 @@ async def read_status(
         progress.serverless_lease_owner
         and progress.serverless_lease_until
         and progress.serverless_lease_until > now
+    )
+    budget_exhausted = (
+        metrics.daily_request_limit > 0
+        and metrics.daily_http_requests >= metrics.daily_request_limit
     )
     return {
         "execution_mode": settings.ingestion_execution_mode,
@@ -330,4 +367,7 @@ async def read_status(
         "daily_request_limit": metrics.daily_request_limit,
         "pause_reason": metrics.pause_reason,
         "acquisition_enabled": metrics.enabled,
+        "budget_exhausted": budget_exhausted,
+        "recent_errors": metrics.recent_errors,
+        "failed_samples": await failed_download_samples(session),
     }

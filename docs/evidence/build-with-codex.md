@@ -71,3 +71,46 @@ and security verification for private documents belong to later phases.
 Celery can schedule imports of a configured local capture. Countrywide source
 coverage, automated amendments, semantic search, accounts, AI interpretation,
 eligibility, and bid preparation remain roadmap items.
+
+## MVP data strategy
+
+TenderPilot’s current ingestion path is intentionally bounded and observable:
+
+- Public BidPlus listing coordination and document acquisition run only when
+  `FETCH_DATA` and `GEM_LIVE_AUTHORIZED` are enabled.
+- Daily request, per-batch document, and byte budgets protect the source and the
+  demo environment from uncontrolled load.
+- Serverless mode on Vercel runs a lease-protected bounded cycle (coordinate →
+  acquire → extract/index when time remains) without a permanent Celery worker.
+- Reverse-auction PDFs use `/showradocumentPdf/{id}`; bid PDFs use
+  `/showbidDocument/{id}`.
+
+This is the MVP path for competition demos and early users. Production scale is
+planned through licensed or official data APIs and partnerships once budget and
+written authorization are available. The product architecture already separates
+source adapters, acquisition budgets, and catalog visibility so a paid feed can
+replace or supplement the current connector without rewriting the bidder
+workflow.
+
+## Competition demo runbook
+
+1. Confirm admin sign-in on `/admin/ingestion` and that status loads.
+2. Pre-run checks:
+   - `FETCH_DATA` and `GEM_LIVE_AUTHORIZED` are true
+   - Budget ready / Acquisition enabled are Yes
+   - Lease active is No
+   - Requests today is below the daily limit
+3. Capture a before snapshot (pending downloads, failed downloads, recent error
+   codes).
+4. Click **Run bounded ingestion batch**, or **Run until drained** when the
+   pending queue is large and budget remains.
+5. Capture an after snapshot. Expect pending downloads to drop and acquired
+   counts to rise until the queue or daily budget is exhausted.
+6. If `budget_exhausted` is true, explain the guardrail and wait for the UTC
+   day reset (or raise `GEM_APPROVED_REQUESTS_PER_DAY` only in a dedicated demo
+   environment).
+7. Use Failure breakdown to narrate residual failures (`empty_document`,
+   `unverified_reference`, transport errors) as known source/ops cases rather
+   than silent defects.
+8. Show searchable tenders and document-backed assistant answers for records
+   that completed extract/index.

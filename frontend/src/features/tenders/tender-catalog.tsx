@@ -6,6 +6,8 @@ import { TenderFilters, fields, selects } from '@/features/tenders/filters';
 import { catalogHref, catalogLocation } from '@/features/tenders/catalog-navigation';
 import { listDevelopmentTenders, listTenders } from '@/features/tenders/catalog-api';
 import { CatalogSearch } from '@/features/tenders/catalog-search';
+import { CatalogPagination } from '@/features/tenders/catalog-pager';
+import { totalPages } from '@/features/tenders/catalog-pagination';
 import { TenderEntry } from '@/features/tenders/tender-entry';
 import { apiFailure } from '@/lib/api-client';
 import { demoDisabled } from '@/lib/development-auth';
@@ -93,11 +95,21 @@ export async function TenderCatalog({
             </div>
           )}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm font-medium text-muted-foreground">
-              {result
-                ? `${new Intl.NumberFormat('en-IN').format(result.total)} ${result.total === 1 ? 'tender' : 'tenders'}`
-                : 'Catalog results'}
-            </p>
+            <div className="space-y-0.5">
+              <p className="text-sm font-medium text-muted-foreground">
+                {result
+                  ? `${new Intl.NumberFormat('en-IN').format(result.total)} ${result.total === 1 ? 'tender' : 'tenders'}`
+                  : 'Catalog results'}
+              </p>
+              {result && result.total > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  Page {new Intl.NumberFormat('en-IN').format(result.page)} of{' '}
+                  {new Intl.NumberFormat('en-IN').format(
+                    totalPages(result.total, result.page_size),
+                  )}
+                </p>
+              )}
+            </div>
             <nav
               aria-label="Results view"
               className="flex items-center gap-1 rounded-xl border border-border bg-card p-1"
@@ -163,36 +175,14 @@ export async function TenderCatalog({
                 )}
               </div>
             ))}
-          {result &&
-            (result.page > 1 ||
-              (result.page < 5000 && result.page * result.page_size < result.total)) && (
-              <nav
-                aria-label="Tender results pages"
-                className="glass flex flex-wrap items-center justify-center gap-3 p-2"
-              >
-                {result.page > 1 && (
-                  <Link
-                    className={buttonClass()}
-                    href={
-                      href(filters, view, { page: String(result.page - 1) }) + '#catalog-results'
-                    }
-                  >
-                    Previous page
-                  </Link>
-                )}
-                <span className="text-sm text-muted-foreground">Page {result.page}</span>
-                {result.page < 5000 && result.page * result.page_size < result.total && (
-                  <Link
-                    className={buttonClass()}
-                    href={
-                      href(filters, view, { page: String(result.page + 1) }) + '#catalog-results'
-                    }
-                  >
-                    Next page
-                  </Link>
-                )}
-              </nav>
-            )}
+          {result && (
+            <CatalogPagination
+              page={result.page}
+              pageSize={result.page_size}
+              total={result.total}
+              hrefForPage={(page) => href(filters, view, { page: String(page) })}
+            />
+          )}
         </section>
       </div>
     </main>

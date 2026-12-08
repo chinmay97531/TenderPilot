@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from app.ai.gemini_quota import GeminiQuotaTransport
+from app.ai.gemini_quota import GeminiQuotaTransport, parse_gemini_retry_seconds
 from app.core.config import Settings
 from app.integrations.tenders.gem_http import retry_deadline
 from app.retrieval.chunking import normalize
@@ -249,14 +249,25 @@ class GeminiEmbeddings:
                         ]
                     if response.status_code == 429:
                         # Gemini uses 429 for daily and project quotas as well as bursts.
-                        # Leave that batch for an explicit retry after the limit is understood.
-                        if response.headers.get("X-TenderPilot-Limit") == "minute":
-                            raise EmbeddingError(
-                                "embedding_rate_limit",
-                                retryable=True,
-                                not_before=retry_deadline(int(response.headers["Retry-After"])),
+                        # Prefer Retry-After / RetryInfo so daily free-tier resets are honored.
+                        hint = response.headers.get("Retry-After", "")
+                        until = None
+                        if hint.isdecimal():
+                            until = retry_deadline(int(hint))
+                        else:
+                            try:
+                                payload = response.json()
+                            except Exception:  # noqa: BLE001
+                                payload = None
+                            seconds = parse_gemini_retry_seconds(
+                                payload, cfg.gemini_quota_pause_seconds
                             )
-                        raise EmbeddingError("embedding_rate_limit")
+                            until = retry_deadline(seconds)
+                        raise EmbeddingError(
+                            "embedding_rate_limit",
+                            retryable=True,
+                            not_before=until,
+                        )
                     if response.status_code != 408 and response.status_code < 500:
                         raise EmbeddingError("embedding_rejected")
                     code = "embedding_unavailable"

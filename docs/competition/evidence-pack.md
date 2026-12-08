@@ -1,153 +1,397 @@
-# TenderPilot Codex Evidence Pack
+# TenderPilot — Codex Evidence Pack
 
-**Provisional month-long contest pack · December 5, 2026 · source baseline `ebf314c`**
+**GeeksforGeeks × OpenAI · Build with Codex · Month-long challenge**  
+**Prepared:** 8 December 2026 (IST)  
+**Repository revision:** `a63f831` (main)  
+**Builder:** Chinmay Mittal · Solo submission
 
-TenderPilot helps Indian small businesses and first-time government bidders
-move from a notice to a preparation plan. Tender information can be spread
-across the catalog entry, a bid document and later corrigenda. TenderPilot
-connects relevant discovery results to exact citations, reviewed requirements,
-a personal eligibility assessment and a checklist that can be reconciled when
-the tender changes. The release demonstration uses a fictional pump-kit tender.
+| Live product | URL |
+| --- | --- |
+| Frontend | https://tenderpilot-india.vercel.app/ |
+| Backend API | https://tenderpilot-api-eight.vercel.app/ |
+| GitHub | https://github.com/chinmay97531/TenderPilot |
 
-## Competition sources and scope
+**Quick verification (8 Dec 2026):** API `GET /api/v1/health` → `200 {"status":"ok"}`; `GET /api/v1/ready` → `200 {"status":"ready"}`; public Explore catalog → `200` with live GeM notices.
 
-GeeksforGeeks confirms the month-long contest and distinguishes it from the
-live workshop. The supplied presentation, *Day One on a Legacy Codebase*,
-describes the workshop exercise and its five checkpoints
-**Explain**, **Diagram**, **Test**, **Fix**, and **Pull request**. Its
-submission slide tells workshop participants to provide a screenshot of the
-read-only explanation, the open diagram and a public fork URL. Those are
-verified workshop instructions. The deck does not establish the month-long
-challenge's exact eight stage names, full rubric, entry deadline or policy on
-other coding tools. [Organizer page](https://www.geeksforgeeks.org/build-with-codex)
-· [Workshop slides](https://docs.google.com/presentation/d/1BnpXe7uQOPPOkP3xVwL1UPnocgLws-jEWFukKTNDk6E/edit?slide=id.p11#slide=id.p11)
+---
 
-The user-provided contest brief lists a public GitHub repository, meaningful
-history, AGENTS.md, a Codex Evidence Pack and either a live URL or a runnable
-release. Its provisional scoring is Lifecycle 30, Capability 25, Reasoning
-20, Craft 15, and Problem and Originality 10. Confirm that brief against the
-month-long contest form before publication. [Submission checklist](submission-checklist.md)
+## 1. Cover and project identity
 
-## Product and alternatives
+**TenderPilot** is an AI-assisted workspace that helps Indian MSMEs and first-time government bidders move from a public tender notice to a preparation plan—with citations back to the source document.
 
-Issuer portals provide original notices and document links. TenderTiger
-advertises tenders, alerts and prequalification information where available.
-TenderPilot's proposed distinction is the integrated workflow from a cited
-clause through a reviewed personal assessment, document preparation and
-corrigendum reconciliation. This is project positioning. The cited material
-does not establish market adoption or competitor feature parity. [Source access study](../GEM_DATA_ACCESS.md)
-· [TenderTiger services](https://static.tendertiger.com/Services.aspx?id=2)
+It combines:
 
-## Development journey and attribution
+- public tender discovery (GeM-oriented catalog),
+- multi-document AI Q&A with validated citations,
+- reviewed eligibility guidance with deterministic rule evaluation,
+- bid-preparation checklists that survive corrigenda,
+- recommendations and deadline alerts.
 
-Codex is the sole AI coding agent for current TenderPilot development.
-The historical record and plan for collecting new, independently attributed
-evidence are maintained in [Coding-agent attribution](coding-agent-attribution.md).
+**Stack (production):** Next.js 24 frontend on Vercel · FastAPI backend on Vercel Functions · Neon PostgreSQL + pgvector · Aiven Valkey · private AWS S3 · Google OAuth / email auth · Gemini for authorized generation and embeddings · serverless ingestion cron (no permanent Celery on Hobby).
 
-The rows below organize existing evidence for later mapping to the contest's
-official stages. They are descriptive work areas. The five workshop
-checkpoints provide a separate reference: the audit supports **Explain**,
-the diagrams support **Diagram**, the verification reports support **Test**,
-and the case studies support **Fix**. Git history supports review of change
-sets. A competition pull request or screenshot of one is still missing.
+**Competition artifacts:** this Evidence Pack · [Evidence index](evidence-index/README.md) · [Screenshot gallery](screenshots/README.md) · [Submission readiness](submission-readiness.md) · [AGENTS.md](../../AGENTS.md)
 
-| Work area | Genuine evidence | Attribution |
+---
+
+## 2. Executive summary
+
+Government bidding fails early when notices, PDFs, corrigenda, and eligibility rules stay disconnected. TenderPilot closes that gap with a single authenticated workflow: discover → ask with evidence → assess eligibility → prepare the bid → watch for changes.
+
+**What judges can verify today**
+
+| Claim | Status | Proof |
 | --- | --- | --- |
-| Problem and alternatives | [Phase 1 evidence](../evidence/build-with-codex.md), [source authorization investigation](../GEM_DATA_ACCESS.md) | Repository record. Retain workshop/session proof separately. |
-| Scope and planning | [Implementation plan](../IMPLEMENTATION_PLAN.md), [AGENTS.md](../../AGENTS.md), [architecture decisions](../decisions) | User defined phase constraints and operational boundaries. |
-| Initial implementation and interface | `8ba937a` core platform, `a73a380` redesign, [fixture screenshots](../evidence/redesign/README.md) | Git establishes the changes. The specific tool is unconfirmed for individual early commits. |
-| Document indexing and assistant | `701ee8a` protected hybrid retrieval, `57765e3` evidence assistant, [Phase 8 verification](../architecture/phase-8-verification.md) | Repository evidence. The Phase 9 Codex session records retrieval debugging and regression changes. |
-| Reviewed advice and preparation | `f8172d6` eligibility, `8b4ee16` Gemini, `2381804` preparation | Codex implemented the core Phase 9, Gemini and Phase 10 workspace flows. Cursor verified Phase 10 and fixed the citation link's accessible name. [Cursor verification record](../architecture/bid-preparation.md#verification) |
-| Regression and debugging | [Case studies](#engineering-case-studies), [evaluation summary](evaluation.md) | Historical Phase 10 browser and regression work remains credited in the [attribution record](coding-agent-attribution.md#historical-cursor-work). New verification is recorded independently. |
-| Automation, security and performance | `6ae2c74` recommendations and alerts, `ebf314c` alert progress and judge packaging, [Phase 12 performance](../architecture/production-performance.md) | Git and reports establish implementation and measured results. Tool authorship of these changes is unconfirmed in the evidence used here. |
-| Release and communication | [Judge runbook](../judge-demo.md), [release checklist](submission-checklist.md), [Phase 13 audit](publication-audit.md) | Phase 13 Codex session reorganized the documentation, reviewed publication risks and rehearsed the official release. User owns publishing and submission. |
+| Live frontend and API | **Production verified** | Vercel URLs above; health/ready 200 |
+| Public GeM catalog browsing | **Production verified** | Explore page lists GeM references (e.g. `GEM/2026/R/…`) |
+| Auth, profiles, S3, Neon, Valkey, Gemini wiring | **Implemented + hosted** | [Production deployment](../architecture/production-deployment.md); Phase 15 hosted dependency checks |
+| Cited assistant + hybrid retrieval | **Locally verified** (synthetic + offline corpus) | [Evaluation](evaluation.md); Phase 8–9 & 15 reports |
+| Deterministic eligibility + preparation | **Locally verified** | Phase 9–10 reports |
+| Budgeted / serverless GeM ingestion | **Implemented**; live runs **operator-gated** | Commits `5afdd37`, `a63f831`; [build-with-codex MVP path](../evidence/build-with-codex.md) |
+| Corpus scale (operator Neon DB) | **Operator-verified snapshot** | ~1,040 GeM tenders · ~1,020 stored PDFs · embeddings drain in progress (Gemini free-tier daily cap) |
 
-Representative prompts from the available Codex conversation, paraphrased for
-sharing, asked to validate the GeM form/CSRF contract without bypassing access
-controls, measure Neon and Valkey latency before changing readiness budgets,
-keep candidate extraction separate from approved eligibility rules, run the
-Gemini smoke test on synthetic data with a ₹0 cap, and build an offline
-preparation workspace that survives corrigenda. Add redacted excerpts or
-organizer-accepted session identifiers where the contest form requires them.
-Git commit authorship alone cannot attribute work to a coding tool.
+**Five-minute judge path:** open the live Explore catalog → open this pack’s architecture diagrams → skim lifecycle table → review one debugging case study → open GitHub history and AGENTS.md.
 
-## Engineering case studies
+---
 
-### A. Readiness over a cloud connection
+## 3. Problem statement and customers
 
-The user reported a successful Neon `SELECT 1` in **6.35 s**, a successful
-Valkey PING in **0.47 s**, and a readiness 503 around **5.014 s** after a VPN
-mitigated an earlier DNS failure. The fixed readiness deadline expired before
-the cold PostgreSQL check completed. TenderPilot now uses concurrent checks,
-separate connection, query and readiness budgets, sanitized diagnostics, and
-persistent-process pool reuse. The deployment guide records the measured
-cold-start basis for the suggested budgets. Phase 13 did not recheck Neon.
-[Deployment diagnosis](../architecture/deployment.md)
+**Problem.** First-time and small bidders must reconcile listing metadata, multi-page PDFs, amendments, and personal capability before deciding whether to bid. Portals publish notices; they do not guide a bidder through cited requirements, personal fit, and preparation continuity when documents change.
 
-### B. Retrieval and citation reliability
+**Customers**
 
-Keyword and semantic rankings are fused with Reciprocal Rank Fusion.
-Retrieval filters to compatible document versions and embedding profiles.
-The answer path validates exact passages and page citations and can abstain.
-Phase 9 identified a missing disqualification synonym and an evidence filter
-that discarded valid packaging and inspection clauses. Stable tie-breaking
-and scoped matching fixed the synthetic regressions. The original fixture
-then passed 34 factual support checks and four abstention checks.
-[Retrieval architecture](../architecture/document-retrieval.md)
-· [Diagnosis and rerun](../architecture/private-eligibility.md#verification-and-limitations)
+- MSME owners and first-time GeM / government bidders,
+- small bid desks that need faster triage with audit trails,
+- operators who need bounded, observable ingestion—not unbounded scraping.
 
-### C. Gemini's structured-output rejection
+**Why it matters.** Missed clauses, outdated corrigenda, and informal eligibility guesses create wasted bids and compliance risk. TenderPilot keeps answers and readiness tied to document versions the bidder can open.
 
-The bounded live synthetic run hit HTTP 400 when Gemini rejected the nested
-extraction schema. A smaller provider response envelope and full backend
-validation fixed the failure. The verified workflow retained exact quote
-and document-version checks and required a human to approve requirements.
-The earlier run made 18 calls on a user-confirmed no-billing project. Phase 13
-made no calls to Gemini. [Gemini smoke record](../architecture/gemini.md#phase-95-smoke-results)
+---
 
-### D. Reproducible eligibility and preparation
+## 4. Competitor analysis and differentiation
 
-PydanticAI can identify candidate clauses. The approved revision drives
-typed deterministic calculations, including Decimal financial comparisons,
-conditional exemptions and readiness blockers. An assessment can become
-stale when a profile, source or deadline changes. Reconciliation keeps
-prior progress in history and reopens changed tasks for review.
-[Private eligibility](../architecture/private-eligibility.md)
-· [Preparation](../architecture/bid-preparation.md)
+| Alternative | Strength | Gap vs TenderPilot |
+| --- | --- | --- |
+| Issuer / GeM portals | Authoritative notices and PDFs | No personal eligibility workspace, cited Q&A, or corrigendum-aware checklist |
+| Aggregators (e.g. TenderTiger listings/alerts) | Broad discovery and alerts | Not an evidence-grounded preparation system with deterministic assessment |
+| Generic chatbots on PDFs | Fast answers | Weak provenance; no versioned requirements or stale-workspace reconciliation |
 
-### E. Alert concurrency and fairness
+**Differentiation:** integrated path from **catalog → cited clause → reviewed requirement → personal assessment → preparation checklist → alerts**, with source adapters and budgets so a licensed feed can replace the MVP GeM connector later ([GeM access study](../GEM_DATA_ACCESS.md)).
 
-The dispatcher takes a PostgreSQL transaction advisory lock and deduplicates
-notifications by account and event key. Phase 12 added durable, rotating scan
-progress so a busy first page does not cause later watches or searches to be
-skipped repeatedly. Benchmarks still identify dispatch as a cost center.
-[Dispatch behavior](../architecture/recommendations-alerts.md)
-· [Performance measurements](../architecture/production-performance.md)
+*Positioning statement—not a claim of market share or feature parity audits of every competitor product.*
 
-## Boundaries and next work
+---
 
-- The local demo uses deterministic mock providers. Reuse indexed chunks,
-  authorized embeddings and bounded evaluations for any later hosted work.
-- TenderPilot has no confirmed production deployment, live GeM ingestion
-  permission, or measured real-tender eligibility accuracy. Full live
-  Gemini and live summarization evaluations remain pending.
-- Neon migrations, email enrollment and recovery delivery, and an
-  always-on zero-cost hosted topology remain outstanding. Eligibility and
-  preparation remain guidance for a bidder's review.
-- Prioritize data-access agreements, real-tender validation, secure email
-  delivery and measured operations before a commercial release.
+## 5. Product capabilities
 
-[Architecture diagrams](architecture.md) · [Evaluation evidence](evaluation.md)
-· [Demo recording plan](demo-script.md) · [Publication audit](publication-audit.md)
+| Capability | User outcome | Verification |
+| --- | --- | --- |
+| Explore tenders | Search/filter public notices; open official source links | **Production** Explore page |
+| Accounts & profiles | Email auth, sessions, business profile, avatars | Implemented; Google OAuth when client credentials set ([auth](../architecture/authentication.md), [avatars](../architecture/account-avatars.md)) |
+| Document pipeline | Acquire → store (S3) → extract → chunk → embed (pgvector) | Integration tests + operator corpus; serverless cron for Hobby |
+| AI assistant | Multi-document Q&A with page citations or abstention | Synthetic evaluations; Gemini path optional/authorized |
+| Eligibility | Candidate extraction + human review + deterministic rules | Phase 9 synthetic suite |
+| Bid preparation | Checklist, evidence register, finance/timeline, reconciliation | Phase 10 local + browser |
+| Recommendations & alerts | Explainable ranking, saved searches, deadline/change notices | Phase 12 local + Beat |
+| Admin ingestion | Budgets, diagnostics, bounded run / drain controls | UI + API (`a63f831`) |
 
-## Phase 15 verification addendum
+Screenshots: [screenshots/](screenshots/) — production Explore capture plus labeled **synthetic** workspace captures.
 
-**December 6, 2026 IST · Codex · source baseline `23cc8c7` plus Phase 15 changes**
+---
 
-A new 54-question annotation set was exercised against five synthetic PDFs
-through real local PDF extraction and PostgreSQL/pgvector. Deterministic test
-embeddings achieved hybrid Recall@5 of 56/56 expected references. The offline
-assistant matched 63/63 quoted excerpts to their source pages and abstained on
-all five designed negatives. Hosted checks were read-only. The live GeM and
-Gemini trials still require explicit approval and verified access conditions.
-[Phase 15 verification](../architecture/phase-15-verification.md)
+## 6. System architecture
+
+### 6.1 Runtime topology (production Hobby)
+
+```mermaid
+flowchart LR
+  User["Bidder browser"] --> Web["Next.js · Vercel<br/>tenderpilot-india"]
+  Web --> API["FastAPI · Vercel Functions<br/>tenderpilot-api-eight"]
+  Cron["Vercel Cron · daily"] -->|"Bearer CRON_SECRET"| API
+  API --> Neon[("Neon PostgreSQL + pgvector")]
+  API --> Valkey[("Aiven Valkey")]
+  API --> S3[("AWS S3 private docs")]
+  API --> Gemini["Gemini · authorized only"]
+  API --> Google["Google OAuth · optional"]
+```
+
+Persistent Celery worker/Beat are supported for non-Hobby topologies; Hobby uses `INGESTION_EXECUTION_MODE=serverless` ([production deployment](../architecture/production-deployment.md)).
+
+### 6.2 Document intelligence
+
+```mermaid
+flowchart LR
+  Notice["Listing / reference"] --> Acquire["Budgeted acquisition"]
+  Acquire --> Store["Immutable PDF · S3"]
+  Store --> Extract["Page text / tables"]
+  Extract --> Index["Chunks + FTS + embeddings"]
+  Index --> Assist["Cited assistant"]
+  Index --> Elig["Eligibility candidates"]
+```
+
+Judge-oriented diagrams also live in [architecture.md](architecture.md).
+
+---
+
+## 7. Development lifecycle (Understand → Automate)
+
+Official month-long challenge: build across **eight lifecycle stages from Understand to Automate**, submit a public GitHub repo with history + `AGENTS.md`, a Codex Evidence Pack of stages/models used, and a live URL or runnable release. Judging weights: Lifecycle 30 · Capability 25 · Reasoning 20 · Craft 15 · Originality 10.  
+Sources: [Build with Codex](https://www.geeksforgeeks.org/build-with-codex) · [Access / challenge brief](https://www.geeksforgeeks.org/build-with-codex-access-code).
+
+**Note:** the public pages name the continuum endpoints (Understand → Automate) and the five weights; they do **not** publish the exact eight stage titles. Rows below are **project evidence categories** along that continuum—not invented official stage names. Map to the starter-kit labels when your invite provides them.
+
+| Continuum | What was done | Models / tools | Evidence |
+| --- | --- | --- | --- |
+| Understand | MSME bidding pain; GeM access constraints | Research + Codex planning | [GEM_DATA_ACCESS.md](../GEM_DATA_ACCESS.md), [build-with-codex.md](../evidence/build-with-codex.md) |
+| Scope | Modular monolith, uv/npm, AGENTS boundaries | Codex + owner constraints | [AGENTS.md](../../AGENTS.md), [decisions/](../decisions/) |
+| Design | Auth, retrieval, eligibility, serverless ingestion | Architecture ADRs | [architecture docs](../architecture/), [competition architecture](architecture.md) |
+| Implement | Catalog → RAG → eligibility → preparation → alerts → Vercel | Codex primary; see attribution | Git history `8ba937a`…`a63f831` |
+| Verify | Pytest, Vitest, synthetic evals, Chromium walkthroughs | Codex / historical Cursor verification | [evaluation.md](evaluation.md) |
+| Debug | Readiness timeouts, citation filters, Gemini schema, RA PDF URLs | Codex sessions | §10 case studies |
+| Release | Judge nginx rehearsal; hosted Vercel + Neon + Valkey + S3 | Codex packaging + owner deploy | [release-verification.md](release-verification.md), live URLs |
+| Automate | Budgeted GeM sync, serverless cron cycle, ingestion admin | Codex | `5afdd37`, `d8e3d83`, `a63f831` |
+
+Workshop checkpoints (**Explain · Diagram · Test · Fix · PR**) are separate live-session artifacts; this pack covers the month-long build.
+
+---
+
+## 8. Codex prompts, sessions, and outputs
+
+Codex is the **sole AI coding agent for current TenderPilot development** ([AGENTS.md](../../AGENTS.md), [attribution](coding-agent-attribution.md)). Git authorship alone does not prove tool identity; the rows below cite repository-backed session records.
+
+### 8.1 Representative Codex prompts (paraphrased for sharing)
+
+1. Validate the GeM listing/CSRF contract **without** bypassing access controls; keep acquisition budgeted and observable.  
+2. Measure Neon/Valkey latency before changing readiness budgets; keep diagnostics sanitized.  
+3. Keep candidate extraction separate from **approved** eligibility rules; use Decimal-safe finance checks.  
+4. Run a Gemini smoke test on **synthetic** data with a ₹0 billing cap; fix structured-output rejection.  
+5. Build an offline preparation workspace that reconciles corrigenda without losing owner notes.  
+6. Add serverless ingestion for Vercel Hobby (no Celery Beat) with lease-protected bounded cycles.  
+7. Use `/showradocumentPdf/` for reverse-auction PDFs; keep bid PDFs on `/showbidDocument/`.  
+8. Add ingestion failure diagnostics and safe multi-run admin controls for demos.
+
+### 8.2 Session-linked outputs
+
+| Date (IST) | Baseline | Outcome |
+| --- | --- | --- |
+| 5 Dec 2026 | `1fcd2c1` | Competition packaging; independent citation a11y re-check; integration/frontend tests ([audit](../architecture/final-repository-audit.md)) |
+| 5 Dec 2026 | Phase 13 | Docs reorganization, publication risk review, nginx judge rehearsal ([publication-audit](publication-audit.md)) |
+| 6 Dec 2026 | `23cc8c7`+ | Phase 15 document-intelligence verification on Neon/S3/Valkey config; synthetic PDF corpus Recall@5 / citation checks ([phase-15](../architecture/phase-15-verification.md)) |
+| 5–7 Dec 2026 | `23cc8c7`→`a63f831` | GeM acquisition, serverless mode, RA PDF fix, ingestion diagnostics |
+
+### 8.3 Eligibility flag for organizer review
+
+Historical **Cursor** verification (and one citation accessible-name fix) for Phase 10 is documented in [coding-agent-attribution.md](coding-agent-attribution.md). **Do not treat that work as Codex-authored.** Confirm with GeeksforGeeks whether disclosure is required and whether it affects eligibility before final submission.
+
+---
+
+## 9. Engineering decisions and trade-offs
+
+| Decision | Choice | Trade-off |
+| --- | --- | --- |
+| Backend shape | Modular monolith + optional worker | Simpler deploy; scale workers later |
+| Vectors | pgvector beside OLTP | One operational database; watch Neon cold starts |
+| Cache/broker | Valkey (Aiven in prod) | Celery needs compatible broker semantics |
+| AI orchestration | PydanticAI + exact citation validation | Slower answers; fewer hallucinations |
+| Eligibility | Deterministic engine after human-reviewed requirements | Needs review workflow; not fully automatic advice |
+| Hosting | Vercel Hobby + serverless ingestion | Daily cron only; no always-on worker |
+| GeM access | Gated flags + budgets; study official routes first | No unbounded scrape; coverage depends on authorization |
+| Embeddings | Gemini free tier | Daily request caps; drain must honor RetryInfo |
+
+---
+
+## 10. Debugging and problem-solving case studies
+
+### A. Cloud readiness vs cold Neon
+
+**Symptom:** `SELECT 1` ~6.3 s; readiness 503 ~5 s.  
+**Fix:** Concurrent checks, separate connect/query/readiness budgets, pool reuse, sanitized diagnostics.  
+**Evidence:** [deployment.md](../architecture/deployment.md)
+
+### B. Citations dropping valid clauses
+
+**Symptom:** Packaging/inspection answers failed support checks; missing synonym.  
+**Fix:** Stable RRF tie-break, scoped matching, disqualification synonym.  
+**Result:** 34/34 factual support + 4/4 abstentions on the synthetic set.  
+**Evidence:** [document-retrieval](../architecture/document-retrieval.md), [private-eligibility verification](../architecture/private-eligibility.md#verification-and-limitations)
+
+### C. Gemini nested schema HTTP 400
+
+**Symptom:** Structured extraction rejected by provider.  
+**Fix:** Smaller provider envelope; full backend validation retained.  
+**Evidence:** [gemini.md smoke](../architecture/gemini.md#phase-95-smoke-results)
+
+### D. Reverse-auction PDF `invalid_pdf`
+
+**Symptom:** RA documents fetched via bid URL path.  
+**Fix:** `showradocumentPdf` for `/R/` references (`8856ed5`).  
+**Evidence:** Git history; ingestion diagnostics (`a63f831`)
+
+### E. Serverless without Celery
+
+**Symptom:** Hobby cannot run permanent Beat/worker.  
+**Fix:** `INGESTION_EXECUTION_MODE=serverless`, cron + admin bounded cycle, leases (`5afdd37`).  
+**Evidence:** [production-deployment](../architecture/production-deployment.md#vercel-serverless-api-hobby)
+
+### F. Embedding free-tier exhaustion
+
+**Symptom:** 429 `EmbedContentRequestsPerDayPerProjectPerModel-FreeTier`.  
+**Fix:** Parse Google `RetryInfo`; pause Valkey quota key for the stated window; scheduled drain script.  
+**Evidence:** `backend/app/ai/gemini_quota.py`; operator drain log under `backend/local-data/drain_embeddings.log` (local operator artifact, not published secrets)
+
+---
+
+## 11. Retrieval, citations, and deterministic eligibility
+
+**Retrieval.** Keyword + semantic ranks fused with Reciprocal Rank Fusion; version- and embedding-profile filters; exact passage/page validation; abstain when unsupported ([document-retrieval](../architecture/document-retrieval.md)).
+
+**Eligibility.** Models may propose candidates; humans approve requirements; typed deterministic rules (including Decimal finance and exemptions) produce findings; assessments go stale on profile/source/deadline change ([private-eligibility](../architecture/private-eligibility.md)).
+
+**Preparation.** Checklist + evidence register + reconciliation by stable requirement ID across corrigenda ([bid-preparation](../architecture/bid-preparation.md)).
+
+---
+
+## 12. Testing, evaluation, and benchmarks
+
+Summarized in [evaluation.md](evaluation.md). Headline **synthetic** results:
+
+| Suite | Result | Scope |
+| --- | --- | --- |
+| Backend offline | 136 passed | Phase 12 |
+| Backend integration | 172 passed, 3 skipped | Disposable PG/Valkey |
+| Frontend | 53 Vitest passed | Phase 12 |
+| Hybrid Recall@5 | 0.961 (Phase 8); Phase 15 offline corpus 56/56 expected refs | Synthetic labels |
+| Assistant support / abstain | 34/34 · 4/4 | After Phase 9 fixes |
+| Eligibility | 52/52 overall · 0 false-positive eligibility | Synthetic |
+| Preparation readiness | 45/45 · 0 false-positive `checklist_completed` | Synthetic |
+| Catalog p50 listing | ~16–23 ms (1k–10k synthetic) | Local Docker bench |
+
+**These are not live production accuracy claims.** Gemini live smoke used a no-billing project with operator confirmation.
+
+---
+
+## 13. Automation and ingestion architecture
+
+```mermaid
+flowchart TD
+  Flags{"FETCH_DATA ∧ GEM_LIVE_AUTHORIZED"} -->|no| Serve["Serve stored docs only"]
+  Flags -->|yes| Coord["Coordinate listing / budgets"]
+  Coord --> Lease["Serverless or worker lease"]
+  Lease --> Acquire["Bounded PDF GETs"]
+  Acquire --> S3Store["Checksum-addressed S3"]
+  S3Store --> Extract["Extract / index / analyze"]
+  Extract --> Admin["Admin diagnostics + failure codes"]
+```
+
+- Bid PDFs: `/showbidDocument/{id}` · Reverse auctions: `/showradocumentPdf/{id}`  
+- Daily request / batch / byte budgets; failure breakdown for demos  
+- MVP vs licensed-feed strategy: [build-with-codex.md](../evidence/build-with-codex.md)  
+- **Do not claim continuous live GeM polling on Hobby**—cron is daily; flags remain operator-controlled.
+
+Operator snapshot (8 Dec 2026, application DB): ~1,040 GeM tenders, ~1,020 stored acquisitions; index/embed backlog subject to Gemini daily quota.
+
+---
+
+## 14. Production deployment evidence
+
+| Layer | Service | Evidence |
+| --- | --- | --- |
+| Web | Vercel · `tenderpilot-india.vercel.app` | HTTPS 200 on `/tenders`; `/` → `/sign-in` |
+| API | Vercel · `tenderpilot-api-eight.vercel.app` | `/api/v1/health` & `/ready` → 200 |
+| DB | Neon PostgreSQL + pgvector | Ready check; Phase 15 hosted connect |
+| Cache | Aiven Valkey (`rediss://`) | Ready check; Phase 15 PING |
+| Objects | AWS S3 `us-east-2` private bucket | Phase 15 `GetBucketLocation` |
+| Auth | Cookie sessions + optional Google OAuth | [authentication.md](../architecture/authentication.md) |
+| AI | Gemini key server-side | Configured; quota-aware transport |
+| Ingestion | Serverless cron + admin run | `backend/vercel.json` + docs |
+
+Full runbook: [production-deployment.md](../architecture/production-deployment.md).
+
+---
+
+## 15. Product screenshots
+
+### Production (live)
+
+![Production Explore tenders](screenshots/20-production-explore-tenders.png)
+
+*Live Explore catalog (8 Dec 2026) showing GeM notices on Vercel.*
+
+![Production sign-in](screenshots/19-production-sign-in.png)
+
+*Live sign-in shell on Vercel.*
+
+### Synthetic / local workspace (clearly labeled)
+
+| View | Desktop | Mobile |
+| --- | --- | --- |
+| Sign-in | ![](screenshots/01-sign-in-desktop.png) | ![](screenshots/02-sign-in-mobile.png) |
+| Dashboard | ![](screenshots/04-dashboard-desktop.png) | ![](screenshots/05-dashboard-mobile.png) |
+| Explore | ![](screenshots/07-explore-tenders-desktop.png) | ![](screenshots/08-explore-tenders-mobile.png) |
+| Tender detail | ![](screenshots/09-tender-detail-desktop.png) | ![](screenshots/10-tender-detail-mobile.png) |
+| Assistant | ![](screenshots/11-assistant-desktop.png) | ![](screenshots/12-assistant-mobile.png) |
+| Citations | ![](screenshots/13-assistant-citations.png) | |
+| Multi-document | ![](screenshots/15-assistant-multi-document.png) | |
+| Profile avatar | ![](screenshots/16-profile-avatar-editor.png) | |
+
+Full index: [screenshots/README.md](screenshots/README.md).
+
+**Still to capture manually:** Google OAuth consent, authenticated production dashboard, eligibility, bid prep, notifications, admin ingestion, production mobile Explore.
+
+---
+
+## 16. Security and responsible AI
+
+- Argon2id passwords; rotating refresh; host-only HTTP-only cookies; same-origin write checks  
+- Account isolation for saves, reports, conversations (tested with synthetic users)  
+- Private S3 documents; short-lived signed access  
+- Gemini behind server keys, Valkey request budgets, and quota pause  
+- Assistant **abstains** without supporting citations  
+- Eligibility is **guidance**—human review of requirements; not automated legal advice  
+- `FETCH_DATA` / `GEM_LIVE_AUTHORIZED` default off until authorized  
+- Secrets excluded from Git and Docker contexts ([publication-audit](publication-audit.md))
+
+---
+
+## 17. Limitations and roadmap
+
+**Known limitations**
+
+- GitHub repository is currently **private**—must be public for submission.  
+- Exact eight official lifecycle stage titles not listed on the public GfG pages.  
+- Hobby cron ≠ continuous ingestion; large PDF/index work may span invocations.  
+- Gemini free-tier embedding/generation caps; backlog drains after reset.  
+- Email delivery for verification/reset not production-verified.  
+- No published real-tender eligibility accuracy study.  
+- Historical Cursor Phase 10 verification needs organizer policy confirmation.
+
+**Roadmap**
+
+1. Public repo + license decision  
+2. Finish embedding drain after quota reset  
+3. Production screenshots for authenticated flows  
+4. Licensed/official data partnership beyond MVP GeM connector  
+5. Persistent worker tier if product traffic requires sub-daily automation  
+
+---
+
+## 18. Links and supporting evidence
+
+| Resource | Link |
+| --- | --- |
+| Live app | https://tenderpilot-india.vercel.app/ |
+| Live API | https://tenderpilot-api-eight.vercel.app/ |
+| GitHub | https://github.com/chinmay97531/TenderPilot |
+| AGENTS.md | [../../AGENTS.md](../../AGENTS.md) |
+| Evidence index | [evidence-index/README.md](evidence-index/README.md) |
+| Readiness report | [submission-readiness.md](submission-readiness.md) |
+| Evaluation | [evaluation.md](evaluation.md) |
+| Attribution | [coding-agent-attribution.md](coding-agent-attribution.md) |
+| Official challenge | https://www.geeksforgeeks.org/build-with-codex |
+| Challenge brief | https://www.geeksforgeeks.org/build-with-codex-access-code |
+
+**Suggested public submission link (after repo is public):**  
+`https://github.com/chinmay97531/TenderPilot/blob/main/docs/competition/evidence-pack.md`
+
+---
+
+*End of Evidence Pack · TenderPilot · Build with Codex*

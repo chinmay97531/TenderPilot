@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Awaitable, Mapping
 from hashlib import sha256
@@ -116,8 +117,16 @@ class GeminiQuotaTransport(AsyncBaseTransport):
         response = await self.network.handle_async_request(request)
         if response.status_code == 429:
             delay = self.settings.gemini_quota_pause_seconds
+            # Async transport responses are streamed; copy bytes before rebuilding.
             try:
-                payload = response.json()
+                body = await response.aread()
+            except Exception:  # noqa: BLE001 - keep pause behavior if body is unreadable
+                await response.aclose()
+                body = b""
+            payload: Mapping[str, Any] | None
+            try:
+                loaded = json.loads(body.decode()) if body else None
+                payload = loaded if isinstance(loaded, Mapping) else None
             except Exception:  # noqa: BLE001 - keep pause behavior if body is unreadable
                 payload = None
             delay = parse_gemini_retry_seconds(payload, delay)
@@ -126,13 +135,19 @@ class GeminiQuotaTransport(AsyncBaseTransport):
             except RedisError:
                 await response.aclose()
                 raise TransportError("Gemini request budget unavailable") from None
-            # Expose the upstream retry window to callers.
-            headers = dict(response.headers)
-            headers["Retry-After"] = str(delay)
+            # Rebuild without upstream Content-Encoding: raw body may already be decoded
+            # or still compressed; re-wrapping gzip bytes makes httpx raise DecodingError.
             return Response(
                 429,
-                headers=headers,
-                content=response.content,
+                headers={"Retry-After": str(delay)},
+                json=payload
+                or {
+                    "error": {
+                        "code": 429,
+                        "status": "RESOURCE_EXHAUSTED",
+                        "message": "Gemini request budget paused",
+                    }
+                },
                 request=request,
             )
         return response

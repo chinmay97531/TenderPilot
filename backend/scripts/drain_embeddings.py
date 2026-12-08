@@ -21,6 +21,7 @@ from app.core.cache import create_cache
 from app.core.config import Settings
 from app.db.session import create_database_engine
 from app.retrieval.jobs import process_index
+from app.retrieval.provider import EmbeddingError
 from app.services.document_jobs import process_one
 
 LOG = "[drain-embeddings]"
@@ -145,15 +146,22 @@ async def probe_quota(cfg: Settings) -> tuple[bool, int]:
 async def wait_for_quota(cfg: Settings) -> None:
     while True:
         ttl = await pause_ttl(cfg)
-        if ttl <= 0:
-            ok, retry = await probe_quota(cfg)
-            if ok:
-                print(LOG, "quota_open", flush=True)
-                return
-            print(LOG, "quota_still_closed", retry, flush=True)
-            await set_pause(cfg, retry)
-            ttl = retry
-        wait = min(ttl + 1, 900)
+        # Re-probe periodically even while a pause key exists; free-tier windows
+        # and RetryInfo can be optimistic, and a live 200 should resume early.
+        ok, retry = await probe_quota(cfg)
+        if ok:
+            pause = quota_key_prefix(cfg.gemini_api_key) + ":quota"  # type: ignore[union-attr]
+            cache = create_cache(cfg)
+            try:
+                await cache.delete(pause)
+            finally:
+                await cache.aclose()
+            print(LOG, "quota_open", flush=True)
+            return
+        print(LOG, "quota_still_closed", retry, flush=True)
+        await set_pause(cfg, retry)
+        ttl = max(ttl, retry)
+        wait = min(max(ttl, 60), 900)
         print(
             LOG,
             "waiting_for_quota",
@@ -239,7 +247,29 @@ async def main() -> int:
             if ttl > 0:
                 print(LOG, "hit_pause_mid_batch", ttl, flush=True)
                 break
-            if not await process_index(sessions, cfg):
+            try:
+                if not await process_index(sessions, cfg):
+                    break
+            except EmbeddingError as exc:
+                retry = 60
+                if exc.not_before is not None:
+                    retry = max(
+                        60,
+                        int((exc.not_before - datetime.now(UTC)).total_seconds()),
+                    )
+                elif exc.code == "embedding_rate_limit":
+                    ok, retry = await probe_quota(cfg)
+                    if ok:
+                        retry = 60
+                await set_pause(cfg, retry)
+                print(LOG, "embedding_error", exc.code, retry, flush=True)
+                break
+            except Exception as exc:  # noqa: BLE001 - keep drain alive across transient failures
+                print(LOG, "index_exception", type(exc).__name__, str(exc)[:200], flush=True)
+                ok, retry = await probe_quota(cfg)
+                if not ok:
+                    await set_pause(cfg, retry)
+                    print(LOG, "pausing_after_exception", retry, flush=True)
                 break
             indexed += 1
             await asyncio.sleep(2)

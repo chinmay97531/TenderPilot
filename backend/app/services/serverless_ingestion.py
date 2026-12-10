@@ -11,12 +11,14 @@ from uuid import uuid4
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
+from app.ai.gemini_quota import quota_key_prefix
 from app.ai.jobs import process_one as process_analysis
 from app.core.config import Settings
 from app.db.models.document import DocumentAcquisition, DocumentVersion
 from app.db.models.retrieval import IndexJob
 from app.db.session import create_database_engine
 from app.retrieval.jobs import process_index
+from app.retrieval.provider import EmbeddingError
 from app.services.document_jobs import process_one
 from app.services.gem_budget import SERVERLESS_LEASE_SECONDS, GeMProgress, locked_state
 from app.services.gem_coordinator import coordinate
@@ -322,6 +324,194 @@ async def failed_download_samples(session: AsyncSession, *, limit: int = 8) -> l
     ]
 
 
+async def recent_index_error_counts(session: AsyncSession) -> dict[str, int]:
+    rows = (
+        await session.execute(
+            select(IndexJob.error_code, func.count())
+            .where(
+                IndexJob.error_code.is_not(None),
+                IndexJob.status.in_(("failed", "queued", "chunking", "embedding")),
+            )
+            .group_by(IndexJob.error_code)
+            .order_by(func.count().desc())
+            .limit(10)
+        )
+    ).all()
+    return {code: count for code, count in rows if code}
+
+
+async def failed_index_samples(session: AsyncSession, *, limit: int = 8) -> list[dict[str, str]]:
+    """Return recent failed or rate-limited index jobs with tender reference."""
+    from app.db.models.tender import Tender, TenderDocument
+
+    rows = (
+        await session.execute(
+            select(
+                Tender.reference_number,
+                IndexJob.error_code,
+                IndexJob.status,
+                DocumentVersion.id,
+            )
+            .join(DocumentVersion, DocumentVersion.id == IndexJob.version_id)
+            .join(TenderDocument, TenderDocument.id == DocumentVersion.document_id)
+            .join(Tender, Tender.id == TenderDocument.tender_id)
+            .where(IndexJob.error_code.is_not(None))
+            .order_by(IndexJob.available_at.desc().nulls_last())
+            .limit(limit)
+        )
+    ).all()
+    return [
+        {
+            "reference_number": reference,
+            "error_code": error_code or "unknown",
+            "status": status,
+            "version_id": str(version_id),
+        }
+        for reference, error_code, status, version_id in rows
+    ]
+
+
+async def gemini_quota_paused(settings: Settings, cache: Any | None) -> bool | None:
+    if settings.gemini_api_key is None or cache is None:
+        return None
+    try:
+        return bool(await cache.exists(quota_key_prefix(settings.gemini_api_key) + ":quota"))
+    except Exception:  # noqa: BLE001 - status should remain available if cache is down
+        return None
+
+
+async def run_embed_cycle(
+    settings: Settings,
+    *,
+    trigger: str = "admin",
+    engine: AsyncEngine | None = None,
+) -> dict[str, Any]:
+    """Lease and run extract + index only (no GeM listing/acquire)."""
+    owner = f"embed:{trigger}:{uuid4()}"
+    started = datetime.now(UTC)
+    deadline = monotonic() + settings.serverless_ingestion_time_budget_seconds
+    stages: list[dict[str, Any]] = []
+    stop_reason = "completed"
+    owned_engine = engine is None
+    if owned_engine:
+        engine = create_database_engine(settings)
+    assert engine is not None
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    lease_until = started + timedelta(seconds=SERVERLESS_LEASE_SECONDS)
+    quota_paused: bool | None = None
+
+    try:
+        async with sessions.begin() as session:
+            progress = await acquire_lease(session, owner=owner, until=lease_until)
+            if progress is None:
+                raise LeaseConflict("serverless_lease_held")
+
+        extracted = indexed = 0
+        while stop_reason == "completed" and remaining(deadline) > RESERVE_SECONDS + 10:
+            if not await process_one(sessions, settings):
+                break
+            extracted += 1
+        if extracted:
+            stages.append({"stage": "extract", "documents": extracted})
+
+        if not settings.rag_enabled or not settings.embedding_available:
+            stop_reason = "embeddings_disabled"
+            stages.append({"stage": "index", "documents": 0, "status": "disabled"})
+        else:
+            try:
+                while stop_reason == "completed" and remaining(deadline) > RESERVE_SECONDS + 10:
+                    if not await process_index(sessions, settings):
+                        break
+                    indexed += 1
+            except EmbeddingError as exc:
+                stop_reason = exc.code
+                stages.append(
+                    {
+                        "stage": "index",
+                        "documents": indexed,
+                        "status": "error",
+                        "error_code": exc.code,
+                    }
+                )
+            else:
+                if indexed:
+                    stages.append({"stage": "index", "documents": indexed})
+                else:
+                    stages.append({"stage": "index", "documents": 0, "status": "idle"})
+
+            from app.core.cache import create_cache
+
+            cache = create_cache(settings)
+            try:
+                quota_paused = await gemini_quota_paused(settings, cache)
+            finally:
+                await cache.aclose()
+            if quota_paused and stop_reason == "completed":
+                stop_reason = "embedding_rate_limit"
+
+        if remaining(deadline) <= RESERVE_SECONDS and stop_reason == "completed":
+            stop_reason = "time_budget"
+
+        async with sessions.begin() as session:
+            remaining_queues = await queue_counts(session)
+
+        finished = datetime.now(UTC)
+        summary: dict[str, Any] = {
+            "status": "ok" if stop_reason == "completed" else stop_reason,
+            "trigger": trigger,
+            "owner": owner,
+            "started_at": started.isoformat(),
+            "finished_at": finished.isoformat(),
+            "duration_seconds": round((finished - started).total_seconds(), 2),
+            "stop_reason": stop_reason,
+            "stages": stages,
+            "acquired": 0,
+            "extracted": extracted,
+            "indexed": indexed,
+            "analyzed": 0,
+            "remaining": remaining_queues,
+            "quota_paused": quota_paused,
+            "execution_mode": settings.ingestion_execution_mode,
+            "mode": "embed",
+        }
+        async with sessions.begin() as session:
+            await release_lease(session, owner=owner, summary=summary)
+        return summary
+    except LeaseConflict:
+        return {
+            "status": "lease_conflict",
+            "trigger": trigger,
+            "execution_mode": settings.ingestion_execution_mode,
+            "started_at": started.isoformat(),
+            "finished_at": datetime.now(UTC).isoformat(),
+            "stop_reason": "lease_conflict",
+            "stages": [],
+            "mode": "embed",
+        }
+    except Exception:
+        logger.exception("serverless_embed_cycle.failed")
+        failure = {
+            "status": "failed",
+            "trigger": trigger,
+            "owner": owner,
+            "started_at": started.isoformat(),
+            "finished_at": datetime.now(UTC).isoformat(),
+            "stop_reason": "error",
+            "stages": stages,
+            "execution_mode": settings.ingestion_execution_mode,
+            "mode": "embed",
+        }
+        try:
+            async with sessions.begin() as session:
+                await release_lease(session, owner=owner, summary=failure)
+        except Exception:
+            logger.exception("serverless_embed_cycle.release_failed")
+        raise
+    finally:
+        if owned_engine:
+            await engine.dispose()
+
+
 async def read_status(
     session: AsyncSession, settings: Settings, cache: Any | None = None
 ) -> dict[str, Any]:
@@ -342,6 +532,7 @@ async def read_status(
         metrics.daily_request_limit > 0
         and metrics.daily_http_requests >= metrics.daily_request_limit
     )
+    queues = await queue_counts(session)
     return {
         "execution_mode": settings.ingestion_execution_mode,
         "document_limit": settings.serverless_ingestion_document_limit,
@@ -361,7 +552,9 @@ async def read_status(
         "remaining_documents": metrics.eligible_remaining,
         "pending_downloads": metrics.pending_downloads,
         "failed_downloads": metrics.failed_downloads,
+        "pending_extraction": queues["pending_extraction"],
         "pending_embeddings": metrics.pending_embeddings,
+        "failed_embeddings": queues["failed_index"],
         "quota_paused": metrics.quota_paused,
         "daily_http_requests": metrics.daily_http_requests,
         "daily_request_limit": metrics.daily_request_limit,
@@ -370,4 +563,6 @@ async def read_status(
         "budget_exhausted": budget_exhausted,
         "recent_errors": metrics.recent_errors,
         "failed_samples": await failed_download_samples(session),
+        "recent_index_errors": await recent_index_error_counts(session),
+        "failed_index_samples": await failed_index_samples(session),
     }

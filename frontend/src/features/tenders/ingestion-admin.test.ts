@@ -1,16 +1,59 @@
 import { describe, expect, test } from 'vitest';
 import {
+  canStartEmbeddings,
   guidanceForError,
   MAX_SEQUENTIAL_RUNS,
   shouldStopSequentialRuns,
+  type IngestionStatus,
 } from './ingestion-admin';
+
+function status(overrides: Partial<IngestionStatus> = {}): IngestionStatus {
+  return {
+    execution_mode: 'serverless',
+    document_limit: 8,
+    time_budget_seconds: 240,
+    fetch_data: false,
+    gem_live_authorized: false,
+    gem_budget_ready: false,
+    lease_active: false,
+    lease_owner: null,
+    lease_until: null,
+    last_run: null,
+    last_coordinated: null,
+    remaining_documents: 0,
+    pending_downloads: 0,
+    failed_downloads: 0,
+    pending_extraction: 0,
+    pending_embeddings: 5,
+    failed_embeddings: 0,
+    quota_paused: false,
+    daily_http_requests: 0,
+    daily_request_limit: 100,
+    pause_reason: null,
+    acquisition_enabled: false,
+    budget_exhausted: true,
+    ...overrides,
+  };
+}
 
 describe('ingestion admin helpers', () => {
   test('maps known failure codes to operator guidance', () => {
     expect(guidanceForError('daily_request_budget')).toMatch(/UTC day reset/i);
     expect(guidanceForError('unverified_reference')).toMatch(/linked or observed/i);
     expect(guidanceForError('empty_document')).toMatch(/empty or invalid PDF/i);
+    expect(guidanceForError('embedding_rate_limit')).toMatch(/Gemini embedding quota/i);
     expect(guidanceForError('mystery_code')).toMatch(/Inspect acquisition logs/i);
+  });
+
+  test('enables embeddings when backlog exists and quota is open', () => {
+    expect(canStartEmbeddings(status(), false)).toBe(true);
+    expect(canStartEmbeddings(status({ pending_embeddings: 0, pending_extraction: 2 }), false)).toBe(
+      true,
+    );
+    expect(canStartEmbeddings(status({ pending_embeddings: 0 }), false)).toBe(false);
+    expect(canStartEmbeddings(status({ lease_active: true }), false)).toBe(false);
+    expect(canStartEmbeddings(status({ quota_paused: true }), false)).toBe(false);
+    expect(canStartEmbeddings(status(), true)).toBe(false);
   });
 
   test('stops sequential runs on budget, empty queue, lease, or no progress', () => {

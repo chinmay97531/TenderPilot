@@ -9,7 +9,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.accounts.security import CurrentUser, Session, configuration, protect_write
 from app.core.config import Settings
-from app.services.serverless_ingestion import read_status, run_cycle
+from app.services.serverless_ingestion import read_status, run_cycle, run_embed_cycle
 
 router = APIRouter(tags=["ingestion operations"])
 admin_router = APIRouter(
@@ -71,6 +71,17 @@ async def admin_run(
     settings: Annotated[Settings, Depends(configuration)],
 ) -> dict[str, Any]:
     result = await run_cycle(settings, trigger="admin")
+    if result.get("status") == "lease_conflict":
+        raise HTTPException(409, detail=result, headers=NO_STORE)
+    return result
+
+
+@admin_router.post("/embed")
+async def admin_embed(
+    _: Annotated[UUID, Depends(require_admin)],
+    settings: Annotated[Settings, Depends(configuration)],
+) -> dict[str, Any]:
+    result = await run_embed_cycle(settings, trigger="admin")
     if result.get("status") == "lease_conflict":
         raise HTTPException(409, detail=result, headers=NO_STORE)
     return result

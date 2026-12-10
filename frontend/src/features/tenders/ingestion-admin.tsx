@@ -13,6 +13,13 @@ export type FailedSample = {
   url: string;
 };
 
+export type IndexFailureSample = {
+  reference_number: string;
+  error_code: string;
+  status: string;
+  version_id: string;
+};
+
 export type IngestionStatus = {
   execution_mode: string;
   document_limit: number;
@@ -28,7 +35,9 @@ export type IngestionStatus = {
   remaining_documents: number;
   pending_downloads: number;
   failed_downloads: number;
+  pending_extraction?: number;
   pending_embeddings: number;
+  failed_embeddings?: number;
   quota_paused: boolean | null;
   daily_http_requests: number;
   daily_request_limit: number;
@@ -37,6 +46,8 @@ export type IngestionStatus = {
   budget_exhausted?: boolean;
   recent_errors?: Record<string, number>;
   failed_samples?: FailedSample[];
+  recent_index_errors?: Record<string, number>;
+  failed_index_samples?: IndexFailureSample[];
 };
 
 export type RunDelta = {
@@ -67,9 +78,26 @@ export function guidanceForError(code: string): string {
     case 'network_error':
     case 'document_transport_failed':
       return 'Transient transport failure. Retry after the next budget window.';
+    case 'embedding_rate_limit':
+      return 'Gemini embedding quota paused. Wait for the provider retry window, then start embeddings again.';
+    case 'embedding_transport':
+    case 'embedding_unavailable':
+      return 'Embedding provider transport failed. Retry the embeddings-only run shortly.';
+    case 'embedding_rejected':
+    case 'invalid_embeddings':
+      return 'Embedding provider rejected the request. Check model and dimension settings.';
+    case 'embeddings_disabled':
+      return 'RAG embeddings are disabled in configuration.';
     default:
       return 'Inspect acquisition logs and retry after the next bounded run.';
   }
+}
+
+export function canStartEmbeddings(status: IngestionStatus | null, running: boolean): boolean {
+  if (!status || running || status.lease_active) return false;
+  if (status.quota_paused) return false;
+  const pendingExtract = status.pending_extraction ?? 0;
+  return status.pending_embeddings > 0 || pendingExtract > 0;
 }
 
 export function shouldStopSequentialRuns(options: {
@@ -93,7 +121,7 @@ export function shouldStopSequentialRuns(options: {
   return null;
 }
 
-async function ingestionFetch(path: 'status' | 'run', method: 'GET' | 'POST') {
+async function ingestionFetch(path: 'status' | 'run' | 'embed', method: 'GET' | 'POST') {
   const init: RequestInit = { method, cache: 'no-store' };
   let response = await fetch('/api/admin/ingestion/' + path, init);
   if (response.status === 401 && (await refreshSession())) {
@@ -111,6 +139,12 @@ async function loadStatus() {
 function acquiredFromRun(payload: Record<string, unknown> | null): number {
   if (!payload) return 0;
   const value = payload.acquired;
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+}
+
+function countFromRun(payload: Record<string, unknown> | null, key: string): number {
+  if (!payload) return 0;
+  const value = payload[key];
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 }
 
@@ -183,6 +217,46 @@ export function IngestionAdmin() {
     } catch (failure) {
       setError(
         failure instanceof AccountError ? failure.message : 'Bounded ingestion cycle failed.',
+      );
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  async function runEmbeddings() {
+    if (!status) return;
+    setRunning(true);
+    setMessage(null);
+    setError(null);
+    try {
+      const response = await ingestionFetch('embed', 'POST');
+      if (response.status === 409) {
+        setStatus(await loadStatus());
+        setMessage('Another ingestion cycle still holds the lease.');
+        return;
+      }
+      if (!response.ok) throw new AccountError(response.status);
+      const body = (await response.json()) as Record<string, unknown>;
+      const next = await loadStatus();
+      setStatus(next);
+      const indexed = countFromRun(body, 'indexed');
+      const extracted = countFromRun(body, 'extracted');
+      const stop =
+        typeof body.stop_reason === 'string' ? body.stop_reason : 'completed';
+      if (stop === 'embedding_rate_limit' || next.quota_paused) {
+        setMessage(
+          `Embeddings paused by Gemini quota after indexing ${indexed} document(s). Extracted ${extracted}.`,
+        );
+      } else if (stop === 'embeddings_disabled') {
+        setMessage('Embeddings are disabled in configuration.');
+      } else {
+        setMessage(
+          `Embeddings cycle finished (${stop}). Indexed ${indexed}, extracted ${extracted}. Pending now ${next.pending_embeddings}.`,
+        );
+      }
+    } catch (failure) {
+      setError(
+        failure instanceof AccountError ? failure.message : 'Embeddings cycle failed.',
       );
     } finally {
       setRunning(false);
@@ -265,6 +339,16 @@ export function IngestionAdmin() {
   const lastRun = status?.last_run;
   const recentErrors = status?.recent_errors ?? {};
   const failedSamples = status?.failed_samples ?? [];
+  const recentIndexErrors = status?.recent_index_errors ?? {};
+  const failedIndexSamples = status?.failed_index_samples ?? [];
+  const showAcquisitionErrors =
+    !!status && (status.failed_downloads > 0 || Object.keys(recentErrors).length > 0);
+  const showIndexErrors =
+    !!status &&
+    ((status.failed_embeddings ?? 0) > 0 ||
+      Object.keys(recentIndexErrors).length > 0 ||
+      failedIndexSamples.length > 0 ||
+      status.quota_paused === true);
   const rows = status
     ? [
         ['Execution mode', status.execution_mode],
@@ -279,7 +363,9 @@ export function IngestionAdmin() {
         ['Remaining eligible documents', status.remaining_documents],
         ['Pending downloads', status.pending_downloads],
         ['Failed downloads', status.failed_downloads],
+        ['Pending extraction', status.pending_extraction ?? 0],
         ['Pending embeddings', status.pending_embeddings],
+        ['Failed embeddings', status.failed_embeddings ?? 0],
         [
           'Requests today (UTC)',
           `${status.daily_http_requests} / ${status.daily_request_limit}`,
@@ -362,6 +448,14 @@ export function IngestionAdmin() {
               ? 'Draining queue…'
               : `Run until drained (max ${MAX_SEQUENTIAL_RUNS})`}
           </button>
+          <button
+            type="button"
+            className={buttonClass('secondary')}
+            disabled={!canStartEmbeddings(status, running)}
+            onClick={() => void runEmbeddings()}
+          >
+            {running ? 'Running embeddings…' : 'Start embeddings'}
+          </button>
         </div>
         {status?.budget_exhausted && (
           <p role="status">
@@ -369,10 +463,16 @@ export function IngestionAdmin() {
             GEM_APPROVED_REQUESTS_PER_DAY for the demo environment.
           </p>
         )}
+        {status?.quota_paused && (
+          <p role="status">
+            Gemini embedding quota paused. Start embeddings again after the provider retry
+            window.
+          </p>
+        )}
       </section>
-      {status && (status.failed_downloads > 0 || Object.keys(recentErrors).length > 0) && (
-        <section className="glass space-y-3 p-5" aria-label="Failure breakdown">
-          <h2 className="text-xl font-semibold">Failure breakdown</h2>
+      {showAcquisitionErrors && (
+        <section className="glass space-y-3 p-5" aria-label="Download failure breakdown">
+          <h2 className="text-xl font-semibold">Download failures</h2>
           {Object.keys(recentErrors).length > 0 ? (
             <ul>
               {Object.entries(recentErrors).map(([code, count]) => (
@@ -383,7 +483,7 @@ export function IngestionAdmin() {
               ))}
             </ul>
           ) : (
-            <p>No recent error codes recorded.</p>
+            <p>No recent download error codes recorded.</p>
           )}
           {failedSamples.length > 0 && (
             <div>
@@ -392,6 +492,39 @@ export function IngestionAdmin() {
                 {failedSamples.map((sample) => (
                   <li key={sample.url}>
                     {sample.reference_number} · {sample.error_code.replaceAll('_', ' ')}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
+      )}
+      {showIndexErrors && (
+        <section className="glass space-y-3 p-5" aria-label="Embedding failure breakdown">
+          <h2 className="text-xl font-semibold">Embedding failures</h2>
+          {status?.quota_paused && (
+            <p role="status">{guidanceForError('embedding_rate_limit')}</p>
+          )}
+          {Object.keys(recentIndexErrors).length > 0 ? (
+            <ul>
+              {Object.entries(recentIndexErrors).map(([code, count]) => (
+                <li key={code}>
+                  <strong>{code.replaceAll('_', ' ')}</strong> · {count}
+                  <div className="text-sm text-muted-foreground">{guidanceForError(code)}</div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>No recent embedding error codes recorded.</p>
+          )}
+          {failedIndexSamples.length > 0 && (
+            <div>
+              <h3 className="font-semibold">Recent index issues</h3>
+              <ul>
+                {failedIndexSamples.map((sample) => (
+                  <li key={sample.version_id}>
+                    {sample.reference_number} · {sample.error_code.replaceAll('_', ' ')} ·{' '}
+                    {sample.status}
                   </li>
                 ))}
               </ul>

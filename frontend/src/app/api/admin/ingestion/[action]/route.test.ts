@@ -51,3 +51,21 @@ test('run rejects cross-site posts', async () => {
   });
   expect(response.status).toBe(403);
 });
+
+test('embed proxies same-origin posts upstream', async () => {
+  const request = new NextRequest('http://localhost:3000/api/admin/ingestion/embed', {
+    method: 'POST',
+    headers: {
+      Host: 'localhost:3000',
+      Origin: 'http://localhost:3000',
+      'Sec-Fetch-Site': 'same-origin',
+      cookie: 'tp_access=token.here',
+    },
+  });
+  const response = await POST(request, {
+    params: Promise.resolve({ action: 'embed' }),
+  });
+  expect(response.status).toBe(200);
+  const target = vi.mocked(fetch).mock.calls.at(-1)?.[0] as URL;
+  expect(target.href).toBe('https://api.example/api/v1/admin/ingestion/embed');
+});

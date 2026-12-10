@@ -19,6 +19,7 @@ from app.services.serverless_ingestion import (
     read_status,
     release_lease,
     run_cycle,
+    run_embed_cycle,
 )
 from app.workers.celery_app import create_celery
 
@@ -184,6 +185,29 @@ async def test_admin_endpoints_require_admin_role():
             )
             assert allowed.status_code == 200
             assert allowed.json()["trigger"] == "admin"
+    with patch(
+        "app.api.v1.endpoints.ingestion_ops.run_embed_cycle",
+        new=AsyncMock(
+            return_value={
+                "status": "ok",
+                "trigger": "admin",
+                "stop_reason": "completed",
+                "indexed": 3,
+                "extracted": 1,
+                "mode": "embed",
+                "stages": [{"stage": "index", "documents": 3}],
+                "execution_mode": "serverless",
+            }
+        ),
+    ):
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            embed = await client.post(
+                "/api/v1/admin/ingestion/embed",
+                headers={"Origin": "http://localhost:3000"},
+            )
+            assert embed.status_code == 200
+            assert embed.json()["mode"] == "embed"
+            assert embed.json()["indexed"] == 3
 
 
 def _sessionmaker_stub():
@@ -202,8 +226,8 @@ async def test_read_status_includes_failure_diagnostics():
         eligible_remaining=4,
         pending_downloads=3,
         failed_downloads=2,
-        pending_embeddings=0,
-        quota_paused=False,
+        pending_embeddings=7,
+        quota_paused=True,
         daily_http_requests=50,
         daily_request_limit=50,
         pause_reason=None,
@@ -217,6 +241,14 @@ async def test_read_status_includes_failure_diagnostics():
             "url": "https://bidplus.gem.gov.in/showradocumentPdf/1",
         }
     ]
+    index_samples = [
+        {
+            "reference_number": "GEM/2026/B/2",
+            "error_code": "embedding_rate_limit",
+            "status": "queued",
+            "version_id": "00000000-0000-0000-0000-000000000002",
+        }
+    ]
     session = AsyncMock()
     session.get = AsyncMock(return_value=None)
     with (
@@ -228,6 +260,27 @@ async def test_read_status_includes_failure_diagnostics():
             "app.services.serverless_ingestion.failed_download_samples",
             new=AsyncMock(return_value=samples),
         ),
+        patch(
+            "app.services.serverless_ingestion.queue_counts",
+            new=AsyncMock(
+                return_value={
+                    "pending_downloads": 3,
+                    "failed_downloads": 2,
+                    "pending_extraction": 1,
+                    "failed_extraction": 0,
+                    "pending_index": 7,
+                    "failed_index": 4,
+                }
+            ),
+        ),
+        patch(
+            "app.services.serverless_ingestion.recent_index_error_counts",
+            new=AsyncMock(return_value={"embedding_rate_limit": 4}),
+        ),
+        patch(
+            "app.services.serverless_ingestion.failed_index_samples",
+            new=AsyncMock(return_value=index_samples),
+        ),
     ):
         payload = await read_status(session, serverless_settings(), cache=None)
     assert payload["budget_exhausted"] is True
@@ -235,6 +288,72 @@ async def test_read_status_includes_failure_diagnostics():
     assert payload["failed_samples"] == samples
     assert payload["pending_downloads"] == 3
     assert payload["failed_downloads"] == 2
+    assert payload["pending_extraction"] == 1
+    assert payload["failed_embeddings"] == 4
+    assert payload["recent_index_errors"] == {"embedding_rate_limit": 4}
+    assert payload["failed_index_samples"] == index_samples
+    assert payload["quota_paused"] is True
+
+
+@pytest.mark.asyncio
+async def test_run_embed_cycle_skips_acquire_and_indexes():
+    settings = serverless_settings(
+        serverless_ingestion_time_budget_seconds=90,
+        rag_enabled=True,
+        rag_provider="mock",
+    )
+    index = AsyncMock(side_effect=[True, True, False])
+    extract = AsyncMock(side_effect=[True, False])
+    with (
+        patch("app.services.serverless_ingestion.create_database_engine") as engine_factory,
+        patch(
+            "app.services.serverless_ingestion.acquire_lease",
+            new=AsyncMock(return_value=GeMProgress()),
+        ),
+        patch("app.services.serverless_ingestion.release_lease", new=AsyncMock()),
+        patch(
+            "app.services.serverless_ingestion.queue_counts",
+            new=AsyncMock(
+                return_value={
+                    "pending_downloads": 0,
+                    "failed_downloads": 0,
+                    "pending_extraction": 0,
+                    "failed_extraction": 0,
+                    "pending_index": 1,
+                    "failed_index": 0,
+                }
+            ),
+        ),
+        patch("app.services.serverless_ingestion.coordinate", new=AsyncMock()) as coordinate,
+        patch(
+            "app.services.serverless_ingestion.run_batch", new=AsyncMock(return_value=1)
+        ) as batch,
+        patch("app.services.serverless_ingestion.process_one", new=extract),
+        patch("app.services.serverless_ingestion.process_index", new=index),
+        patch(
+            "app.services.serverless_ingestion.gemini_quota_paused",
+            new=AsyncMock(return_value=False),
+        ),
+        patch("app.core.cache.create_cache") as cache_factory,
+        patch(
+            "app.services.serverless_ingestion.async_sessionmaker",
+            return_value=_sessionmaker_stub(),
+        ),
+    ):
+        cache = AsyncMock()
+        cache.aclose = AsyncMock()
+        cache_factory.return_value = cache
+        engine = AsyncMock()
+        engine.dispose = AsyncMock()
+        engine_factory.return_value = engine
+        result = await run_embed_cycle(settings, trigger="admin")
+    assert result["mode"] == "embed"
+    assert result["acquired"] == 0
+    assert result["extracted"] == 1
+    assert result["indexed"] == 2
+    assert result["stop_reason"] == "completed"
+    coordinate.assert_not_awaited()
+    batch.assert_not_awaited()
 
 
 @pytest.mark.asyncio

@@ -15,7 +15,7 @@ pytestmark = pytest.mark.integration
 
 
 async def test_catalog_scopes_publish_only_authorized_sources(isolated_settings):
-    cfg = config(isolated_settings)
+    cfg = config(isolated_settings, assistant_requests_per_minute=30)
     app = create_app(cfg)
     async with (
         app.router.lifespan_context(app),
@@ -30,11 +30,13 @@ async def test_catalog_scopes_publish_only_authorized_sources(isolated_settings)
         hidden, hidden_document, _, _ = await fixture(app.state.sessions, cfg)
         async with app.state.sessions.begin() as session:
             category = TenderCategory(name="Synthetic laboratory supplies")
-            session.add(category)
+            computers = TenderCategory(name="Personal Computer")
+            session.add_all((category, computers))
             await session.flush()
             first_tender = await session.get(Tender, first)
             first_tender.catalog_visible = True
             first_tender.category_id = category.id
+            (await session.get(Tender, second)).category_id = computers.id
             (await session.get(TenderDocument, document)).assistant_searchable = True
             second_document = await session.scalar(
                 select(TenderDocument).where(TenderDocument.tender_id == second)
@@ -99,13 +101,26 @@ async def test_catalog_scopes_publish_only_authorized_sources(isolated_settings)
             assert all(cite["tender_reference"] and cite["version_number"] for cite in citations)
             assert all(cite["tender_id"] != str(hidden) for cite in citations)
 
-        matched = await owner.post(
-            message_path, json={"question": "Find tenders for water pump", "scope": {"mode": "all"}}
-        )
-        result = json.loads(matched.text.split("event: answer\ndata: ", 1)[1].split("\n", 1)[0])
-        offers = result["answer"]["opportunities"]
-        assert str(first) in {item["id"] for item in offers}
-        assert str(hidden) not in {item["id"] for item in offers}
+        async def catalog_ids(question: str) -> set[str]:
+            matched = await owner.post(
+                message_path, json={"question": question, "scope": {"mode": "all"}}
+            )
+            result = json.loads(matched.text.split("event: answer\ndata: ", 1)[1].split("\n", 1)[0])
+            answer = result["answer"]
+            assert answer["status"] == "answered", answer
+            assert answer["answer"].startswith("These public catalog records"), answer
+            return {item["id"] for item in answer["opportunities"]}
+
+        found = await catalog_ids("Find tenders for water pump")
+        assert str(first) in found
+        assert str(hidden) not in found
+        assert str(first) in await catalog_ids("Tell me tenders related to water pump")
+        supplies = await catalog_ids("Tell me tenders related to laboratory supplies")
+        assert str(first) in supplies
+        assert str(second) not in supplies
+        assert str(first) in await catalog_ids("Tell me tenders related to furniture or water pump")
+        computer_ids = await catalog_ids("Tell me tenders related to Personal Computers")
+        assert computer_ids == {str(second)}
 
         preview = root + f"/sources/{first}/{document}/{version}"
         assert (await owner.get(preview)).json()["items"][0]["page_number"] == 1

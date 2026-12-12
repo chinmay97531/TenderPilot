@@ -3,11 +3,12 @@
 import re
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.assistant.schemas import Answer, CatalogScope, Opportunity
-from app.db.models.tender import Tender, TenderDocument
+from app.db.models.tender import Tender, TenderCategory, TenderDocument
 
 CLOSING = re.compile(
     r"^(?:which|what|find|show(?: me)?)\s+(?:open\s+)?(?:government\s+)?tenders? "
@@ -15,10 +16,65 @@ CLOSING = re.compile(
     re.I,
 )
 FIND = re.compile(
-    r"^(?:find|show(?: me)?)\s+(?:open\s+)?(?:government\s+)?tenders? "
-    r"(?:related to|for) (.{2,120}?)(?: in (.{2,60}?))?[?. ]*$",
+    r"^(?:(?:please|can you)\s+)?"
+    r"(?:tell me(?: about)?|find|show(?: me)?|list|search(?: for)?|get(?: me)?|give me)"
+    r"\s+(?:the\s+)?(?:open\s+)?(?:government\s+)?tenders?"
+    r"\s+(?:related to|relevant to|about|for|on|regarding)"
+    r"\s+(.{2,120}?)(?:\s+in\s+(.{2,60}?))?[?.!\s]*$",
     re.I,
 )
+FILLER = frozenset(
+    {
+        "a",
+        "an",
+        "and",
+        "or",
+        "the",
+        "item",
+        "items",
+        "good",
+        "goods",
+        "product",
+        "products",
+        "supply",
+        "supplies",
+    }
+)
+
+
+def subject_clause(term: str) -> ColumnElement[bool] | None:
+    alternatives: list[ColumnElement[bool]] = []
+    for group in re.split(r"\s+or\s+", term.strip(), flags=re.I):
+        words = [
+            word
+            for word in re.findall(r"[A-Za-z0-9]+", group)
+            if len(word) >= 2 and word.casefold() not in FILLER
+        ]
+        if words:
+            alternatives.append(and_(*[word_clause(word) for word in words]))
+    if not alternatives:
+        return None
+    return or_(*alternatives)
+
+
+def word_clause(word: str) -> ColumnElement[bool]:
+    forms = {word}
+    if len(word) > 4 and word.casefold().endswith("s"):
+        forms.add(word[:-1])
+    columns = (Tender.title, Tender.description, TenderCategory.name)
+    return or_(*[column.icontains(form, autoescape=True) for form in forms for column in columns])
+
+
+def catalog_answer(opportunities: list[Opportunity]) -> Answer:
+    return Answer(
+        answer=(
+            "These public catalog records match your search. Confirm details in the source notice."
+            if opportunities
+            else "No public catalog records matched that search."
+        ),
+        status="answered" if opportunities else "insufficient_evidence",
+        opportunities=opportunities,
+    )
 
 
 async def discover(session: AsyncSession, question: str, scope: CatalogScope) -> Answer | None:
@@ -50,12 +106,11 @@ async def discover(session: AsyncSession, question: str, scope: CatalogScope) ->
         days = 7 if value == "seven" else min(max(1, int(value)), 30)
         query = query.where(Tender.closes_at <= now + timedelta(days=days))
     if find:
-        term = find[1].strip()
-        query = query.where(
-            or_(
-                Tender.title.icontains(term, autoescape=True),
-                Tender.description.icontains(term, autoescape=True),
-            )
+        clause = subject_clause(find[1].strip())
+        if clause is None:
+            return catalog_answer([])
+        query = query.outerjoin(TenderCategory, TenderCategory.id == Tender.category_id).where(
+            clause
         )
         if state := find[2]:
             query = query.where(Tender.state.icontains(state.strip(), autoescape=True))
@@ -71,12 +126,4 @@ async def discover(session: AsyncSession, question: str, scope: CatalogScope) ->
         )
         for row in rows
     ]
-    return Answer(
-        answer=(
-            "These public catalog records match your search. Confirm details in the source notice."
-            if opportunities
-            else "No public catalog records matched that search."
-        ),
-        status="answered" if opportunities else "insufficient_evidence",
-        opportunities=opportunities,
-    )
+    return catalog_answer(opportunities)

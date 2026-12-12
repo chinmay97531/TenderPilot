@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   canStartEmbeddings,
+  geminiEmbedAvailability,
   guidanceForError,
   MAX_SEQUENTIAL_RUNS,
   shouldStopSequentialRuns,
@@ -27,6 +28,7 @@ function status(overrides: Partial<IngestionStatus> = {}): IngestionStatus {
     pending_embeddings: 5,
     failed_embeddings: 0,
     quota_paused: false,
+    embeddings_operator_paused: false,
     daily_http_requests: 0,
     daily_request_limit: 100,
     pause_reason: null,
@@ -42,6 +44,7 @@ describe('ingestion admin helpers', () => {
     expect(guidanceForError('unverified_reference')).toMatch(/linked or observed/i);
     expect(guidanceForError('empty_document')).toMatch(/empty or invalid PDF/i);
     expect(guidanceForError('embedding_rate_limit')).toMatch(/Gemini embedding quota/i);
+    expect(guidanceForError('operator_paused')).toMatch(/conserve Gemini credits/i);
     expect(guidanceForError('mystery_code')).toMatch(/Inspect acquisition logs/i);
   });
 
@@ -53,7 +56,21 @@ describe('ingestion admin helpers', () => {
     expect(canStartEmbeddings(status({ pending_embeddings: 0 }), false)).toBe(false);
     expect(canStartEmbeddings(status({ lease_active: true }), false)).toBe(false);
     expect(canStartEmbeddings(status({ quota_paused: true }), false)).toBe(false);
+    expect(canStartEmbeddings(status({ embeddings_operator_paused: true }), false)).toBe(false);
     expect(canStartEmbeddings(status(), true)).toBe(false);
+  });
+
+  test('labels operator pause separately from provider quota', () => {
+    expect(geminiEmbedAvailability(status())).toBe('Available');
+    expect(geminiEmbedAvailability(status({ embeddings_operator_paused: true }))).toBe(
+      'Operator paused',
+    );
+    expect(geminiEmbedAvailability(status({ quota_paused: true }))).toBe('Provider quota paused');
+    expect(
+      geminiEmbedAvailability(
+        status({ embeddings_operator_paused: true, quota_paused: true }),
+      ),
+    ).toBe('Operator paused');
   });
 
   test('stops sequential runs on budget, empty queue, lease, or no progress', () => {

@@ -12,7 +12,12 @@ from test_integration import isolated_settings as isolated_settings
 from test_retrieval import page, synthetic, version_for
 
 from app.ai.gemini import gemini_model
-from app.ai.gemini_quota import GeminiQuotaTransport
+from app.ai.gemini_quota import (
+    GeminiQuotaTransport,
+    clear_operator_embed_pause,
+    operator_embed_pause_key,
+    set_operator_embed_pause,
+)
 from app.assistant.agent import run
 from app.assistant.evidence import EvidenceScope
 from app.core.config import GEMINI_EMBEDDING_MODEL, GEMINI_GENERATION_MODEL, Settings
@@ -106,6 +111,54 @@ async def test_gemini_embedding_dimensions_modes_and_timeout():
         await GeminiEmbeddings(
             cfg, httpx.MockTransport(lambda _: httpx.Response(200, json={"embeddings": []}))
         ).one("Question")
+
+
+@pytest.mark.asyncio
+async def test_operator_embed_pause_blocks_upstream_without_network(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    calls = 0
+
+    def respond(_):
+        nonlocal calls
+        calls += 1
+        return httpx.Response(200)
+
+    key = SecretStr(uuid4().hex)
+    pause_key = operator_embed_pause_key(key)
+    store: dict[str, str] = {}
+
+    cache = AsyncMock()
+    cache.exists = AsyncMock(side_effect=lambda name: name in store)
+    cache.set = AsyncMock(side_effect=lambda name, value, ex=None: store.__setitem__(name, value))
+    cache.delete = AsyncMock(side_effect=lambda name: 1 if store.pop(name, None) is not None else 0)
+    cache.aclose = AsyncMock()
+    cache.eval = AsyncMock(return_value=2)
+    cache.ttl = AsyncMock(return_value=0)
+
+    monkeypatch.setattr("app.ai.gemini_quota.create_cache", lambda _settings: cache)
+    monkeypatch.setattr(
+        "app.ai.gemini_quota.AsyncHTTPTransport", lambda **_: httpx.MockTransport(respond)
+    )
+    cfg = Settings(
+        _env_file=None,
+        gemini_api_key=key,
+        gemini_requests_per_minute=10,
+        rag_allow_external_private=True,
+    )
+    url = "https://generativelanguage.googleapis.com/v1beta/models/synthetic:embedContent"
+    await set_operator_embed_pause(cache, key)
+    assert pause_key in store
+    async with httpx.AsyncClient(transport=GeminiQuotaTransport(cfg)) as client:
+        result = await client.post(url)
+        assert result.status_code == 429
+        assert result.headers["X-TenderPilot-Limit"] == "operator"
+        assert "operator" in result.json()["error"]["message"].lower()
+    assert calls == 0
+    await clear_operator_embed_pause(cache, key)
+    async with httpx.AsyncClient(transport=GeminiQuotaTransport(cfg)) as client:
+        assert (await client.post(url)).status_code == 200
+    assert calls == 1
 
 
 @pytest.mark.integration

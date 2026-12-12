@@ -39,6 +39,7 @@ export type IngestionStatus = {
   pending_embeddings: number;
   failed_embeddings?: number;
   quota_paused: boolean | null;
+  embeddings_operator_paused?: boolean | null;
   daily_http_requests: number;
   daily_request_limit: number;
   pause_reason: string | null;
@@ -88,14 +89,23 @@ export function guidanceForError(code: string): string {
       return 'Embedding provider rejected the request. Check model and dimension settings.';
     case 'embeddings_disabled':
       return 'RAG embeddings are disabled in configuration.';
+    case 'operator_paused':
+      return 'Embeddings paused to conserve Gemini credits. Resume when ready.';
     default:
       return 'Inspect acquisition logs and retry after the next bounded run.';
   }
 }
 
+export function geminiEmbedAvailability(status: IngestionStatus): string {
+  if (status.embeddings_operator_paused) return 'Operator paused';
+  if (status.quota_paused === null) return 'Unavailable';
+  if (status.quota_paused) return 'Provider quota paused';
+  return 'Available';
+}
+
 export function canStartEmbeddings(status: IngestionStatus | null, running: boolean): boolean {
   if (!status || running || status.lease_active) return false;
-  if (status.quota_paused) return false;
+  if (status.quota_paused || status.embeddings_operator_paused) return false;
   const pendingExtract = status.pending_extraction ?? 0;
   return status.pending_embeddings > 0 || pendingExtract > 0;
 }
@@ -121,7 +131,10 @@ export function shouldStopSequentialRuns(options: {
   return null;
 }
 
-async function ingestionFetch(path: 'status' | 'run' | 'embed', method: 'GET' | 'POST') {
+async function ingestionFetch(
+  path: 'status' | 'run' | 'embed' | 'pause-embeddings' | 'resume-embeddings',
+  method: 'GET' | 'POST',
+) {
   const init: RequestInit = { method, cache: 'no-store' };
   let response = await fetch('/api/admin/ingestion/' + path, init);
   if (response.status === 401 && (await refreshSession())) {
@@ -243,7 +256,9 @@ export function IngestionAdmin() {
       const extracted = countFromRun(body, 'extracted');
       const stop =
         typeof body.stop_reason === 'string' ? body.stop_reason : 'completed';
-      if (stop === 'embedding_rate_limit' || next.quota_paused) {
+      if (stop === 'operator_paused' || next.embeddings_operator_paused) {
+        setMessage(guidanceForError('operator_paused'));
+      } else if (stop === 'embedding_rate_limit' || next.quota_paused) {
         setMessage(
           `Embeddings paused by Gemini quota after indexing ${indexed} document(s). Extracted ${extracted}.`,
         );
@@ -257,6 +272,33 @@ export function IngestionAdmin() {
     } catch (failure) {
       setError(
         failure instanceof AccountError ? failure.message : 'Embeddings cycle failed.',
+      );
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  async function toggleOperatorPause() {
+    if (!status) return;
+    const action = status.embeddings_operator_paused ? 'resume-embeddings' : 'pause-embeddings';
+    setRunning(true);
+    setMessage(null);
+    setError(null);
+    try {
+      const response = await ingestionFetch(action, 'POST');
+      if (!response.ok) throw new AccountError(response.status);
+      const next = await loadStatus();
+      setStatus(next);
+      setMessage(
+        next.embeddings_operator_paused
+          ? guidanceForError('operator_paused')
+          : 'Gemini embeddings resumed. Start embeddings when ready.',
+      );
+    } catch (failure) {
+      setError(
+        failure instanceof AccountError
+          ? failure.message
+          : 'Unable to update Gemini embeddings pause.',
       );
     } finally {
       setRunning(false);
@@ -348,7 +390,8 @@ export function IngestionAdmin() {
     ((status.failed_embeddings ?? 0) > 0 ||
       Object.keys(recentIndexErrors).length > 0 ||
       failedIndexSamples.length > 0 ||
-      status.quota_paused === true);
+      status.quota_paused === true ||
+      status.embeddings_operator_paused === true);
   const rows = status
     ? [
         ['Execution mode', status.execution_mode],
@@ -370,14 +413,7 @@ export function IngestionAdmin() {
           'Requests today (UTC)',
           `${status.daily_http_requests} / ${status.daily_request_limit}`,
         ],
-        [
-          'Gemini quota',
-          status.quota_paused === null
-            ? 'Unavailable'
-            : status.quota_paused
-              ? 'Paused'
-              : 'Available',
-        ],
+        ['Gemini embeddings', geminiEmbedAvailability(status)],
         [
           'Last coordinated',
           status.last_coordinated ? closingDate(status.last_coordinated) : 'None',
@@ -456,6 +492,16 @@ export function IngestionAdmin() {
           >
             {running ? 'Running embeddings…' : 'Start embeddings'}
           </button>
+          <button
+            type="button"
+            className={buttonClass('secondary')}
+            disabled={running || !status}
+            onClick={() => void toggleOperatorPause()}
+          >
+            {status?.embeddings_operator_paused
+              ? 'Resume Gemini embeddings'
+              : 'Pause Gemini embeddings'}
+          </button>
         </div>
         {status?.budget_exhausted && (
           <p role="status">
@@ -463,7 +509,10 @@ export function IngestionAdmin() {
             GEM_APPROVED_REQUESTS_PER_DAY for the demo environment.
           </p>
         )}
-        {status?.quota_paused && (
+        {status?.embeddings_operator_paused && (
+          <p role="status">{guidanceForError('operator_paused')}</p>
+        )}
+        {status?.quota_paused && !status.embeddings_operator_paused && (
           <p role="status">
             Gemini embedding quota paused. Start embeddings again after the provider retry
             window.
@@ -502,7 +551,10 @@ export function IngestionAdmin() {
       {showIndexErrors && (
         <section className="glass space-y-3 p-5" aria-label="Embedding failure breakdown">
           <h2 className="text-xl font-semibold">Embedding failures</h2>
-          {status?.quota_paused && (
+          {status?.embeddings_operator_paused && (
+            <p role="status">{guidanceForError('operator_paused')}</p>
+          )}
+          {status?.quota_paused && !status.embeddings_operator_paused && (
             <p role="status">{guidanceForError('embedding_rate_limit')}</p>
           )}
           {Object.keys(recentIndexErrors).length > 0 ? (

@@ -11,8 +11,14 @@ from uuid import uuid4
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
-from app.ai.gemini_quota import quota_key_prefix
+from app.ai.gemini_quota import (
+    clear_operator_embed_pause,
+    operator_embed_paused,
+    quota_key_prefix,
+    set_operator_embed_pause,
+)
 from app.ai.jobs import process_one as process_analysis
+from app.core.cache import create_cache
 from app.core.config import Settings
 from app.db.models.document import DocumentAcquisition, DocumentVersion
 from app.db.models.retrieval import IndexJob
@@ -380,6 +386,37 @@ async def gemini_quota_paused(settings: Settings, cache: Any | None) -> bool | N
         return None
 
 
+async def embeddings_operator_paused(settings: Settings, cache: Any | None) -> bool | None:
+    if settings.gemini_api_key is None or cache is None:
+        return None
+    try:
+        return await operator_embed_paused(cache, settings.gemini_api_key)
+    except Exception:  # noqa: BLE001 - status should remain available if cache is down
+        return None
+
+
+async def pause_embeddings(settings: Settings) -> dict[str, Any]:
+    if settings.gemini_api_key is None:
+        return {"status": "unavailable", "embeddings_operator_paused": None}
+    cache = create_cache(settings)
+    try:
+        await set_operator_embed_pause(cache, settings.gemini_api_key)
+        return {"status": "paused", "embeddings_operator_paused": True}
+    finally:
+        await cache.aclose()
+
+
+async def resume_embeddings(settings: Settings) -> dict[str, Any]:
+    if settings.gemini_api_key is None:
+        return {"status": "unavailable", "embeddings_operator_paused": None}
+    cache = create_cache(settings)
+    try:
+        await clear_operator_embed_pause(cache, settings.gemini_api_key)
+        return {"status": "resumed", "embeddings_operator_paused": False}
+    finally:
+        await cache.aclose()
+
+
 async def run_embed_cycle(
     settings: Settings,
     *,
@@ -399,8 +436,38 @@ async def run_embed_cycle(
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     lease_until = started + timedelta(seconds=SERVERLESS_LEASE_SECONDS)
     quota_paused: bool | None = None
+    operator_paused: bool | None = None
 
     try:
+        cache = create_cache(settings)
+        try:
+            operator_paused = await embeddings_operator_paused(settings, cache)
+        finally:
+            await cache.aclose()
+        if operator_paused:
+            async with sessions.begin() as session:
+                remaining_queues = await queue_counts(session)
+            finished = datetime.now(UTC)
+            return {
+                "status": "operator_paused",
+                "trigger": trigger,
+                "owner": owner,
+                "started_at": started.isoformat(),
+                "finished_at": finished.isoformat(),
+                "duration_seconds": round((finished - started).total_seconds(), 2),
+                "stop_reason": "operator_paused",
+                "stages": [{"stage": "index", "documents": 0, "status": "operator_paused"}],
+                "acquired": 0,
+                "extracted": 0,
+                "indexed": 0,
+                "analyzed": 0,
+                "remaining": remaining_queues,
+                "quota_paused": None,
+                "embeddings_operator_paused": True,
+                "execution_mode": settings.ingestion_execution_mode,
+                "mode": "embed",
+            }
+
         async with sessions.begin() as session:
             progress = await acquire_lease(session, owner=owner, until=lease_until)
             if progress is None:
@@ -439,14 +506,15 @@ async def run_embed_cycle(
                 else:
                     stages.append({"stage": "index", "documents": 0, "status": "idle"})
 
-            from app.core.cache import create_cache
-
             cache = create_cache(settings)
             try:
                 quota_paused = await gemini_quota_paused(settings, cache)
+                operator_paused = await embeddings_operator_paused(settings, cache)
             finally:
                 await cache.aclose()
-            if quota_paused and stop_reason == "completed":
+            if operator_paused and stop_reason == "completed":
+                stop_reason = "operator_paused"
+            elif quota_paused and stop_reason == "completed":
                 stop_reason = "embedding_rate_limit"
 
         if remaining(deadline) <= RESERVE_SECONDS and stop_reason == "completed":
@@ -471,6 +539,7 @@ async def run_embed_cycle(
             "analyzed": 0,
             "remaining": remaining_queues,
             "quota_paused": quota_paused,
+            "embeddings_operator_paused": operator_paused,
             "execution_mode": settings.ingestion_execution_mode,
             "mode": "embed",
         }
@@ -556,6 +625,7 @@ async def read_status(
         "pending_embeddings": metrics.pending_embeddings,
         "failed_embeddings": queues["failed_index"],
         "quota_paused": metrics.quota_paused,
+        "embeddings_operator_paused": await embeddings_operator_paused(settings, cache),
         "daily_http_requests": metrics.daily_http_requests,
         "daily_request_limit": metrics.daily_request_limit,
         "pause_reason": metrics.pause_reason,

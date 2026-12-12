@@ -31,9 +31,35 @@ _RETRY_IN = re.compile(
 )
 
 
+# Operator pause stays until resume; TTL is a safety net if the key is never cleared.
+OPERATOR_EMBED_PAUSE_SECONDS = 30 * 24 * 60 * 60
+
+
 def quota_key_prefix(key: SecretStr) -> str:
     fingerprint = sha256(key.get_secret_value().encode()).hexdigest()[:20]
     return "tenderpilot:gemini:{" + fingerprint + "}"
+
+
+def operator_embed_pause_key(key: SecretStr) -> str:
+    return quota_key_prefix(key) + ":operator_embed_pause"
+
+
+async def operator_embed_paused(cache: Any, key: SecretStr) -> bool:
+    return bool(await cache.exists(operator_embed_pause_key(key)))
+
+
+async def set_operator_embed_pause(
+    cache: Any, key: SecretStr, *, ttl: int = OPERATOR_EMBED_PAUSE_SECONDS
+) -> None:
+    await cache.set(
+        operator_embed_pause_key(key),
+        "1",
+        ex=max(60, min(ttl, OPERATOR_EMBED_PAUSE_SECONDS)),
+    )
+
+
+async def clear_operator_embed_pause(cache: Any, key: SecretStr) -> bool:
+    return bool(await cache.delete(operator_embed_pause_key(key)))
 
 
 def parse_gemini_retry_seconds(payload: Mapping[str, Any] | None, fallback: int) -> int:
@@ -77,6 +103,23 @@ class GeminiQuotaTransport(AsyncBaseTransport):
     async def handle_async_request(self, request: Request) -> Response:
         if request.url.host != "generativelanguage.googleapis.com" or request.url.scheme != "https":
             raise TransportError("Gemini request host refused")
+        key = self.settings.gemini_api_key
+        assert key is not None
+        try:
+            if await operator_embed_paused(self.cache, key):
+                return Response(
+                    429,
+                    headers={"X-TenderPilot-Limit": "operator"},
+                    json={
+                        "error": {
+                            "code": 429,
+                            "status": "RESOURCE_EXHAUSTED",
+                            "message": "Gemini embeddings paused by operator",
+                        }
+                    },
+                )
+        except RedisError:
+            raise TransportError("Gemini request budget unavailable") from None
         pause = self.prefix + ":quota"
         now = int(time())
         try:

@@ -69,3 +69,23 @@ test('embed proxies same-origin posts upstream', async () => {
   const target = vi.mocked(fetch).mock.calls.at(-1)?.[0] as URL;
   expect(target.href).toBe('https://api.example/api/v1/admin/ingestion/embed');
 });
+
+test('pause and resume embeddings proxy same-origin posts upstream', async () => {
+  for (const action of ['pause-embeddings', 'resume-embeddings'] as const) {
+    const request = new NextRequest(`http://localhost:3000/api/admin/ingestion/${action}`, {
+      method: 'POST',
+      headers: {
+        Host: 'localhost:3000',
+        Origin: 'http://localhost:3000',
+        'Sec-Fetch-Site': 'same-origin',
+        cookie: 'tp_access=token.here',
+      },
+    });
+    const response = await POST(request, {
+      params: Promise.resolve({ action }),
+    });
+    expect(response.status).toBe(200);
+    const target = vi.mocked(fetch).mock.calls.at(-1)?.[0] as URL;
+    expect(target.href).toBe(`https://api.example/api/v1/admin/ingestion/${action}`);
+  }
+});

@@ -6,7 +6,7 @@ export const maxDuration = 300;
 
 type Context = { params: Promise<{ action: string }> };
 const noStore = { 'Cache-Control': 'private, no-store' };
-const actions = new Set(['status', 'run', 'embed']);
+const actions = new Set(['status', 'run', 'embed', 'pause-embeddings', 'resume-embeddings']);
 
 function sameOrigin(origin: string | null, host: string | null) {
   return host !== null && (origin === 'https://' + host || origin === 'http://' + host);
@@ -26,7 +26,13 @@ async function bridge(request: NextRequest, context: Context, method: 'GET' | 'P
   if (method === 'GET' && action !== 'status') {
     return new Response(null, { status: 405, headers: noStore });
   }
-  if (method === 'POST' && action !== 'run' && action !== 'embed') {
+  if (
+    method === 'POST' &&
+    action !== 'run' &&
+    action !== 'embed' &&
+    action !== 'pause-embeddings' &&
+    action !== 'resume-embeddings'
+  ) {
     return new Response(null, { status: 405, headers: noStore });
   }
   if (method === 'POST') {

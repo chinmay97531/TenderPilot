@@ -3,6 +3,7 @@
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
+from uuid import uuid4
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -16,8 +17,10 @@ from app.main import create_app
 from app.services.gem_budget import GeMProgress, locked_state
 from app.services.serverless_ingestion import (
     acquire_lease,
+    pause_embeddings,
     read_status,
     release_lease,
+    resume_embeddings,
     run_cycle,
     run_embed_cycle,
 )
@@ -208,6 +211,28 @@ async def test_admin_endpoints_require_admin_role():
             assert embed.status_code == 200
             assert embed.json()["mode"] == "embed"
             assert embed.json()["indexed"] == 3
+    with patch(
+        "app.api.v1.endpoints.ingestion_ops.pause_embeddings",
+        new=AsyncMock(return_value={"status": "paused", "embeddings_operator_paused": True}),
+    ):
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            paused = await client.post(
+                "/api/v1/admin/ingestion/pause-embeddings",
+                headers={"Origin": "http://localhost:3000"},
+            )
+            assert paused.status_code == 200
+            assert paused.json()["embeddings_operator_paused"] is True
+    with patch(
+        "app.api.v1.endpoints.ingestion_ops.resume_embeddings",
+        new=AsyncMock(return_value={"status": "resumed", "embeddings_operator_paused": False}),
+    ):
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            resumed = await client.post(
+                "/api/v1/admin/ingestion/resume-embeddings",
+                headers={"Origin": "http://localhost:3000"},
+            )
+            assert resumed.status_code == 200
+            assert resumed.json()["embeddings_operator_paused"] is False
 
 
 def _sessionmaker_stub():
@@ -293,6 +318,82 @@ async def test_read_status_includes_failure_diagnostics():
     assert payload["recent_index_errors"] == {"embedding_rate_limit": 4}
     assert payload["failed_index_samples"] == index_samples
     assert payload["quota_paused"] is True
+    assert payload["embeddings_operator_paused"] is None
+
+
+@pytest.mark.asyncio
+async def test_pause_and_resume_embeddings_toggle_operator_flag():
+    key = SecretStr(uuid4().hex)
+    settings = serverless_settings(gemini_api_key=key)
+    store: dict[str, str] = {}
+    cache = AsyncMock()
+    cache.set = AsyncMock(side_effect=lambda name, value, ex=None: store.__setitem__(name, value))
+    cache.delete = AsyncMock(side_effect=lambda name: 1 if store.pop(name, None) is not None else 0)
+    cache.exists = AsyncMock(side_effect=lambda name: name in store)
+    cache.aclose = AsyncMock()
+    with patch("app.services.serverless_ingestion.create_cache", return_value=cache):
+        paused = await pause_embeddings(settings)
+        resumed = await resume_embeddings(settings)
+    assert paused == {"status": "paused", "embeddings_operator_paused": True}
+    assert resumed == {"status": "resumed", "embeddings_operator_paused": False}
+    assert cache.set.await_count == 1
+    assert cache.delete.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_run_embed_cycle_short_circuits_when_operator_paused():
+    settings = serverless_settings(
+        serverless_ingestion_time_budget_seconds=90,
+        rag_enabled=True,
+        rag_provider="mock",
+        gemini_api_key=SecretStr("operator-pause-key"),
+    )
+    with (
+        patch("app.services.serverless_ingestion.create_database_engine") as engine_factory,
+        patch(
+            "app.services.serverless_ingestion.acquire_lease",
+            new=AsyncMock(return_value=GeMProgress()),
+        ) as lease,
+        patch("app.services.serverless_ingestion.release_lease", new=AsyncMock()) as release,
+        patch(
+            "app.services.serverless_ingestion.queue_counts",
+            new=AsyncMock(
+                return_value={
+                    "pending_downloads": 0,
+                    "failed_downloads": 0,
+                    "pending_extraction": 0,
+                    "failed_extraction": 0,
+                    "pending_index": 9,
+                    "failed_index": 0,
+                }
+            ),
+        ),
+        patch("app.services.serverless_ingestion.process_one", new=AsyncMock()) as extract,
+        patch("app.services.serverless_ingestion.process_index", new=AsyncMock()) as index,
+        patch(
+            "app.services.serverless_ingestion.embeddings_operator_paused",
+            new=AsyncMock(return_value=True),
+        ),
+        patch("app.services.serverless_ingestion.create_cache") as cache_factory,
+        patch(
+            "app.services.serverless_ingestion.async_sessionmaker",
+            return_value=_sessionmaker_stub(),
+        ),
+    ):
+        cache = AsyncMock()
+        cache.aclose = AsyncMock()
+        cache_factory.return_value = cache
+        engine = AsyncMock()
+        engine.dispose = AsyncMock()
+        engine_factory.return_value = engine
+        result = await run_embed_cycle(settings, trigger="admin")
+    assert result["stop_reason"] == "operator_paused"
+    assert result["indexed"] == 0
+    assert result["embeddings_operator_paused"] is True
+    lease.assert_not_awaited()
+    release.assert_not_awaited()
+    extract.assert_not_awaited()
+    index.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -334,7 +435,11 @@ async def test_run_embed_cycle_skips_acquire_and_indexes():
             "app.services.serverless_ingestion.gemini_quota_paused",
             new=AsyncMock(return_value=False),
         ),
-        patch("app.core.cache.create_cache") as cache_factory,
+        patch(
+            "app.services.serverless_ingestion.embeddings_operator_paused",
+            new=AsyncMock(return_value=False),
+        ),
+        patch("app.services.serverless_ingestion.create_cache") as cache_factory,
         patch(
             "app.services.serverless_ingestion.async_sessionmaker",
             return_value=_sessionmaker_stub(),

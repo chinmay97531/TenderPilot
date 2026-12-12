@@ -9,7 +9,13 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.accounts.security import CurrentUser, Session, configuration, protect_write
 from app.core.config import Settings
-from app.services.serverless_ingestion import read_status, run_cycle, run_embed_cycle
+from app.services.serverless_ingestion import (
+    pause_embeddings,
+    read_status,
+    resume_embeddings,
+    run_cycle,
+    run_embed_cycle,
+)
 
 router = APIRouter(tags=["ingestion operations"])
 admin_router = APIRouter(
@@ -85,3 +91,19 @@ async def admin_embed(
     if result.get("status") == "lease_conflict":
         raise HTTPException(409, detail=result, headers=NO_STORE)
     return result
+
+
+@admin_router.post("/pause-embeddings")
+async def admin_pause_embeddings(
+    _: Annotated[UUID, Depends(require_admin)],
+    settings: Annotated[Settings, Depends(configuration)],
+) -> dict[str, Any]:
+    return await pause_embeddings(settings)
+
+
+@admin_router.post("/resume-embeddings")
+async def admin_resume_embeddings(
+    _: Annotated[UUID, Depends(require_admin)],
+    settings: Annotated[Settings, Depends(configuration)],
+) -> dict[str, Any]:
+    return await resume_embeddings(settings)

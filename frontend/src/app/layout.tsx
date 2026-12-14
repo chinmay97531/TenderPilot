@@ -37,7 +37,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'TenderPilot',
     description: 'Tender discovery, document intelligence and bid preparation',
-    images: [{ url: '/brand/open-graph.png', width: 1200, height: 630, alt: 'TenderPilot' }],
+    images: [{ url: '/brand/open-graph.png', width: 1200, height: 630, alt: 'TenderPilot India' }],
   },
   description: 'An AI-powered platform for government tender discovery and procurement assistance.',
 };

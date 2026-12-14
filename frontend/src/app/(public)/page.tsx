@@ -5,7 +5,7 @@ import { Suspense } from 'react';
 import { ArrowRight, ChevronDown, ChartNoAxesCombined } from 'lucide-react';
 import { demoDisabled } from '@/lib/development-auth';
 import { buttonClass } from '@/components/ui/button';
-import { BrandLogo } from '@/components/ui/brand-logo';
+import Image from 'next/image';
 import { MarketPanel } from '@/features/tenders/market-panel';
 import { readPulse } from '@/features/tenders/pulse';
 
@@ -122,7 +122,13 @@ export default async function Home() {
         </div>
       </main>
       <footer className="shell flex flex-wrap items-center justify-between gap-4 py-10 text-sm">
-        <BrandLogo size={30} />
+        <Image
+          src="/brand/tenderpilot-india.png"
+          alt="TenderPilot India"
+          width={144}
+          height={144}
+          className="rounded-xl"
+        />
         <p className="text-muted-foreground">Independent platform · No government affiliation</p>
         <Link href="/about">About TenderPilot</Link>
         <Link href="/sign-in">Sign in</Link>

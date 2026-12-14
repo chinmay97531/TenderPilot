@@ -19,7 +19,8 @@ export function BrandLogo({
   return (
     <span
       className={cn(
-        'inline-flex shrink-0 items-center gap-2.5 font-semibold tracking-tight',
+        'inline-flex shrink-0 items-center gap-2 font-bold tracking-tight',
+        theme === 'auto' && 'text-[#0D2945] dark:text-[#F8FAFC]',
         theme === 'dark' && 'text-[#F8FAFC]',
         theme === 'light' && 'text-[#0B1120]',
         className,
@@ -29,10 +30,26 @@ export function BrandLogo({
         src="/brand/logo-mark.svg"
         width={size}
         height={size}
-        alt={wordmark ? '' : 'TenderPilot'}
+        alt={wordmark ? '' : 'TenderPilot India'}
         unoptimized
       />
-      {wordmark && <span>TenderPilot</span>}
+      {wordmark && (
+        <span className="flex flex-col items-center leading-none">
+          TenderPilot
+          <span
+            className={cn(
+              'mt-0.5 text-[0.58em] tracking-[0.2em]',
+              theme === 'dark'
+                ? 'text-[#ff975f]'
+                : theme === 'light'
+                  ? 'text-[#b53e00]'
+                  : 'text-[#b53e00] dark:text-[#ff975f]',
+            )}
+          >
+            INDIA
+          </span>
+        </span>
+      )}
     </span>
   );
 }

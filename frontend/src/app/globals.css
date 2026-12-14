@@ -365,6 +365,8 @@
     transform var(--motion-fast);
 }
 .assistant-launcher {
+  background: white;
+  color: #0d2945;
   position: fixed;
   z-index: 35;
   inset: auto max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) auto;
@@ -485,7 +487,7 @@
   height: 2.2rem;
   border: 1px solid #7d90ee;
   border-radius: 0.75rem;
-  background: linear-gradient(145deg, #2858ce, #6548c0);
+  background: white;
   color: white;
   box-shadow: 0 4px 15px #3746aa40;
 }

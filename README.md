@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="frontend/public/brand/logo.svg" alt="TenderPilot logo" width="220" />
+  <img src="frontend/public/brand/tenderpilot-india.png" alt="TenderPilot India" width="250" />
 </p>
 
 <h1 align="center">TenderPilot</h1>

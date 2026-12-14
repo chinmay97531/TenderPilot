@@ -318,7 +318,9 @@ make scheduler   # when exercising Beat schedules
 - Frontend: http://localhost:3000  
 - API docs: http://localhost:8000/docs  
 
-Visitors land on sign-in; signed-in accounts reach the workspace. Product overview: `/about`. Published tenders: `/tenders`. Assistant: launcher or `/assistant`.
+Visitors can explore the public catalog from `/` without an account. Returning sessions continue to onboarding or the workspace. Use `/sign-in` for direct access. The product guide lives at `/about`, published notices at `/tenders`, and the assistant at `/assistant` or in the floating panel.
+
+The interface defaults to dark mode and remembers light, dark or system preferences. Use Ctrl/⌘ K to search. Dashboard counts link to their catalog filters and use seven calendar days in India, including today. The saved count shows a lower bound when the workspace returns its 20-item limit. [See the design audit and browser captures](docs/evidence/ux/README.md).
 
 Deep setup, local data, and troubleshooting: [docs/development.md](docs/development.md).
 

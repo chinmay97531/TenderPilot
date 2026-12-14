@@ -7,7 +7,7 @@ type Size = 'small' | 'default' | 'large';
 
 const variants: Record<Variant, string> = {
   secondary: 'border-border bg-card text-foreground hover:bg-muted',
-  primary: 'border-transparent bg-primary text-primary-foreground hover:brightness-105',
+  primary: 'border-transparent primary-action text-primary-foreground hover:brightness-105',
   glass: 'border-border bg-card/70 text-foreground hover:bg-muted',
   outline: 'border-border bg-transparent text-foreground hover:bg-muted',
   ghost: 'border-transparent text-foreground hover:bg-muted',

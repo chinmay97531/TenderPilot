@@ -1,6 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { MarketPanel } from '@/features/tenders/market-panel';
+import type { Pulse } from '@/features/tenders/pulse';
+import { Suspense, use, createContext, useContext, useState } from 'react';
 import {
   Bell,
   Bookmark,
@@ -17,6 +19,20 @@ import { closingDate } from '@/features/tenders/catalog';
 import { accountRequest } from './client';
 import Link from 'next/link';
 import type { ProfileView, Tender } from './types';
+
+const PulseContext = createContext<Promise<Pulse> | null>(null);
+export function PulseProvider({
+  value,
+  children,
+}: {
+  value: Promise<Pulse> | null;
+  children: React.ReactNode;
+}) {
+  return <PulseContext.Provider value={value}>{children}</PulseContext.Provider>;
+}
+function WorkspaceMarket({ pulse, saved }: { pulse: Promise<Pulse>; saved: string }) {
+  return <MarketPanel pulse={use(pulse)} saved={saved} />;
+}
 
 export type SavedItem = {
   tender: Tender;
@@ -92,6 +108,7 @@ function TenderLink({ tender, base }: { tender: Tender; base: string }) {
 }
 
 export function WorkspaceHome({ data, demo = false }: { data: DashboardData; demo?: boolean }) {
+  const pulse = useContext(PulseContext);
   const tenderBase = demo ? '/development/tenders/' : '/tenders/';
   const [removed, setRemoved] = useState<string[]>([]);
   const [saving, setSaving] = useState<string>();
@@ -121,248 +138,267 @@ export function WorkspaceHome({ data, demo = false }: { data: DashboardData; dem
     }
   }
   return (
-    <div className="dashboard-grid">
-      <div className="dashboard-lane">
-        <section id="recommended" className="glass workspace-panel dashboard-recommended">
-          <PanelHeading title="Recommended tenders" icon={Sparkles} />
-          <p className="text-sm text-muted-foreground">
-            Matches based on your business profile and tender preferences.
-          </p>
-          {!recommendations.length && (
+    <>
+      {pulse && (
+        <Suspense
+          fallback={
+            <div role="status" className="skeleton min-h-96">
+              <span className="sr-only">Loading market overview</span>
+            </div>
+          }
+        >
+          <WorkspaceMarket
+            pulse={pulse}
+            saved={saved.length + (data.saved.length === 20 ? '+' : '')}
+          />
+        </Suspense>
+      )}
+      <div className="dashboard-grid">
+        <div className="dashboard-lane">
+          <section id="recommended" className="glass workspace-panel dashboard-recommended">
+            <PanelHeading title="Recommended tenders" icon={Sparkles} />
             <p className="text-sm text-muted-foreground">
-              Add categories, locations, or capabilities to see matching public tenders.
+              Matches based on your business profile and tender preferences.
             </p>
-          )}
-          {recommendations.length > 1 && (
-            <label className="dashboard-order">
-              Sort recommendations
-              <select
-                className="control"
-                value={recommendOrder}
-                onChange={(event) => setRecommendOrder(event.target.value)}
-              >
-                <option value="relevance">Relevance</option>
-                <option value="deadline">Closing soon</option>
-              </select>
-            </label>
-          )}
-          <ul className="workspace-rows">
-            {recommendations.map((item) => (
-              <li key={item.tender.id}>
-                <TenderLink tender={item.tender} base={tenderBase} />
-                <ul>
-                  {item.reasons.map((reason) => (
-                    <li className="text-sm" key={reason}>
-                      {reason}
-                    </li>
-                  ))}
-                </ul>
-                <Link
-                  className="text-sm text-primary underline"
-                  href={tenderBase + item.tender.id + '/eligibility'}
+            {!recommendations.length && (
+              <p className="text-sm text-muted-foreground">
+                Add categories, locations, or capabilities to see matching public tenders.
+              </p>
+            )}
+            {recommendations.length > 1 && (
+              <label className="dashboard-order">
+                Sort recommendations
+                <select
+                  className="control"
+                  value={recommendOrder}
+                  onChange={(event) => setRecommendOrder(event.target.value)}
                 >
-                  Review eligibility
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-        <section id="deadlines" className="glass workspace-panel dashboard-deadlines">
-          <PanelHeading title="Upcoming deadlines" icon={CalendarClock} />
-          {!upcoming.length && (
-            <p className="text-sm text-muted-foreground">
-              No upcoming deadlines from your saved tenders.
-            </p>
-          )}
-          <ul className="workspace-rows">
-            {upcoming.map((tender) => (
-              <li key={tender.id}>
-                <TenderLink tender={tender} base={tenderBase} />
-                {tender.closes_at && (
-                  <p className="text-sm text-muted-foreground">{closingDate(tender.closes_at)}</p>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-        <section id="saved-tenders" className="glass workspace-panel dashboard-saved-tenders">
-          <PanelHeading title="Saved tenders" icon={Bookmark} />
-          {!saved.length && (
-            <p className="text-sm text-muted-foreground">No public tenders saved.</p>
-          )}
-          {saved.length > 1 && (
-            <label className="dashboard-order">
-              Sort saved tenders
-              <select
-                className="control"
-                value={ordering}
-                onChange={(event) => setOrdering(event.target.value)}
-              >
-                <option value="saved">Recently saved</option>
-                <option value="deadline">Closing soon</option>
-              </select>
-            </label>
-          )}
-          {saveError && (
-            <p role="alert" className="text-destructive">
-              {saveError}
-            </p>
-          )}
-          <ul className="workspace-rows">
-            {saved.map((item) => (
-              <li key={item.tender.id}>
-                <TenderLink tender={item.tender} base={tenderBase} />
-                <p className="status-pill my-1 capitalize">
-                  {item.tender.status ?? 'Status unavailable'}
-                </p>
-                <p className="text-sm">{eligibilityCopy[item.eligibility]}</p>
-                <p className="text-sm">{preparationCopy[item.preparation]}</p>
-                {!demo && (
-                  <button
-                    type="button"
-                    className="dashboard-link"
-                    disabled={!!saving}
-                    onClick={() => void unsave(item.tender.id)}
+                  <option value="relevance">Relevance</option>
+                  <option value="deadline">Closing soon</option>
+                </select>
+              </label>
+            )}
+            <ul className="workspace-rows">
+              {recommendations.map((item) => (
+                <li key={item.tender.id}>
+                  <TenderLink tender={item.tender} base={tenderBase} />
+                  <ul>
+                    {item.reasons.map((reason) => (
+                      <li className="text-sm" key={reason}>
+                        {reason}
+                      </li>
+                    ))}
+                  </ul>
+                  <Link
+                    className="text-sm text-primary underline"
+                    href={tenderBase + item.tender.id + '/eligibility'}
                   >
-                    {saving === item.tender.id ? 'Removing…' : 'Remove saved tender'}
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-        <section id="bid-preparation" className="glass workspace-panel dashboard-bid-preparation">
-          <PanelHeading title="Preparation" icon={ClipboardCheck} />
-          {!data.preparations.length && (
-            <p className="text-sm text-muted-foreground">No active preparation workspaces.</p>
-          )}
-          <ul className="workspace-rows">
-            {data.preparations.map((item) => (
-              <li key={item.tender_id}>
-                {item.href ? (
+                    Review eligibility
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section id="deadlines" className="glass workspace-panel dashboard-deadlines">
+            <PanelHeading title="Upcoming deadlines" icon={CalendarClock} />
+            {!upcoming.length && (
+              <p className="text-sm text-muted-foreground">
+                No upcoming deadlines from your saved tenders.
+              </p>
+            )}
+            <ul className="workspace-rows">
+              {upcoming.map((tender) => (
+                <li key={tender.id}>
+                  <TenderLink tender={tender} base={tenderBase} />
+                  {tender.closes_at && (
+                    <p className="text-sm text-muted-foreground">{closingDate(tender.closes_at)}</p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section id="saved-tenders" className="glass workspace-panel dashboard-saved-tenders">
+            <PanelHeading title="Saved tenders" icon={Bookmark} />
+            {!saved.length && (
+              <p className="text-sm text-muted-foreground">No public tenders saved.</p>
+            )}
+            {saved.length > 1 && (
+              <label className="dashboard-order">
+                Sort saved tenders
+                <select
+                  className="control"
+                  value={ordering}
+                  onChange={(event) => setOrdering(event.target.value)}
+                >
+                  <option value="saved">Recently saved</option>
+                  <option value="deadline">Closing soon</option>
+                </select>
+              </label>
+            )}
+            {saveError && (
+              <p role="alert" className="text-destructive">
+                {saveError}
+              </p>
+            )}
+            <ul className="workspace-rows">
+              {saved.map((item) => (
+                <li key={item.tender.id}>
+                  <TenderLink tender={item.tender} base={tenderBase} />
+                  <p className="status-pill my-1 capitalize">
+                    {item.tender.status ?? 'Status unavailable'}
+                  </p>
+                  <p className="text-sm">{eligibilityCopy[item.eligibility]}</p>
+                  <p className="text-sm">{preparationCopy[item.preparation]}</p>
+                  {!demo && (
+                    <button
+                      type="button"
+                      className="dashboard-link"
+                      disabled={!!saving}
+                      onClick={() => void unsave(item.tender.id)}
+                    >
+                      {saving === item.tender.id ? 'Removing…' : 'Remove saved tender'}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section id="bid-preparation" className="glass workspace-panel dashboard-bid-preparation">
+            <PanelHeading title="Preparation" icon={ClipboardCheck} />
+            {!data.preparations.length && (
+              <p className="text-sm text-muted-foreground">No active preparation workspaces.</p>
+            )}
+            <ul className="workspace-rows">
+              {data.preparations.map((item) => (
+                <li key={item.tender_id}>
+                  {item.href ? (
+                    <Link
+                      className="text-primary underline"
+                      href={(demo ? tenderBase : '/tenders/') + item.tender_id + '/preparation'}
+                    >
+                      {item.tender_title}
+                    </Link>
+                  ) : (
+                    item.tender_title
+                  )}
+                  <p className="text-sm">
+                    {item.status === 'needs_reconciliation'
+                      ? 'Needs reconciliation'
+                      : 'Active workspace'}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section
+            id="eligibility-assessments"
+            className="glass workspace-panel dashboard-eligibility-assessments"
+          >
+            <PanelHeading title="Eligibility assessments" icon={ShieldCheck} />
+            {!data.assessments.length && (
+              <p className="text-sm text-muted-foreground">No eligibility assessments yet.</p>
+            )}
+            <ul>
+              {data.assessments.map((item) => (
+                <li key={item.assessment_id}>
                   <Link
                     className="text-primary underline"
-                    href={(demo ? tenderBase : '/tenders/') + item.tender_id + '/preparation'}
+                    href={
+                      tenderBase +
+                      item.tender_id +
+                      '/eligibility' +
+                      (demo ? '' : '?assessment=' + item.assessment_id)
+                    }
                   >
                     {item.tender_title}
                   </Link>
-                ) : (
-                  item.tender_title
-                )}
-                <p className="text-sm">
-                  {item.status === 'needs_reconciliation'
-                    ? 'Needs reconciliation'
-                    : 'Active workspace'}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </section>
-        <section
-          id="eligibility-assessments"
-          className="glass workspace-panel dashboard-eligibility-assessments"
-        >
-          <PanelHeading title="Eligibility assessments" icon={ShieldCheck} />
-          {!data.assessments.length && (
-            <p className="text-sm text-muted-foreground">No eligibility assessments yet.</p>
-          )}
-          <ul>
-            {data.assessments.map((item) => (
-              <li key={item.assessment_id}>
-                <Link
-                  className="text-primary underline"
-                  href={
-                    tenderBase +
-                    item.tender_id +
-                    '/eligibility' +
-                    (demo ? '' : '?assessment=' + item.assessment_id)
-                  }
-                >
-                  {item.tender_title}
-                </Link>
-                <p className="text-sm text-muted-foreground">
-                  {item.stale ? 'Needs review' : item.overall.replaceAll('_', ' ')} · {item.gaps}{' '}
-                  {item.gaps === 1 ? 'gap' : 'gaps'}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </section>
-      </div>
-      <div className="dashboard-lane">
-        <section id="profile" className="glass workspace-panel dashboard-profile">
-          <PanelHeading title="Business profile" icon={UserRound} />
-          <p>
-            {data.profile.complete_sections.length} of {data.profile.available_sections} sections
-            contain information.
-          </p>
-          <progress
-            className="onboarding-progress my-3"
-            aria-label="Business profile completion"
-            value={data.profile.complete_sections.length}
-            max={data.profile.available_sections || 1}
-          />
-          {demo && <p>Use fictional business details only.</p>}
-          <Link className="text-primary underline" href="/account/onboarding">
-            {data.profile.data.completed ? 'Edit profile' : 'Continue onboarding'}
-          </Link>
-        </section>
-        <section id="notifications" className="glass workspace-panel dashboard-notifications">
-          <PanelHeading title="Notifications" icon={Bell} />
-          <p className="status-pill mb-2">{data.unread} unread</p>
-          {!data.notices.length && (
-            <p className="text-sm text-muted-foreground">
-              No alerts yet. Save a search or a tender.
-            </p>
-          )}
-          <ul className="workspace-rows">
-            {data.notices.map((notice) => (
-              <li key={notice.id}>
-                <p className="font-medium">{notice.title}</p>
-                <p className="text-sm">{notice.message}</p>
-              </li>
-            ))}
-          </ul>
-          <Link className="text-primary underline" href="/account/notifications">
-            Open notification center
-          </Link>
-        </section>
-        <section id="saved-searches" className="glass workspace-panel dashboard-saved-searches">
-          <PanelHeading title="Saved searches" icon={Search} />
-          {!data.searches.length && (
-            <p className="text-sm text-muted-foreground">
-              Save a keyword or location to watch new public tenders.
-            </p>
-          )}
-          <ul className="workspace-rows">
-            {data.searches.map((search) => (
-              <li key={search.id}>
-                {search.name}
-                {!search.enabled && ' · Disabled'}
-              </li>
-            ))}
-          </ul>
-          <Link className="text-primary underline" href="/account/searches">
-            Manage saved searches
-          </Link>
-        </section>
-        {!demo && (
-          <section id="recently-viewed" className="glass workspace-panel dashboard-recently-viewed">
-            <PanelHeading title="Recently viewed tenders" icon={History} />
-            {data.recently_viewed?.length ? (
-              <ul>
-                {data.recently_viewed.map((tender) => (
-                  <li key={tender.id}>
-                    <TenderLink tender={tender} base={tenderBase} />
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p>No recently viewed tenders.</p>
-            )}
+                  <p className="text-sm text-muted-foreground">
+                    {item.stale ? 'Needs review' : item.overall.replaceAll('_', ' ')} · {item.gaps}{' '}
+                    {item.gaps === 1 ? 'gap' : 'gaps'}
+                  </p>
+                </li>
+              ))}
+            </ul>
           </section>
-        )}
+        </div>
+        <div className="dashboard-lane">
+          <section id="profile" className="glass workspace-panel dashboard-profile">
+            <PanelHeading title="Business profile" icon={UserRound} />
+            <p>
+              {data.profile.complete_sections.length} of {data.profile.available_sections} sections
+              contain information.
+            </p>
+            <progress
+              className="onboarding-progress my-3"
+              aria-label="Business profile completion"
+              value={data.profile.complete_sections.length}
+              max={data.profile.available_sections || 1}
+            />
+            {demo && <p>Use fictional business details only.</p>}
+            <Link className="text-primary underline" href="/account/onboarding">
+              {data.profile.data.completed ? 'Edit profile' : 'Continue onboarding'}
+            </Link>
+          </section>
+          <section id="notifications" className="glass workspace-panel dashboard-notifications">
+            <PanelHeading title="Notifications" icon={Bell} />
+            <p className="status-pill mb-2">{data.unread} unread</p>
+            {!data.notices.length && (
+              <p className="text-sm text-muted-foreground">
+                No alerts yet. Save a search or a tender.
+              </p>
+            )}
+            <ul className="workspace-rows">
+              {data.notices.map((notice) => (
+                <li key={notice.id}>
+                  <p className="font-medium">{notice.title}</p>
+                  <p className="text-sm">{notice.message}</p>
+                </li>
+              ))}
+            </ul>
+            <Link className="text-primary underline" href="/account/notifications">
+              Open notification center
+            </Link>
+          </section>
+          <section id="saved-searches" className="glass workspace-panel dashboard-saved-searches">
+            <PanelHeading title="Saved searches" icon={Search} />
+            {!data.searches.length && (
+              <p className="text-sm text-muted-foreground">
+                Save a keyword or location to watch new public tenders.
+              </p>
+            )}
+            <ul className="workspace-rows">
+              {data.searches.map((search) => (
+                <li key={search.id}>
+                  {search.name}
+                  {!search.enabled && ' · Disabled'}
+                </li>
+              ))}
+            </ul>
+            <Link className="text-primary underline" href="/account/searches">
+              Manage saved searches
+            </Link>
+          </section>
+          {!demo && (
+            <section
+              id="recently-viewed"
+              className="glass workspace-panel dashboard-recently-viewed"
+            >
+              <PanelHeading title="Recently viewed tenders" icon={History} />
+              {data.recently_viewed?.length ? (
+                <ul>
+                  {data.recently_viewed.map((tender) => (
+                    <li key={tender.id}>
+                      <TenderLink tender={tender} base={tenderBase} />
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>No recently viewed tenders.</p>
+              )}
+            </section>
+          )}
+        </div>
       </div>
-    </div>
+    </>
   );
 }

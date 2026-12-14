@@ -53,6 +53,7 @@ export function SiteHeader({ demo = false }: { demo?: boolean }) {
             ) : (
               <>
                 <Dialog
+                  shortcut
                   title="Search tenders"
                   trigger={
                     <>
@@ -76,7 +77,12 @@ export function SiteHeader({ demo = false }: { demo?: boolean }) {
               </>
             )}
           </div>
-          <div className="lg:hidden">
+          <div className="flex items-center gap-2 lg:hidden">
+            {!demo && (
+              <Link href="/sign-in" className="text-sm text-primary">
+                Sign in
+              </Link>
+            )}
             <Dialog
               title="Navigation"
               trigger={

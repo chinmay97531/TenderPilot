@@ -3,7 +3,15 @@
 import { usePathname } from 'next/navigation';
 import { useId, useRef, useState } from 'react';
 import { AssistantMark } from '@/components/ui/brand-logo';
-import { TenderChat } from './chat';
+import dynamic from 'next/dynamic';
+
+const TenderChat = dynamic(() => import('./chat').then((module) => module.TenderChat), {
+  loading: () => (
+    <p className="p-5" role="status">
+      Opening assistant…
+    </p>
+  ),
+});
 
 export function FloatingAssistant() {
   const dialog = useRef<HTMLDialogElement>(null);

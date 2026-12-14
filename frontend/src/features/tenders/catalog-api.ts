@@ -13,6 +13,9 @@ import { createApiClient } from '@/lib/api-client';
 import { parseApiBaseUrl, publicEnv } from '@/lib/env';
 import { overview, tenderDetail, tenderPage } from './catalog';
 
+// Aggregates and detail reads can exceed the default timeout on a busy catalog.
+const catalogTimeout = 15_000;
+
 function catalogClient() {
   const configured = process.env.API_INTERNAL_BASE_URL;
   return createApiClient(configured ? parseApiBaseUrl(configured) : publicEnv.apiBaseUrl);
@@ -20,7 +23,7 @@ function catalogClient() {
 
 // Coalesce identical reads within a render. Each HTTP response remains uncached.
 const getCatalogPage = cache(async (query: string) =>
-  catalogClient()(query ? 'tenders?' + query : 'tenders', tenderPage),
+  catalogClient()(query ? 'tenders?' + query : 'tenders', tenderPage, undefined, catalogTimeout),
 );
 
 export function listTenders(search: URLSearchParams) {
@@ -32,7 +35,12 @@ export function latestObserved() {
 }
 
 export function readTender(id: string) {
-  return catalogClient()('tenders/' + encodeURIComponent(id), tenderDetail);
+  return catalogClient()(
+    'tenders/' + encodeURIComponent(id),
+    tenderDetail,
+    undefined,
+    catalogTimeout,
+  );
 }
 
 export const developmentConnection = cache(async () => {
@@ -71,5 +79,10 @@ export async function readDevelopmentTender(id: string) {
 
 export async function readOverview(development = false) {
   const get = development ? await developmentClient() : catalogClient();
-  return get(development ? 'development/overview' : 'tenders/overview', overview);
+  return get(
+    development ? 'development/overview' : 'tenders/overview',
+    overview,
+    undefined,
+    development ? undefined : catalogTimeout,
+  );
 }

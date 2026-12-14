@@ -7,7 +7,7 @@ import {
   CircleHelp,
   CircleOff,
   ClipboardCheck,
-  MapPin,
+  ChevronDown,
   Sparkles,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -79,122 +79,106 @@ export function TenderEntry({
 }) {
   const remaining = remainingTime(tender);
   const kind = tenderKind(tender);
+  const href = base + '/' + tender.id;
+  const buyer = tender.organization || tender.department || tender.ministry;
+  const urgent = remaining && /hour|^[1-3] days? left/.test(remaining);
   return (
     <li className={cn('tender-entry min-w-0 p-4 sm:p-5', card && 'glass interactive')}>
-      <div
-        className={cn('grid gap-4', !card && 'lg:grid-cols-[minmax(0,1fr)_minmax(13rem,0.55fr)]')}
-      >
-        <div className="min-w-0 space-y-2">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="rounded-md border border-border bg-muted px-2 py-0.5 text-xs font-semibold text-primary">
-              {tender.source_name}
-            </span>
-            <span className="break-words font-mono text-xs text-muted-foreground">
-              {tender.reference_number}
-            </span>
-            {kind && (
-              <span className="text-xs text-muted-foreground">
-                {kind === 'R' ? 'Reverse auction' : 'Bid'}
-              </span>
-            )}
-            {tender.is_boq && <span className="text-xs">BOQ</span>}
-            {tender.is_custom && <span className="text-xs">Custom</span>}
-          </div>
-          <h2 className="text-lg leading-snug font-semibold break-words">
-            <Link href={base + '/' + tender.id} className="hover:text-primary hover:underline">
-              {tender.title}
-              <DetailPending />
-            </Link>
-          </h2>
-          <p className="text-sm text-muted-foreground break-words">
-            {disclosed(
-              [
-                tender.ministry,
-                tender.organization !== tender.ministry ? tender.organization : null,
-                tender.department && tender.department !== tender.organization
-                  ? tender.department
-                  : null,
-              ]
-                .filter(Boolean)
-                .join(' · '),
-            )}
-          </p>
-          <p className="flex items-start gap-1.5 text-sm text-muted-foreground">
-            <MapPin size={15} aria-hidden="true" className="mt-0.5 shrink-0" />
-            {disclosed([tender.city, tender.state].filter(Boolean).join(', '))}
-          </p>
-          {tender.category && <p className="status-pill">{tender.category}</p>}
-        </div>
-        <div className={cn('space-y-3', !card && 'lg:border-l lg:border-border lg:pl-5')}>
-          <TenderStatus status={tender.status} />
-          <div className="flex items-start gap-2 text-sm">
-            <CalendarClock size={17} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
-            <div>
-              <span className="block font-medium">
-                {tender.closes_at ? closingDate(tender.closes_at) : 'Deadline not disclosed'}
-              </span>
-              {remaining && <span className="text-muted-foreground">{remaining}</span>}
-            </div>
-          </div>
-          <dl className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
-            <div>
-              <dt className="text-muted-foreground">Estimated value</dt>
-              <dd className="font-medium">
-                {tender.estimated_value === null ? 'Not disclosed' : money(tender.estimated_value)}
-              </dd>
-            </div>
-            {!compact && (
-              <div>
-                <dt className="text-muted-foreground">EMD</dt>
-                <dd className="font-medium">
-                  {tender.emd === null ? 'Not disclosed' : money(tender.emd)}
-                </dd>
-              </div>
-            )}
-          </dl>
-        </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <TenderStatus status={tender.status} />
+        <span className="text-xs text-muted-foreground">
+          {tender.source_name} {kind === 'R' ? '· Reverse auction' : kind === 'B' ? '· Bid' : ''}
+        </span>
+        {tender.is_boq && <span className="status-pill">BOQ</span>}
+        {tender.is_custom && <span className="status-pill">Custom</span>}
+      </div>
+      <h2 className="mt-3 text-lg leading-snug font-semibold">
+        <Link
+          href={href}
+          title={tender.title}
+          className="line-clamp-2 hover:text-primary hover:underline"
+        >
+          {tender.title}
+          <DetailPending />
+        </Link>
+      </h2>
+      <p className="mt-1 text-sm text-muted-foreground">{buyer || 'Buyer not disclosed'}</p>
+      <div className="my-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+        {tender.estimated_value !== null && <strong>Est. {money(tender.estimated_value)}</strong>}
+        <span className="inline-flex items-center gap-2">
+          <CalendarClock size={16} className="shrink-0 text-primary" aria-hidden />
+          {tender.closes_at
+            ? 'Deadline · ' + closingDate(tender.closes_at)
+            : 'Deadline not disclosed'}
+        </span>
+        {remaining && (
+          <span className={urgent ? 'text-warning' : 'text-muted-foreground'}>{remaining}</span>
+        )}
       </div>
       {!compact && (
-        <div className="mt-3 flex flex-col items-start gap-2 border-t border-border pt-3 text-sm sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-          <p className="text-muted-foreground">
-            {tender.starts_at || tender.starts_on
-              ? 'Starts ' +
-                (tender.starts_at ? closingDate(tender.starts_at) : publishedDate(tender.starts_on))
-              : tender.published_on
-                ? 'Published ' + publishedDate(tender.published_on)
-                : null}
-
-            {tender.quantity !== null && (
-              <span className="block">Quantity {formatQuantity(tender.quantity)}</span>
-            )}
-            {tender.parent_reference && (
-              <span className="block">Parent {tender.parent_reference}</span>
-            )}
-            <a href={tender.official_url} className="block text-primary hover:underline">
-              Official source
-            </a>
-          </p>
-          <Link
-            href={base + '/' + tender.id}
-            aria-label={'View details for ' + tender.title}
-            className="inline-flex min-h-11 items-center font-semibold text-primary hover:underline"
-          >
-            <ArrowUpRight size={16} aria-hidden="true" /> View details <DetailPending />
-          </Link>
-        </div>
-      )}
-      {!compact && base === '/tenders' && (
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <TenderActions tender={tender.id} recordView={false} />
-          <Link className="control" href={'/assistant?tender=' + tender.id}>
-            <Sparkles size={16} aria-hidden="true" /> Ask AI
-          </Link>
-          {tender.status === 'active' && (
-            <Link className="control" href={base + '/' + tender.id + '/eligibility'}>
-              <ClipboardCheck size={16} aria-hidden="true" /> Assess eligibility
+        <>
+          <details className="notice-more">
+            <summary className="flex min-h-10 items-center gap-2 text-sm text-muted-foreground">
+              <ChevronDown size={15} aria-hidden /> {tender.reference_number}
+            </summary>
+            <dl className="my-2 grid gap-2 text-sm">
+              {[
+                ['Ministry', tender.ministry],
+                ['Department', tender.department],
+                ['Category', tender.category],
+                ['Location', [tender.city, tender.state].filter(Boolean).join(', ')],
+                ['Quantity', tender.quantity && formatQuantity(tender.quantity)],
+                ['Deposit (EMD)', tender.emd && money(tender.emd)],
+                ['Published', tender.published_on && publishedDate(tender.published_on)],
+                [
+                  'Starts',
+                  tender.starts_at
+                    ? closingDate(tender.starts_at)
+                    : tender.starts_on && publishedDate(tender.starts_on),
+                ],
+                ['Parent', tender.parent_reference],
+              ].map(
+                ([label, value]) =>
+                  value && (
+                    <div key={label}>
+                      <dt className="text-muted-foreground">{label}</dt>
+                      <dd>{value}</dd>
+                    </div>
+                  ),
+              )}
+            </dl>
+            <div className="flex flex-wrap items-center gap-3 text-sm text-primary">
+              <a className="py-3 hover:underline" href={tender.official_url}>
+                Official source
+              </a>
+              {base === '/tenders' && (
+                <>
+                  <Link className="control" href={'/assistant?tender=' + tender.id}>
+                    <Sparkles size={16} aria-hidden />
+                    Ask AI
+                  </Link>
+                  {tender.status === 'active' && (
+                    <Link className="control" href={href + '/eligibility'}>
+                      <ClipboardCheck size={16} aria-hidden />
+                      Assess eligibility
+                    </Link>
+                  )}
+                </>
+              )}
+            </div>
+          </details>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2 text-sm">
+            {base === '/tenders' && <TenderActions tender={tender.id} recordView={false} />}
+            <Link
+              href={href}
+              aria-label={'View details for ' + tender.title}
+              className="inline-flex min-h-11 items-center gap-1 font-semibold text-primary hover:underline"
+            >
+              View details <ArrowUpRight size={16} aria-hidden />
+              <DetailPending />
             </Link>
-          )}
-        </div>
+          </div>
+        </>
       )}
     </li>
   );

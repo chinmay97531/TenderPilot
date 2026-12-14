@@ -67,6 +67,18 @@ export async function TenderDetails({
   const remaining = remainingTime(tender);
   const flagLabel = (flag: boolean | null) =>
     flag === null ? 'Not disclosed' : flag ? 'Yes' : 'No';
+  const timeline = [
+    ...(tender.published_on ? [['Published', publishedDate(tender.published_on)]] : []),
+    [
+      'Starts',
+      tender.starts_at
+        ? closingDate(tender.starts_at)
+        : tender.starts_on
+          ? publishedDate(tender.starts_on)
+          : 'Not disclosed',
+    ],
+    ['Closes', tender.closes_at ? closingDate(tender.closes_at) : 'Not disclosed'],
+  ];
   const summary = [
     ...(development
       ? [
@@ -79,17 +91,9 @@ export async function TenderDetails({
     ['Ministry', disclosed(tender.ministry)],
     ['Quantity', tender.quantity === null ? 'Not disclosed' : formatQuantity(tender.quantity)],
     ['Parent bid reference', disclosed(tender.parent_reference)],
-    [
-      'Starts',
-      tender.starts_at
-        ? closingDate(tender.starts_at)
-        : tender.starts_on
-          ? publishedDate(tender.starts_on)
-          : 'Not disclosed',
-    ],
     ['Organization', disclosed(tender.organization)],
     ['Department', disclosed(tender.department)],
-    ...(tender.published_on ? [['Published', publishedDate(tender.published_on)]] : []),
+
     ['Location', disclosed([tender.city, tender.state].filter(Boolean).join(', '))],
     ['Category', disclosed(tender.category)],
     ['Tender type', kind === 'R' ? 'Reverse auction' : kind === 'B' ? 'Bid' : 'Not disclosed'],
@@ -128,7 +132,7 @@ export async function TenderDetails({
           </span>
           <TenderStatus status={tender.status} />
         </div>
-        <h1 className="max-w-4xl text-[clamp(1.9rem,4.4vw,2.65rem)] leading-tight font-semibold tracking-tight break-words">
+        <h1 className="max-w-4xl text-[clamp(1.65rem,3vw,2.12rem)] leading-tight font-semibold tracking-tight break-words">
           {tender.title}
         </h1>
         {(tender.organization || tender.department) && (
@@ -138,11 +142,6 @@ export async function TenderDetails({
           </p>
         )}
         <div className="flex flex-wrap items-center gap-2">
-          {tender.closes_at && (
-            <p className="status-pill">
-              <CalendarClock size={14} aria-hidden="true" /> {closingDate(tender.closes_at)}
-            </p>
-          )}
           {!development && (
             <>
               <TenderActions tender={tender.id} />
@@ -153,38 +152,36 @@ export async function TenderDetails({
           )}
         </div>
       </header>
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_17rem]">
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
         <aside
           aria-labelledby="submission"
-          className="glass tender-summary p-4 sm:p-5 xl:sticky xl:top-[4.75rem] xl:col-start-2 xl:row-start-1"
+          className="glass tender-summary p-4 sm:p-5 lg:sticky lg:top-[4.75rem] lg:col-start-2 lg:row-start-1"
         >
           <h2 id="submission" className="flex items-center gap-2 text-lg font-semibold">
             <CalendarClock size={20} className="text-primary" aria-hidden="true" />{' '}
             {kind === 'R' ? 'Auction deadline' : 'Submission'}
           </h2>
           <dl className="mt-4 space-y-3 text-sm">
+            {timeline.map(([label, date]) => (
+              <div key={label} className="timeline">
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd className="font-semibold">{date}</dd>
+                {label === 'Closes' && remaining && <dd className="text-primary">{remaining}</dd>}
+              </div>
+            ))}
+          </dl>
+          <dl className="mt-3 grid grid-cols-2 gap-3 border-t border-border pt-3 text-sm">
             <div>
-              <dt className="text-muted-foreground">Closes</dt>
-              <dd className="mt-1 text-base font-semibold">
-                {tender.closes_at ? closingDate(tender.closes_at) : 'Not disclosed'}
+              <dt className="text-muted-foreground">Estimated value</dt>
+              <dd className="mt-1 font-medium">
+                {tender.estimated_value === null ? 'Not disclosed' : money(tender.estimated_value)}
               </dd>
-              {remaining && <dd className="text-muted-foreground">{remaining}</dd>}
             </div>
-            <div className="grid grid-cols-2 gap-3 border-t border-border pt-3">
-              <div>
-                <dt className="text-muted-foreground">Estimated value</dt>
-                <dd className="mt-1 font-medium">
-                  {tender.estimated_value === null
-                    ? 'Not disclosed'
-                    : money(tender.estimated_value)}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Earnest money deposit</dt>
-                <dd className="mt-1 font-medium">
-                  {tender.emd === null ? 'Not disclosed' : money(tender.emd)}
-                </dd>
-              </div>
+            <div>
+              <dt className="text-muted-foreground">Earnest money deposit</dt>
+              <dd className="mt-1 font-medium">
+                {tender.emd === null ? 'Not disclosed' : money(tender.emd)}
+              </dd>
             </div>
           </dl>
           {demo ? (
@@ -211,7 +208,7 @@ export async function TenderDetails({
           </p>
         </aside>
 
-        <div className="min-w-0 space-y-4 xl:col-start-1 xl:row-start-1">
+        <div className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-1">
           <nav aria-label="On this page" className="glass tender-section-nav flex gap-x-4 px-4">
             {sections
               .filter(([anchor]) => !demo || anchor !== 'insights')
@@ -223,31 +220,59 @@ export async function TenderDetails({
           </nav>
           <section id="overview" className={sectionClass} aria-labelledby="overview-heading">
             <h2 id="overview-heading" className="text-xl font-semibold">
-              {development ? 'Stored tender information' : 'Published tender information'}
+              Tender at a glance
             </h2>
-            {tender.description && (
-              <p className="leading-relaxed text-muted-foreground break-words">
-                {tender.description}
-              </p>
-            )}
-            <dl className="grid gap-4 sm:grid-cols-2">
-              {tender.parent && (
-                <div>
-                  <dt className="text-muted-foreground">Resolved parent bid</dt>
-                  <dd>
-                    <Link className={linkStyle} href={base + '/' + tender.parent.id}>
-                      {tender.parent.reference_number}
-                    </Link>
-                  </dd>
-                </div>
-              )}
-              {summary.map(([label, value]) => (
-                <div key={label}>
-                  <dt className="text-sm text-muted-foreground">{label}</dt>
-                  <dd className="mt-1 font-medium break-words">{value}</dd>
-                </div>
-              ))}
+            <dl className="grid gap-3 text-sm">
+              <div>
+                <dt className="text-muted-foreground">What is required?</dt>
+                <dd className="font-medium">
+                  {tender.category || tender.title}
+                  {tender.quantity !== null && ' · Quantity ' + formatQuantity(tender.quantity)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Who can apply?</dt>
+                <dd>
+                  <a href="#eligibility" className="text-primary underline">
+                    Review eligibility and exemptions
+                  </a>
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">What documents do I need?</dt>
+                <dd>
+                  <a href="#documents" className="text-primary underline">
+                    Check the notice and attachments
+                  </a>
+                </dd>
+              </div>
             </dl>
+            <details className="border-t border-border">
+              <summary className="py-3 font-medium">Full requirements and buyer details</summary>
+              {tender.description && (
+                <p className="leading-relaxed text-muted-foreground break-words">
+                  {tender.description}
+                </p>
+              )}
+              <dl className="grid gap-4 sm:grid-cols-2">
+                {tender.parent && (
+                  <div>
+                    <dt className="text-muted-foreground">Resolved parent bid</dt>
+                    <dd>
+                      <Link className={linkStyle} href={base + '/' + tender.parent.id}>
+                        {tender.parent.reference_number}
+                      </Link>
+                    </dd>
+                  </div>
+                )}
+                {summary.map(([label, value]) => (
+                  <div key={label}>
+                    <dt className="text-sm text-muted-foreground">{label}</dt>
+                    <dd className="mt-1 font-medium break-words">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </details>
           </section>
           {tender.reverse_auctions.length > 0 && (
             <section className={sectionClass}>
@@ -371,6 +396,10 @@ export async function TenderDetails({
               <h2 id="insights-heading" className="flex items-center gap-2 text-xl font-semibold">
                 <Sparkles size={19} className="text-primary" aria-hidden="true" /> AI insights
               </h2>
+              <p className="text-sm text-muted-foreground">
+                AI guidance cannot guarantee eligibility. Verify each requirement in the official
+                notice.
+              </p>
               {development ? (
                 <Link className={linkStyle} href={base + '/' + id.data + '/analysis'}>
                   Open AI tender intelligence

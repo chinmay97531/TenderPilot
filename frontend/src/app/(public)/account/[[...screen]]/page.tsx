@@ -1,4 +1,6 @@
 import { notFound, redirect } from 'next/navigation';
+import { PulseProvider } from '@/features/account/workspace-home';
+import { readPulse } from '@/features/tenders/pulse';
 import { AccountPages } from '@/features/account/account-pages';
 import { authPaths, safeReturn } from '@/features/account/routes';
 import { demoDisabled } from '@/lib/development-auth';
@@ -48,14 +50,16 @@ export default async function AccountPage({
   }
   return (
     <main id="main-content" className="shell py-8">
-      <AccountPages
-        key={screen}
-        screen={screen}
-        demo={demo}
-        next={safeReturn(query.next)}
-        googleFailed={query.google === 'failed'}
-        googleAvatar={typeof query.avatar === 'string' ? query.avatar : undefined}
-      />
+      <PulseProvider value={!demo && screen === 'dashboard' ? readPulse() : null}>
+        <AccountPages
+          key={screen}
+          screen={screen}
+          demo={demo}
+          next={safeReturn(query.next)}
+          googleFailed={query.google === 'failed'}
+          googleAvatar={typeof query.avatar === 'string' ? query.avatar : undefined}
+        />
+      </PulseProvider>
     </main>
   );
 }

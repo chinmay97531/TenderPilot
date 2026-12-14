@@ -23,7 +23,7 @@ import { LoadingState } from '@/components/ui/loading-state';
 import { AccountError, accountRequest } from './client';
 import { authPaths, signInPath } from './routes';
 import { AvatarEditor } from './avatar-editor';
-import { UserAvatar } from './avatar';
+
 import { ContinueSession } from './continue-session';
 import { accountNames, accountTypes, type UserAccount } from './types';
 import { NotificationCenter, SavedSearches } from './alerts-center';
@@ -109,7 +109,7 @@ function AuthForm({
   const email = ['login', 'register', 'forgot'].includes(screen);
   const password = ['login', 'register', 'reset'].includes(screen);
   return (
-    <section className={demo ? 'glass mx-auto max-w-lg space-y-5 p-6 sm:p-8' : 'auth-card'}>
+    <section className={demo ? 'glass mx-auto max-w-lg space-y-5 p-6 sm:p-8' : 'auth-card glass'}>
       <header className="auth-card-heading">
         {!demo && (
           <span className="auth-card-icon">
@@ -490,7 +490,7 @@ function Settings({ user, googleAvatar }: { user: UserAccount; googleAvatar?: st
   );
 }
 
-function Dashboard({ user, demo }: { user: UserAccount; demo: boolean }) {
+function Dashboard({ demo }: { demo: boolean }) {
   const [data, setData] = useState<DashboardData>();
   const [error, setError] = useState('');
   useEffect(() => {
@@ -509,14 +509,7 @@ function Dashboard({ user, demo }: { user: UserAccount; demo: boolean }) {
   return (
     <div className="space-y-5">
       <PageHeading
-        className="glass workspace-welcome"
-        title={
-          <span className="flex flex-wrap items-center gap-2">
-            {!demo && <UserAvatar userId={user.id} name={user.full_name} size="medium" />} Your
-            tender workspace
-          </span>
-        }
-        description={`Welcome, ${user.full_name}. Pick up where you left off.`}
+        title="Dashboard"
         actions={
           <Link
             href={demo ? '/development/tenders' : '/tenders'}
@@ -601,7 +594,7 @@ function PrivateAccount({
       ) : screen === 'searches' ? (
         <SavedSearches />
       ) : (
-        <Dashboard user={user} demo={demo} />
+        <Dashboard demo={demo} />
       )}
     </>
   );

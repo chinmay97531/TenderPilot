@@ -42,7 +42,6 @@ export async function TenderCatalog({
   return (
     <main id="main-content" className="shell space-y-4 pt-6 pb-16">
       <PageHeading
-        className="glass workspace-welcome"
         title={
           demo
             ? 'Synthetic tender catalog'
@@ -55,7 +54,7 @@ export async function TenderCatalog({
             ? 'Search fictional procurement notices for the judge walkthrough.'
             : development
               ? 'Search stored notices by keyword, reference, or deadline.'
-              : 'Search published Indian procurement notices by keyword, reference, or deadline.'
+              : undefined
         }
       />
       <CatalogSearch
@@ -148,7 +147,7 @@ export async function TenderCatalog({
             (result.items.length ? (
               <ul
                 className={
-                  view === 'cards' ? 'catalog-cards grid gap-3' : 'surface divide-y divide-border'
+                  view === 'cards' ? 'catalog-cards grid gap-3' : 'glass divide-y divide-border'
                 }
               >
                 {result.items.map((item) => (

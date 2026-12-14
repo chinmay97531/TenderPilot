@@ -33,7 +33,7 @@ export function ThemeToggle() {
           aria-pressed={mounted && theme === key}
           title={title}
           onClick={() => setTheme(key)}
-          className="grid size-11 place-items-center rounded-lg text-muted-foreground hover:bg-muted aria-pressed:bg-muted aria-pressed:text-primary"
+          className="grid size-9 place-items-center rounded-lg text-muted-foreground hover:bg-muted aria-pressed:bg-muted aria-pressed:text-primary"
         >
           <Icon size={16} aria-hidden="true" />
         </button>

@@ -28,7 +28,7 @@ import type { UserAccount } from '@/features/account/types';
 
 const dashboard = '/account/dashboard';
 const destinations = [
-  { href: dashboard, label: 'Overview', icon: LayoutDashboard },
+  { href: dashboard, label: 'Dashboard', icon: LayoutDashboard },
   { href: '/tenders', label: 'Discover tenders', icon: Compass },
   { href: dashboard + '#recommended', label: 'Recommendations', icon: Sparkles },
   { href: dashboard + '#saved-tenders', label: 'Saved tenders', icon: Bookmark },
@@ -198,6 +198,7 @@ export function WorkspaceChrome({
                   <>
                     <Search size={16} aria-hidden="true" />
                     <span className="sr-only sm:not-sr-only">Search tenders</span>
+                    <kbd className="hidden text-xs lg:inline">⌘ K</kbd>
                   </>
                 }
               >
@@ -213,6 +214,9 @@ export function WorkspaceChrome({
                   <button className="control">Search catalog</button>
                 </form>
               </Dialog>
+              <div className="hidden md:flex">
+                <ThemeToggle />
+              </div>
               <Link
                 href="/account/notifications"
                 className="workspace-icon"
@@ -237,7 +241,9 @@ export function WorkspaceChrome({
                   <Link href="/account/onboarding" className="workspace-nav-link">
                     Business profile
                   </Link>
-                  <ThemeToggle />
+                  <div className="md:hidden">
+                    <ThemeToggle />
+                  </div>
                 </div>
               </details>
             </div>

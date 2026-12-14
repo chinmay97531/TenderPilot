@@ -62,12 +62,12 @@ const catalogSuggestions = [
 ];
 
 const suggested = [
-  'Summarize this tender.',
-  'What are the eligibility requirements?',
-  'What documents do I need?',
+  'Am I eligible for this tender?',
+  'What documents are required?',
+  'What are the important deadlines?',
+  'Explain the technical requirements.',
+  'Can a first-time bidder apply?',
   'How much money is required?',
-  'What are the major risks?',
-  'Can a new business participate?',
 ];
 
 function citationHref(tender: string, citation: Answer['citations'][number]) {
@@ -220,20 +220,25 @@ export function AnswerView({ answer, tender }: { answer: Answer; tender: string 
           ))}
         </ul>
       )}
-      {groups.map(
-        ([label, findings]) =>
-          findings.length > 0 && (
-            <div key={label}>
-              <h3 className="font-medium">{label}</h3>
-              <ul className="list-disc space-y-1 pl-5">
-                {findings.map((finding) => (
-                  <li key={finding.source}>
-                    {finding.text} [{finding.source}]
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ),
+      {groups.some(([, items]) => items.length > 0) && (
+        <details className="answer-details">
+          <summary className="py-2 text-primary">Supporting details</summary>
+          {groups.map(
+            ([label, findings]) =>
+              findings.length > 0 && (
+                <div key={label}>
+                  <h3 className="font-medium">{label}</h3>
+                  <ul className="list-disc space-y-1 pl-5">
+                    {findings.map((finding) => (
+                      <li key={finding.source}>
+                        {finding.text} [{finding.source}]
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ),
+          )}
+        </details>
       )}
       {comparison && (
         <div className="glass-table" tabIndex={0} role="region" aria-label="Evidence comparison">
@@ -908,13 +913,17 @@ export function TenderChat({
                       <AssistantMark size={40} />
                     </span>
                     {name && <p className="assistant-greeting">Hello, {name}.</p>}
-                    <h3>What would you like to explore today?</h3>
-                    <p>
-                      Discover public opportunities, compare tenders, and trace answers to
-                      authorized source documents.
-                    </p>
+                    <h3>
+                      {catalog && activeScope.mode !== 'current'
+                        ? 'Explore opportunities'
+                        : 'Ask about this tender'}
+                    </h3>
+                    <p>Verify AI answers against the source. Eligibility is never guaranteed.</p>
                     <div className="assistant-suggestions">
-                      {(catalog ? catalogSuggestions : suggested).map((item) => (
+                      {(catalog && activeScope.mode !== 'current'
+                        ? catalogSuggestions
+                        : suggested
+                      ).map((item) => (
                         <button
                           type="button"
                           key={item}

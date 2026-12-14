@@ -57,7 +57,7 @@ export function CatalogSearch({
     <form
       action={base}
       method="get"
-      className="glass flex flex-wrap items-center gap-2 p-2"
+      className="catalog-search glass flex flex-wrap items-center gap-2 p-2"
       onSubmit={(event) => {
         event.preventDefault();
         clearTimeout(timeout.current);
@@ -99,8 +99,8 @@ export function CatalogSearch({
           Clear search
         </Link>
       )}
-      <Button type="submit" variant="primary">
-        Search tenders
+      <Button type="submit" variant="primary" aria-label="Search tenders">
+        Search<span className="sr-only sm:not-sr-only"> tenders</span>
       </Button>
       {pending && (
         <span role="status" className="sr-only">

@@ -114,3 +114,7 @@ workflow.
    than silent defects.
 8. Show searchable tenders and document-backed assistant answers for records
    that completed extract/index.
+
+## Frontend refinement
+
+[Codex verification on 14 December 2026](ux/README.md) covers the public entry page, live procurement overview, authenticated workspace, discovery, tender details, assistant and authentication. The screenshots compare the working tree with base revision `4645ecf`. Earlier evidence remains unchanged.

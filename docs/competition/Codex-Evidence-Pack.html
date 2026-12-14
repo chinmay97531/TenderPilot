@@ -23,7 +23,9 @@ ul, ol { padding-left: 1.2rem; }
 </head>
 <body>
 <h1>TenderPilot — Codex Evidence Pack</h1>
-<p><strong>GeeksforGeeks × OpenAI · Build with Codex · Month-long challenge</strong>   <strong>Prepared:</strong> 8 December 2026 (IST)   <strong>Repository revision:</strong> <code>a63f831</code> (main)   <strong>Builder:</strong> Chinmay Mittal · Solo submission</p>
+<p><strong>GeeksforGeeks × OpenAI · Build with Codex · Month-long challenge</strong>   <strong>Original production snapshot</strong> · 8 December 2026 IST · <code>a63f831</code> (main)</p>
+<p><strong>Local verification by Codex</strong> · 15 December 2026 IST · working tree based on <code>a428277</code></p>
+<p><strong>Builder:</strong> Chinmay Mittal · Solo submission</p>
 <table>
 <tr><th>Live product</th><th>URL</th></tr>
 <tr><td>Frontend</td><td>https://tenderpilot-india.vercel.app/</td></tr>
@@ -209,7 +211,21 @@ flowchart LR
 <p><strong>Preparation.</strong> Checklist + evidence register + reconciliation by stable requirement ID across corrigenda (<a href="../architecture/bid-preparation.md">bid-preparation</a>).</p>
 <hr/>
 <h2>12. Testing, evaluation, and benchmarks</h2>
-<p>Summarized in <a href="evaluation.md">evaluation.md</a>. Headline <strong>synthetic</strong> results:</p>
+<h3>Local regression checks · 15 December 2026</h3>
+<p>Codex checked the working tree based on <code>a428277</code>. The GeM backfill test now holds a committed serverless lease across sessions, checks that a competing worker makes no download, and verifies that processing resumes after release. The duplicate-invocation test now uses the isolated database fixture.</p>
+<p>Gemini tests verify that a rate limit schedules a retry without another immediate request, while a rejected request stays terminal. Separate clients distinguish a provider response from a shared Valkey pause and check the remaining retry window.</p>
+<table>
+<tr><th>Local check</th><th>Result</th></tr>
+<tr><td><code>make test</code></td><td>Backend 183 passed, 54 skipped. Frontend 85 passed across 27 files.</td></tr>
+<tr><td><code>make test-integration</code></td><td>234 passed, 3 skipped, 0 failures on disposable PostgreSQL, pgvector and Valkey.</td></tr>
+<tr><td><code>make lint</code></td><td>Ruff, ESLint and formatting passed. All six frontend formatting warnings cleared.</td></tr>
+<tr><td><code>make typecheck</code></td><td>mypy passed for 144 source files. Next.js route types and TypeScript passed.</td></tr>
+<tr><td><code>npm run build</code></td><td>Next.js production build passed.</td></tr>
+<tr><td><code>make build</code></td><td>Docker built the API, worker, scheduler and frontend images.</td></tr>
+</table>
+<p>The integration run includes the offline backend tests. Two live AI checks require explicit opt-in and one demo check requires a dedicated seeded database. The Gemini simulation raised a Pydantic AI deprecation warning about the HTTP client. No external AI calls or deployment were part of this verification.</p>
+<h3>Historical benchmarks</h3>
+<p>Earlier synthetic results from <a href="evaluation.md">evaluation.md</a> remain listed below.</p>
 <table>
 <tr><th>Suite</th><th>Result</th><th>Scope</th></tr>
 <tr><td>Backend offline</td><td>136 passed</td><td>Phase 12</td></tr>

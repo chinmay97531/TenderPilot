@@ -256,10 +256,10 @@ export default async function Ingestion({ searchParams }: PageProps<'/developmen
       {retry === 'resumed' && <p role="status">GeM acquisition resumed.</p>}
       {retry === 'failed' && <p role="alert">The acquisition operation could not be completed.</p>}
       {batch === 'completed' && <p role="status">Bounded ingestion cycle completed.</p>}
-      {batch === 'busy' && (
-        <p role="status">Another ingestion cycle still holds the lease.</p>
+      {batch === 'busy' && <p role="status">Another ingestion cycle still holds the lease.</p>}
+      {batch === 'failed' && (
+        <p role="alert">The bounded ingestion cycle could not be completed.</p>
       )}
-      {batch === 'failed' && <p role="alert">The bounded ingestion cycle could not be completed.</p>}
       <Suspense fallback={<p role="status">Loading acquisition metrics…</p>}>
         <AcquisitionPanel />
       </Suspense>

@@ -1,5 +1,6 @@
 import json
 import os
+from datetime import UTC, datetime, timedelta
 from time import monotonic
 from uuid import uuid4
 
@@ -75,9 +76,17 @@ async def test_sanitized_gemini_failure(status, code):
         _env_file=None, gemini_api_key=SecretStr("fixture-key"), rag_allow_external_private=True
     )
     client = GeminiEmbeddings(cfg, httpx.MockTransport(fail))
+    started = datetime.now(UTC)
     with pytest.raises(EmbeddingError, match=f"^{code}$") as exc:
         await client.one("Synthetic question")
-    assert not exc.value.retryable and calls == 1
+    assert calls == 1
+    if status == 429:
+        pause = timedelta(seconds=cfg.gemini_quota_pause_seconds)
+        assert exc.value.retryable
+        assert started + pause <= exc.value.not_before <= datetime.now(UTC) + pause
+    else:
+        assert not exc.value.retryable
+        assert exc.value.not_before is None
 
 
 async def test_gemini_embedding_dimensions_modes_and_timeout():
@@ -165,6 +174,8 @@ async def test_operator_embed_pause_blocks_upstream_without_network(monkeypatch)
 async def test_gemini_quota_is_shared_and_stops_upstream_calls(isolated_settings, monkeypatch):
     calls = 0
     status = 200
+    # Both clients must reserve against the same minute, even at a clock boundary.
+    monkeypatch.setattr("app.ai.gemini_quota.time", lambda: 120)
 
     def respond(_):
         nonlocal calls
@@ -191,11 +202,15 @@ async def test_gemini_quota_is_shared_and_stops_upstream_calls(isolated_settings
     status = 429
     cfg = cfg.model_copy(update={"gemini_api_key": SecretStr(uuid4().hex)})
     async with httpx.AsyncClient(transport=GeminiQuotaTransport(cfg)) as client:
-        assert (await client.post(url)).status_code == 429
+        upstream = await client.post(url)
+        assert upstream.status_code == 429
+        assert "X-TenderPilot-Limit" not in upstream.headers
+        assert int(upstream.headers["Retry-After"]) == cfg.gemini_quota_pause_seconds
     async with httpx.AsyncClient(transport=GeminiQuotaTransport(cfg)) as client:
         result = await client.post(url)
         assert result.status_code == 429
-        assert "X-TenderPilot-Limit" not in result.headers
+        assert result.headers["X-TenderPilot-Limit"] == "quota"
+        assert 0 < int(result.headers["Retry-After"]) <= cfg.gemini_quota_pause_seconds
     assert calls == 2
 
 

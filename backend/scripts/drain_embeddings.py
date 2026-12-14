@@ -8,7 +8,6 @@ from __future__ import annotations
 import argparse
 import asyncio
 from datetime import UTC, datetime
-from hashlib import sha256
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker
@@ -40,9 +39,10 @@ def settings() -> Settings:
 async def counts(engine) -> dict[str, int]:
     async with engine.connect() as conn:
         row = (
-            await conn.execute(
-                text(
-                    """
+            (
+                await conn.execute(
+                    text(
+                        """
                     select
                       (select count(*) from document_versions where status='completed') as ver_ok,
                       (select count(*) from document_index_jobs j
@@ -62,9 +62,12 @@ async def counts(engine) -> dict[str, int]:
                          join tenders t on t.id=td.tender_id
                          where t.source_key='gem') as embeddings
                     """
+                    )
                 )
             )
-        ).mappings().one()
+            .mappings()
+            .one()
+        )
         return dict(row)
 
 

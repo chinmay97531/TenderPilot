@@ -118,3 +118,7 @@ workflow.
 ## Frontend refinement
 
 [Codex verification on 14 December 2026](ux/README.md) covers the public entry page, live procurement overview, authenticated workspace, discovery, tender details, assistant and authentication. The screenshots compare the working tree with base revision `4645ecf`. Earlier evidence remains unchanged.
+
+## Integration follow-up
+
+On 15 December 2026, Codex verified the working tree based on `a428277`. All four backend issues from the [14 December review](ux/README.md) were resolved, including the missing fixture. The six frontend files passed Prettier. See [Evidence Pack section 12](../competition/evidence-pack.md#12-testing-evaluation-and-benchmarks) for counts, skips and build scope.

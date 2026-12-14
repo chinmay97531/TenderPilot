@@ -1,8 +1,10 @@
 # TenderPilot — Codex Evidence Pack
 
 **GeeksforGeeks × OpenAI · Build with Codex · Month-long challenge**  
-**Prepared:** 8 December 2026 (IST)  
-**Repository revision:** `a63f831` (main)  
+**Original production snapshot** · 8 December 2026 IST · `a63f831` (main)
+
+**Local verification by Codex** · 15 December 2026 IST · working tree based on `a428277`
+
 **Builder:** Chinmay Mittal · Solo submission
 
 | Live product | URL |
@@ -252,7 +254,26 @@ Historical **Cursor** verification (and one citation accessible-name fix) for Ph
 
 ## 12. Testing, evaluation, and benchmarks
 
-Summarized in [evaluation.md](evaluation.md). Headline **synthetic** results:
+### Local regression checks · 15 December 2026
+
+Codex checked the working tree based on `a428277`. The GeM backfill test now holds a committed serverless lease across sessions, checks that a competing worker makes no download, and verifies that processing resumes after release. The duplicate-invocation test now uses the isolated database fixture.
+
+Gemini tests verify that a rate limit schedules a retry without another immediate request, while a rejected request stays terminal. Separate clients distinguish a provider response from a shared Valkey pause and check the remaining retry window.
+
+| Local check | Result |
+| --- | --- |
+| `make test` | Backend 183 passed, 54 skipped. Frontend 85 passed across 27 files. |
+| `make test-integration` | 234 passed, 3 skipped, 0 failures on disposable PostgreSQL, pgvector and Valkey. |
+| `make lint` | Ruff, ESLint and formatting passed. All six frontend formatting warnings cleared. |
+| `make typecheck` | mypy passed for 144 source files. Next.js route types and TypeScript passed. |
+| `npm run build` | Next.js production build passed. |
+| `make build` | Docker built the API, worker, scheduler and frontend images. |
+
+The integration run includes the offline backend tests. Two live AI checks require explicit opt-in and one demo check requires a dedicated seeded database. The Gemini simulation raised a Pydantic AI deprecation warning about the HTTP client. No external AI calls or deployment were part of this verification.
+
+### Historical benchmarks
+
+Earlier synthetic results from [evaluation.md](evaluation.md) remain listed below.
 
 | Suite | Result | Scope |
 | --- | --- | --- |

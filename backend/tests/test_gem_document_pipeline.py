@@ -4,7 +4,7 @@ import httpx
 import pytest
 from botocore.stub import Stubber
 from pdf_fixture import pdf, text_page
-from sqlalchemy import delete, func, select, text, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from test_integration import isolated_settings as isolated_settings
 from test_s3_storage import client, expect_put, get_response, metadata
@@ -19,6 +19,7 @@ from app.repositories.acquisition_metrics import read_acquisition_metrics
 from app.retrieval.jobs import process_index
 from app.services import gem_documents, s3_storage
 from app.services.document_jobs import process_one
+from app.services.serverless_ingestion import acquire_lease, release_lease
 from app.services.source_ingestion import ingest
 
 
@@ -227,14 +228,19 @@ async def test_backfill_resumes_retries_and_honors_source_pause(isolated_setting
             state = await db.get(DocumentAcquisitionState, "gem")
             state.next_request_at = None
             row.available_at = datetime.now(UTC) - timedelta(seconds=1)
-        async with engine.begin() as lock:
-            await lock.scalar(text(gem_documents.LOCK))
-            assert (
-                await gem_documents.run_batch(
-                    engine, settings, transport=httpx.MockTransport(limited)
-                )
-                == 0
+        # Commit the serverless lease so the independent batch session sees it.
+        async with sessions.begin() as db:
+            lease = await acquire_lease(
+                db, owner="serverless", until=datetime.now(UTC) + timedelta(minutes=5)
             )
+            assert lease is not None
+        assert (
+            await gem_documents.run_batch(engine, settings, transport=httpx.MockTransport(limited))
+            == 0
+        )
+        assert requests == [f"/showbidDocument/{number}"]
+        async with sessions.begin() as db:
+            await release_lease(db, owner="serverless")
         assert (
             await gem_documents.run_batch(
                 engine, settings, transport=httpx.MockTransport(lambda _: httpx.Response(403))

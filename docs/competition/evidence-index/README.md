@@ -30,6 +30,7 @@ Maps Evidence Pack claims to repository or live records. Status values:
 | 18 | Historical Cursor Phase 10 verification | Disclosed | Same attribution doc — **organizer confirmation pending** |
 | 19 | Synthetic UI screenshots | Local captures | [screenshots/README.md](../screenshots/README.md) |
 | 20 | Judge nginx rehearsal | Locally verified | [release-verification.md](../release-verification.md) |
+| 21 | Codex regression checks, 15 December 2026, base `a428277` | Locally verified | [Test and build results](../evidence-pack.md#12-testing-evaluation-and-benchmarks) |
 
 ## Contest submission checklist (official)
 

@@ -56,12 +56,7 @@ function PageControl({
   );
 }
 
-export function CatalogPagination({
-  page,
-  pageSize,
-  total,
-  hrefForPage,
-}: CatalogPaginationProps) {
+export function CatalogPagination({ page, pageSize, total, hrefForPage }: CatalogPaginationProps) {
   if (total <= 0) return null;
 
   const pages = totalPages(total, pageSize);
@@ -97,10 +92,7 @@ export function CatalogPagination({
               aria-current={item === page ? 'page' : undefined}
               className={buttonClass(
                 'ghost',
-                cn(
-                  'min-w-11 px-3',
-                  item === page && 'bg-muted font-semibold text-primary',
-                ),
+                cn('min-w-11 px-3', item === page && 'bg-muted font-semibold text-primary'),
               )}
             >
               {format.format(item)}

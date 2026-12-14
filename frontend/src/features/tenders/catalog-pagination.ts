@@ -20,11 +20,7 @@ export function resultRange(
 }
 
 /** Compact page list with ellipses, e.g. `[1, '…', 4, 5, 6, '…', 40]`. */
-export function pageWindow(
-  current: number,
-  pages: number,
-  radius = 2,
-): PageWindowItem[] {
+export function pageWindow(current: number, pages: number, radius = 2): PageWindowItem[] {
   if (pages <= 0) return [1];
   const page = Math.min(Math.max(1, current), pages);
   if (pages <= radius * 2 + 3) {

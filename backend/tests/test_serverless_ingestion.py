@@ -10,6 +10,7 @@ from httpx import ASGITransport, AsyncClient
 from pydantic import SecretStr
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
+from test_integration import isolated_settings as isolated_settings
 
 from app.core.config import Settings
 from app.db.models.document import DocumentAcquisitionState

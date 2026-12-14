@@ -29,10 +29,7 @@ test('status proxies authenticated cookies upstream', async () => {
     params: Promise.resolve({ action: 'status' }),
   });
   expect(response.status).toBe(200);
-  expect(fetch).toHaveBeenCalledWith(
-    expect.any(URL),
-    expect.objectContaining({ method: 'GET' }),
-  );
+  expect(fetch).toHaveBeenCalledWith(expect.any(URL), expect.objectContaining({ method: 'GET' }));
   const target = vi.mocked(fetch).mock.calls[0][0] as URL;
   expect(target.href).toBe('https://api.example/api/v1/admin/ingestion/status');
 });

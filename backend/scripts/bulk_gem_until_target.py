@@ -6,7 +6,6 @@ import argparse
 import json
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 from sqlalchemy import text
@@ -45,9 +44,10 @@ async def counts(retries: int = 5) -> dict[str, int]:
         try:
             async with engine.connect() as conn:
                 row = (
-                    await conn.execute(
-                        text(
-                            """
+                    (
+                        await conn.execute(
+                            text(
+                                """
                             select
                               (select count(*) from tender_documents td
                                  join tenders t on t.id=td.tender_id
@@ -78,9 +78,12 @@ async def counts(retries: int = 5) -> dict[str, int]:
                                  join tenders t on t.id=td.tender_id
                                  where t.source_key='gem') as embeddings
                             """
+                            )
                         )
                     )
-                ).mappings().one()
+                    .mappings()
+                    .one()
+                )
                 return dict(row)
         except Exception as exc:  # noqa: BLE001 - keep bulk runner alive on Neon blips
             last_exc = exc

@@ -181,9 +181,7 @@ export function IngestionAdmin() {
       })
       .catch((failure: unknown) => {
         setError(
-          failure instanceof AccountError
-            ? failure.message
-            : 'Unable to load ingestion status.',
+          failure instanceof AccountError ? failure.message : 'Unable to load ingestion status.',
         );
       });
   }, []);
@@ -223,9 +221,7 @@ export function IngestionAdmin() {
       if (result.leaseConflict) {
         setMessage('Another ingestion cycle still holds the lease.');
       } else {
-        setMessage(
-          `Bounded ingestion cycle completed. Acquired ${result.acquired} document(s).`,
-        );
+        setMessage(`Bounded ingestion cycle completed. Acquired ${result.acquired} document(s).`);
       }
     } catch (failure) {
       setError(
@@ -254,8 +250,7 @@ export function IngestionAdmin() {
       setStatus(next);
       const indexed = countFromRun(body, 'indexed');
       const extracted = countFromRun(body, 'extracted');
-      const stop =
-        typeof body.stop_reason === 'string' ? body.stop_reason : 'completed';
+      const stop = typeof body.stop_reason === 'string' ? body.stop_reason : 'completed';
       if (stop === 'operator_paused' || next.embeddings_operator_paused) {
         setMessage(guidanceForError('operator_paused'));
       } else if (stop === 'embedding_rate_limit' || next.quota_paused) {
@@ -270,9 +265,7 @@ export function IngestionAdmin() {
         );
       }
     } catch (failure) {
-      setError(
-        failure instanceof AccountError ? failure.message : 'Embeddings cycle failed.',
-      );
+      setError(failure instanceof AccountError ? failure.message : 'Embeddings cycle failed.');
     } finally {
       setRunning(false);
     }
@@ -351,9 +344,7 @@ export function IngestionAdmin() {
       }
     } catch (failure) {
       setError(
-        failure instanceof AccountError
-          ? failure.message
-          : 'Sequential ingestion runs failed.',
+        failure instanceof AccountError ? failure.message : 'Sequential ingestion runs failed.',
       );
     } finally {
       setRunning(false);
@@ -409,10 +400,7 @@ export function IngestionAdmin() {
         ['Pending extraction', status.pending_extraction ?? 0],
         ['Pending embeddings', status.pending_embeddings],
         ['Failed embeddings', status.failed_embeddings ?? 0],
-        [
-          'Requests today (UTC)',
-          `${status.daily_http_requests} / ${status.daily_request_limit}`,
-        ],
+        ['Requests today (UTC)', `${status.daily_http_requests} / ${status.daily_request_limit}`],
         ['Gemini embeddings', geminiEmbedAvailability(status)],
         [
           'Last coordinated',
@@ -480,9 +468,7 @@ export function IngestionAdmin() {
             }
             onClick={() => void runUntilDrained()}
           >
-            {running
-              ? 'Draining queue…'
-              : `Run until drained (max ${MAX_SEQUENTIAL_RUNS})`}
+            {running ? 'Draining queue…' : `Run until drained (max ${MAX_SEQUENTIAL_RUNS})`}
           </button>
           <button
             type="button"
@@ -514,8 +500,7 @@ export function IngestionAdmin() {
         )}
         {status?.quota_paused && !status.embeddings_operator_paused && (
           <p role="status">
-            Gemini embedding quota paused. Start embeddings again after the provider retry
-            window.
+            Gemini embedding quota paused. Start embeddings again after the provider retry window.
           </p>
         )}
       </section>

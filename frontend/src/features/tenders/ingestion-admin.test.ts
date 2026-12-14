@@ -50,9 +50,9 @@ describe('ingestion admin helpers', () => {
 
   test('enables embeddings when backlog exists and quota is open', () => {
     expect(canStartEmbeddings(status(), false)).toBe(true);
-    expect(canStartEmbeddings(status({ pending_embeddings: 0, pending_extraction: 2 }), false)).toBe(
-      true,
-    );
+    expect(
+      canStartEmbeddings(status({ pending_embeddings: 0, pending_extraction: 2 }), false),
+    ).toBe(true);
     expect(canStartEmbeddings(status({ pending_embeddings: 0 }), false)).toBe(false);
     expect(canStartEmbeddings(status({ lease_active: true }), false)).toBe(false);
     expect(canStartEmbeddings(status({ quota_paused: true }), false)).toBe(false);
@@ -67,9 +67,7 @@ describe('ingestion admin helpers', () => {
     );
     expect(geminiEmbedAvailability(status({ quota_paused: true }))).toBe('Provider quota paused');
     expect(
-      geminiEmbedAvailability(
-        status({ embeddings_operator_paused: true, quota_paused: true }),
-      ),
+      geminiEmbedAvailability(status({ embeddings_operator_paused: true, quota_paused: true })),
     ).toBe('Operator paused');
   });
 

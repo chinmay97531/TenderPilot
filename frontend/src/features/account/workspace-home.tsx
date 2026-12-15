@@ -62,7 +62,18 @@ export type PreparationItem = {
   status: 'active' | 'needs_reconciliation';
   href: string | null;
 };
+const reviewLabels: Record<string, string> = {
+  experience_exemption: 'Experience exemption documented',
+  turnover_exemption: 'Turnover exemption documented',
+  emd_exemption: 'EMD exemption documented',
+  zero_years: 'Explicit zero-year experience floor',
+  review: 'For further review',
+  missing: 'Missing information or unmet terms',
+};
+
 export type RecommendationItem = {
+  review_signals?: string[];
+  documents?: string[];
   tender: Tender;
   kind: string;
   reasons: string[];
@@ -114,16 +125,21 @@ export function WorkspaceHome({ data, demo = false }: { data: DashboardData; dem
   const [saving, setSaving] = useState<string>();
   const [saveError, setSaveError] = useState('');
   const [ordering, setOrdering] = useState('saved');
+  const [reviewFilter, setReviewFilter] = useState('');
   const [recommendOrder, setRecommendOrder] = useState('relevance');
   const saved = data.saved.filter((item) => !removed.includes(item.tender.id));
   const byDeadline = (left: Tender, right: Tender) =>
     (left.closes_at || '9999').localeCompare(right.closes_at || '9999');
   const upcoming = data.upcoming.filter((item) => !removed.includes(item.id));
   if (ordering === 'deadline') saved.sort((a, b) => byDeadline(a.tender, b.tender));
-  const recommendations =
+  const ordered =
     recommendOrder === 'deadline'
       ? [...data.recommendations].sort((a, b) => byDeadline(a.tender, b.tender))
       : data.recommendations;
+  const recommendations = ordered.filter(
+    (item) => !reviewFilter || item.review_signals?.includes(reviewFilter),
+  );
+  const signals = new Set(ordered.flatMap((item) => item.review_signals ?? []));
 
   async function unsave(id: string) {
     setSaving(id);
@@ -160,7 +176,37 @@ export function WorkspaceHome({ data, demo = false }: { data: DashboardData; dem
             <p className="text-sm text-muted-foreground">
               Matches based on your business profile and tender preferences.
             </p>
-            {!recommendations.length && (
+            {(signals.size > 0 || reviewFilter) && (
+              <>
+                <label className="block text-sm">
+                  Filter this shortlist
+                  <select
+                    className="control block w-full max-w-full"
+                    value={reviewFilter}
+                    onChange={(event) => setReviewFilter(event.target.value)}
+                  >
+                    <option value="">All matches</option>
+                    {Object.entries(reviewLabels)
+                      .filter(([key]) => signals.has(key) || reviewFilter === key)
+                      .map(([key, name]) => (
+                        <option value={key} key={key}>
+                          {name}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <p className="text-sm text-muted-foreground">
+                  Confirm conditions and proof before claiming an exemption. Missing terms remain
+                  unknown.
+                </p>
+                {reviewFilter && (
+                  <p role="status">
+                    {recommendations.length} of {ordered.length} matches
+                  </p>
+                )}
+              </>
+            )}
+            {!ordered.length && (
               <p className="text-sm text-muted-foreground">
                 Add categories, locations, or capabilities to see matching public tenders.
               </p>
@@ -189,6 +235,24 @@ export function WorkspaceHome({ data, demo = false }: { data: DashboardData; dem
                       </li>
                     ))}
                   </ul>
+                  {item.review_signals
+                    ?.filter((key) => key.endsWith('_exemption') || key === 'zero_years')
+                    .map((key) => (
+                      <p className="text-sm font-medium" key={key}>
+                        {reviewLabels[key]}
+                      </p>
+                    ))}
+                  {!!item.documents?.length && (
+                    <details className="text-sm">
+                      <summary className="cursor-pointer">Documents to check</summary>
+                      <ul>
+                        {item.documents.map((doc) => (
+                          <li key={doc}>{doc}</li>
+                        ))}
+                      </ul>
+                      Open the assessment for full requirements and applicability.
+                    </details>
+                  )}
                   <Link
                     className="text-sm text-primary underline"
                     href={tenderBase + item.tender.id + '/eligibility'}

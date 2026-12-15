@@ -1,0 +1,653 @@
+[
+  {
+    "environment": {
+      "tenders": 1000,
+      "visible_tenders": 924,
+      "users": 12,
+      "owner_saved": 120,
+      "owner_initial_notices": 200,
+      "target_chunks": 100,
+      "concurrency": 1,
+      "postgres": "17.12 (Debian 17.12-1.pgdg12+1)",
+      "seeded_db_bytes": 12116495,
+      "migration": "0020_gem_coordination",
+      "python": "3.12.16",
+      "system": "Linux",
+      "architecture": "aarch64"
+    },
+    "workloads": {
+      "catalog_listing": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 6.82,
+          "p95": 7.9
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "catalog_filtered": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 8.52,
+          "p95": 11.69
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "catalog_search": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 12.34,
+          "p95": 16.08
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "catalog_detail": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 13.93,
+          "p95": 74.28
+        },
+        "sql_calls": {
+          "min": 3,
+          "max": 3
+        }
+      },
+      "catalog_overview": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 35.13,
+          "p95": 76.2
+        },
+        "sql_calls": {
+          "min": 7,
+          "max": 7
+        }
+      },
+      "catalog_imported": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 15.76,
+          "p95": 29.38
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "recommendations_cold": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 64.33,
+          "p95": 91.12
+        },
+        "sql_calls": {
+          "min": 15,
+          "max": 15
+        }
+      },
+      "recommendations_warm": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 9.27,
+          "p95": 11.48
+        },
+        "sql_calls": {
+          "min": 5,
+          "max": 5
+        }
+      },
+      "saved_listing": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 24.34,
+          "p95": 78.06
+        },
+        "sql_calls": {
+          "min": 12,
+          "max": 12
+        }
+      },
+      "saved_relevance": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 29.22,
+          "p95": 50.14
+        },
+        "sql_calls": {
+          "min": 12,
+          "max": 12
+        }
+      },
+      "inbox_listing": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 7.88,
+          "p95": 9.97
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "inbox_unread": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 4.74,
+          "p95": 6.49
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "eligibility_public": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 8.8,
+          "p95": 10.57
+        },
+        "sql_calls": {
+          "min": 9,
+          "max": 9
+        }
+      },
+      "eligibility_preview": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 9.38,
+          "p95": 12.84
+        },
+        "sql_calls": {
+          "min": 8,
+          "max": 8
+        }
+      },
+      "preparation_preview": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 8.56,
+          "p95": 22.52
+        },
+        "sql_calls": {
+          "min": 9,
+          "max": 9
+        }
+      },
+      "hybrid_preview": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 8.03,
+          "p95": 11.03
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "alerts_first_dispatch": {
+        "samples": 1,
+        "request_ms": {
+          "single_sample": 807.04
+        },
+        "sql_calls": {
+          "min": 401,
+          "max": 401
+        }
+      },
+      "alerts_next_dispatches": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 745.97,
+          "p95": 2127.38
+        },
+        "sql_calls": {
+          "min": 391,
+          "max": 403
+        }
+      }
+    },
+    "python_peak_rss_bytes": 157810688
+  },
+  {
+    "environment": {
+      "tenders": 10000,
+      "visible_tenders": 9231,
+      "users": 12,
+      "owner_saved": 120,
+      "owner_initial_notices": 200,
+      "target_chunks": 100,
+      "concurrency": 1,
+      "postgres": "17.12 (Debian 17.12-1.pgdg12+1)",
+      "seeded_db_bytes": 24732175,
+      "migration": "0020_gem_coordination",
+      "python": "3.12.16",
+      "system": "Linux",
+      "architecture": "aarch64"
+    },
+    "workloads": {
+      "catalog_listing": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 15.16,
+          "p95": 25.6
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "catalog_filtered": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 36.86,
+          "p95": 46.88
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "catalog_search": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 36.66,
+          "p95": 51.31
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "catalog_detail": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 11.77,
+          "p95": 16.05
+        },
+        "sql_calls": {
+          "min": 3,
+          "max": 3
+        }
+      },
+      "catalog_overview": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 123.94,
+          "p95": 184.3
+        },
+        "sql_calls": {
+          "min": 7,
+          "max": 7
+        }
+      },
+      "catalog_imported": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 54.14,
+          "p95": 78.22
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "recommendations_cold": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 124.15,
+          "p95": 386.43
+        },
+        "sql_calls": {
+          "min": 12,
+          "max": 12
+        }
+      },
+      "recommendations_warm": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 16.31,
+          "p95": 21.05
+        },
+        "sql_calls": {
+          "min": 5,
+          "max": 5
+        }
+      },
+      "saved_listing": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 33.03,
+          "p95": 37.59
+        },
+        "sql_calls": {
+          "min": 12,
+          "max": 12
+        }
+      },
+      "saved_relevance": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 46.97,
+          "p95": 91.33
+        },
+        "sql_calls": {
+          "min": 12,
+          "max": 12
+        }
+      },
+      "inbox_listing": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 13.67,
+          "p95": 37.78
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "inbox_unread": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 10.73,
+          "p95": 41.7
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "eligibility_public": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 17.7,
+          "p95": 27.54
+        },
+        "sql_calls": {
+          "min": 9,
+          "max": 9
+        }
+      },
+      "eligibility_preview": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 15.6,
+          "p95": 24.54
+        },
+        "sql_calls": {
+          "min": 8,
+          "max": 8
+        }
+      },
+      "preparation_preview": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 11.41,
+          "p95": 15.65
+        },
+        "sql_calls": {
+          "min": 9,
+          "max": 9
+        }
+      },
+      "hybrid_preview": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 7.8,
+          "p95": 10.04
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "alerts_first_dispatch": {
+        "samples": 1,
+        "request_ms": {
+          "single_sample": 965.89
+        },
+        "sql_calls": {
+          "min": 391,
+          "max": 391
+        }
+      },
+      "alerts_next_dispatches": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 1105.0,
+          "p95": 5329.52
+        },
+        "sql_calls": {
+          "min": 380,
+          "max": 392
+        }
+      }
+    },
+    "python_peak_rss_bytes": 156987392
+  },
+  {
+    "environment": {
+      "tenders": 50000,
+      "visible_tenders": 46154,
+      "users": 12,
+      "owner_saved": 120,
+      "owner_initial_notices": 200,
+      "target_chunks": 100,
+      "concurrency": 1,
+      "postgres": "17.12 (Debian 17.12-1.pgdg12+1)",
+      "seeded_db_bytes": 72909327,
+      "migration": "0020_gem_coordination",
+      "python": "3.12.16",
+      "system": "Linux",
+      "architecture": "aarch64"
+    },
+    "workloads": {
+      "catalog_listing": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 24.5,
+          "p95": 31.43
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "catalog_filtered": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 41.15,
+          "p95": 80.72
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "catalog_search": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 102.75,
+          "p95": 128.61
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "catalog_detail": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 3.81,
+          "p95": 4.41
+        },
+        "sql_calls": {
+          "min": 3,
+          "max": 3
+        }
+      },
+      "catalog_overview": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 146.46,
+          "p95": 194.19
+        },
+        "sql_calls": {
+          "min": 7,
+          "max": 7
+        }
+      },
+      "catalog_imported": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 56.33,
+          "p95": 760.92
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "recommendations_cold": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 136.83,
+          "p95": 754.09
+        },
+        "sql_calls": {
+          "min": 12,
+          "max": 12
+        }
+      },
+      "recommendations_warm": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 12.7,
+          "p95": 41.37
+        },
+        "sql_calls": {
+          "min": 5,
+          "max": 5
+        }
+      },
+      "saved_listing": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 38.96,
+          "p95": 157.89
+        },
+        "sql_calls": {
+          "min": 12,
+          "max": 12
+        }
+      },
+      "saved_relevance": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 45.03,
+          "p95": 265.63
+        },
+        "sql_calls": {
+          "min": 12,
+          "max": 12
+        }
+      },
+      "inbox_listing": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 12.8,
+          "p95": 52.7
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "inbox_unread": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 11.15,
+          "p95": 44.01
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "eligibility_public": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 15.58,
+          "p95": 21.37
+        },
+        "sql_calls": {
+          "min": 9,
+          "max": 9
+        }
+      },
+      "eligibility_preview": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 10.78,
+          "p95": 19.8
+        },
+        "sql_calls": {
+          "min": 8,
+          "max": 8
+        }
+      },
+      "preparation_preview": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 9.82,
+          "p95": 14.9
+        },
+        "sql_calls": {
+          "min": 9,
+          "max": 9
+        }
+      },
+      "hybrid_preview": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 6.85,
+          "p95": 30.06
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "alerts_first_dispatch": {
+        "samples": 1,
+        "request_ms": {
+          "single_sample": 5537.51
+        },
+        "sql_calls": {
+          "min": 379,
+          "max": 379
+        }
+      },
+      "alerts_next_dispatches": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 4841.85,
+          "p95": 12010.74
+        },
+        "sql_calls": {
+          "min": 380,
+          "max": 395
+        }
+      }
+    },
+    "python_peak_rss_bytes": 157077504
+  }
+]

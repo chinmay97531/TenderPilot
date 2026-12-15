@@ -1,4 +1,5 @@
 import { CalendarClock, FileText, Landmark, Sparkles } from 'lucide-react';
+import { BidderGlossary } from '@/features/account/bidder-guide';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
@@ -290,7 +291,7 @@ export async function TenderDetails({
           )}
           <section id="eligibility" className={sectionClass} aria-labelledby="eligibility-heading">
             <h2 id="eligibility-heading" className="text-xl font-semibold">
-              Eligibility and bid requirements
+              Can I bid for this tender?
             </h2>
             {!development && (
               <div className="flex flex-wrap gap-3">
@@ -307,6 +308,7 @@ export async function TenderDetails({
                 ? 'Review fictional bid terms and assess the supplied bidder profile against reviewed PDF evidence.'
                 : 'Review eligibility, required documents, technical specifications, and bid terms in the official notice and its amendments.'}
             </p>
+            <BidderGlossary />
             <a href="#documents" className={linkStyle}>
               Review published documents
             </a>

@@ -1,6 +1,7 @@
 """Durable, authorization-gated GeM PDF acquisition ahead of extraction and indexing."""
 
 import asyncio
+import random
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -237,7 +238,8 @@ async def finish(
         job.status = "queued"
         job.attempts -= 1
         return
-    delay = timedelta(seconds=min(3600, 30 * 2 ** (claim.attempts - 1)))
+    base = 30 * 2 ** (claim.attempts - 1)
+    delay = timedelta(seconds=min(3600, base + random.uniform(0, base / 4)))
     retry_at = retry_deadline(error.retry_after) if isinstance(error, ProbeError) else None
     if error.code == "rate_limited" or retry_at:
         state.next_request_at = max(state.next_request_at or now, retry_at or now + delay)

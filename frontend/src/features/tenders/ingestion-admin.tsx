@@ -30,6 +30,13 @@ export type IngestionStatus = {
   lease_active: boolean;
   lease_owner: string | null;
   lease_until: string | null;
+  listing_history?: Array<{
+    created_at: string;
+    finished_at: string | null;
+    status: string;
+    records_seen: number;
+    records_failed: number;
+  }>;
   last_run: Record<string, unknown> | null;
   last_coordinated: string | null;
   remaining_documents: number;
@@ -441,6 +448,22 @@ export function IngestionAdmin() {
           </dl>
         ) : (
           <p>Loading status…</p>
+        )}
+        {status?.listing_history && (
+          <details>
+            <summary className="cursor-pointer">Recent GeM listing jobs</summary>
+            {status.listing_history.length === 0 && <p>No listing jobs recorded.</p>}
+            <ol>
+              {status.listing_history.map((job, index) => (
+                <li key={job.created_at + index} className="py-1 text-sm">
+                  {closingDate(job.created_at)} ·{' '}
+                  {job.status === 'succeeded' && job.records_failed > 0 ? 'partial' : job.status} ·{' '}
+                  {job.records_seen} seen · {job.records_failed} failed
+                  {job.finished_at && <> · finished {closingDate(job.finished_at)}</>}
+                </li>
+              ))}
+            </ol>
+          </details>
         )}
         {delta && (
           <p aria-live="polite">

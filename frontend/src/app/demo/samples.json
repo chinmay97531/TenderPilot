@@ -1,0 +1,376 @@
+{
+  "personas": [
+    {
+      "title": "First-time bidder",
+      "details": "GST status unknown · Deposit budget unknown"
+    },
+    {
+      "title": "Established MSME",
+      "details": "GST and current Udyam proof · ₹30,000 budget"
+    },
+    {
+      "title": "Startup with limited experience",
+      "details": "GST registered · No Udyam registration · ₹20,000 budget"
+    }
+  ],
+  "tenders": [
+    {
+      "title": "Water pump kits",
+      "pages": [
+        [
+          "SYNTHETIC NOTICE: WATER PUMP KITS",
+          "Bidders must hold an active GST registration and include the GST certificate.",
+          "Deliver the synthetic water pump kits within 30 days of award."
+        ],
+        [
+          "EARNEST MONEY DEPOSIT AND EXEMPTION",
+          "A submission requires INR 50,000 as earnest money deposit.",
+          "Eligible MSE bidders may claim EMD exemption if current Udyam proof is supplied."
+        ],
+        [
+          "SYNTHETIC CORRIGENDUM 01: REUSABLE PACKAGING",
+          "Bidders must include a signed reusable-packaging declaration with their bid."
+        ]
+      ],
+      "before": [
+        {
+          "overall": "more_information_required",
+          "findings": [
+            {
+              "title": "GST registration",
+              "status": "information_required",
+              "action": "Update the relevant declaration in your business profile.",
+              "explanation": "Add the applicable registration to the profile.",
+              "page": 1
+            },
+            {
+              "title": "Earnest money deposit",
+              "status": "conditional",
+              "action": "Verify the cited condition and provide supporting evidence.",
+              "explanation": "Verify all conditions and proof before relying on this exemption.",
+              "page": 2
+            }
+          ],
+          "tasks": [
+            "GST registration certificate",
+            "Confirm ₹50,000 deposit or verify exemption with current Udyam proof"
+          ]
+        },
+        {
+          "overall": "potentially_eligible",
+          "findings": [
+            {
+              "title": "GST registration",
+              "status": "satisfied",
+              "action": "Check and prepare the evidence named in the tender.",
+              "explanation": "Declared available.",
+              "page": 1
+            },
+            {
+              "title": "Earnest money deposit",
+              "status": "exempted",
+              "action": "Keep the cited exemption and any required proof ready.",
+              "explanation": "The cited exemption applies on the available self-declared evidence.",
+              "page": 2
+            }
+          ],
+          "tasks": ["GST registration certificate", "Current Udyam proof for the EMD exemption"]
+        },
+        {
+          "overall": "requirements_not_met",
+          "findings": [
+            {
+              "title": "GST registration",
+              "status": "satisfied",
+              "action": "Check and prepare the evidence named in the tender.",
+              "explanation": "Declared available.",
+              "page": 1
+            },
+            {
+              "title": "Earnest money deposit",
+              "status": "not_satisfied",
+              "action": "Review the stated threshold before deciding whether to apply.",
+              "explanation": "The declared value does not satisfy the reviewed comparison.",
+              "page": 2
+            }
+          ],
+          "tasks": ["GST registration certificate", "Arrange ₹50,000 deposit"]
+        }
+      ],
+      "after": [
+        {
+          "overall": "manual_review_required",
+          "findings": [
+            {
+              "title": "GST registration",
+              "status": "information_required",
+              "action": "Update the relevant declaration in your business profile.",
+              "explanation": "Add the applicable registration to the profile.",
+              "page": 1
+            },
+            {
+              "title": "Earnest money deposit",
+              "status": "conditional",
+              "action": "Verify the cited condition and provide supporting evidence.",
+              "explanation": "Verify all conditions and proof before relying on this exemption.",
+              "page": 2
+            },
+            {
+              "title": "Reusable-packaging declaration",
+              "status": "manual_review_required",
+              "action": "Compare the source clause and your supporting documents manually.",
+              "explanation": "The source does not support a reliable automatic comparison.",
+              "page": 1
+            }
+          ],
+          "tasks": [
+            "GST registration certificate",
+            "Signed reusable-packaging declaration",
+            "Confirm ₹50,000 deposit or verify exemption with current Udyam proof"
+          ]
+        },
+        {
+          "overall": "manual_review_required",
+          "findings": [
+            {
+              "title": "GST registration",
+              "status": "satisfied",
+              "action": "Check and prepare the evidence named in the tender.",
+              "explanation": "Declared available.",
+              "page": 1
+            },
+            {
+              "title": "Earnest money deposit",
+              "status": "exempted",
+              "action": "Keep the cited exemption and any required proof ready.",
+              "explanation": "The cited exemption applies on the available self-declared evidence.",
+              "page": 2
+            },
+            {
+              "title": "Reusable-packaging declaration",
+              "status": "manual_review_required",
+              "action": "Compare the source clause and your supporting documents manually.",
+              "explanation": "The source does not support a reliable automatic comparison.",
+              "page": 1
+            }
+          ],
+          "tasks": [
+            "GST registration certificate",
+            "Signed reusable-packaging declaration",
+            "Current Udyam proof for the EMD exemption"
+          ]
+        },
+        {
+          "overall": "requirements_not_met",
+          "findings": [
+            {
+              "title": "GST registration",
+              "status": "satisfied",
+              "action": "Check and prepare the evidence named in the tender.",
+              "explanation": "Declared available.",
+              "page": 1
+            },
+            {
+              "title": "Earnest money deposit",
+              "status": "not_satisfied",
+              "action": "Review the stated threshold before deciding whether to apply.",
+              "explanation": "The declared value does not satisfy the reviewed comparison.",
+              "page": 2
+            },
+            {
+              "title": "Reusable-packaging declaration",
+              "status": "manual_review_required",
+              "action": "Compare the source clause and your supporting documents manually.",
+              "explanation": "The source does not support a reliable automatic comparison.",
+              "page": 1
+            }
+          ],
+          "tasks": [
+            "GST registration certificate",
+            "Signed reusable-packaging declaration",
+            "Arrange ₹50,000 deposit"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Water pump kits · School lot",
+      "pages": [
+        [
+          "SYNTHETIC NOTICE: WATER PUMP KITS · SCHOOL LOT",
+          "Bidders must hold an active GST registration and include the GST certificate.",
+          "Deliver the synthetic water pump kits within 30 days of award."
+        ],
+        [
+          "EARNEST MONEY DEPOSIT AND EXEMPTION",
+          "A submission requires INR 15,000 as earnest money deposit.",
+          "Eligible MSE bidders may claim EMD exemption if current Udyam proof is supplied."
+        ],
+        [
+          "SYNTHETIC CORRIGENDUM 01: REUSABLE PACKAGING",
+          "Bidders must include a signed reusable-packaging declaration with their bid."
+        ]
+      ],
+      "before": [
+        {
+          "overall": "more_information_required",
+          "findings": [
+            {
+              "title": "GST registration",
+              "status": "information_required",
+              "action": "Update the relevant declaration in your business profile.",
+              "explanation": "Add the applicable registration to the profile.",
+              "page": 1
+            },
+            {
+              "title": "Earnest money deposit",
+              "status": "conditional",
+              "action": "Verify the cited condition and provide supporting evidence.",
+              "explanation": "Verify all conditions and proof before relying on this exemption.",
+              "page": 2
+            }
+          ],
+          "tasks": [
+            "GST registration certificate",
+            "Confirm ₹15,000 deposit or verify exemption with current Udyam proof"
+          ]
+        },
+        {
+          "overall": "potentially_eligible",
+          "findings": [
+            {
+              "title": "GST registration",
+              "status": "satisfied",
+              "action": "Check and prepare the evidence named in the tender.",
+              "explanation": "Declared available.",
+              "page": 1
+            },
+            {
+              "title": "Earnest money deposit",
+              "status": "satisfied",
+              "action": "Check and prepare the evidence named in the tender.",
+              "explanation": "The declared value satisfies the reviewed comparison.",
+              "page": 2
+            }
+          ],
+          "tasks": ["GST registration certificate", "Arrange ₹15,000 deposit"]
+        },
+        {
+          "overall": "potentially_eligible",
+          "findings": [
+            {
+              "title": "GST registration",
+              "status": "satisfied",
+              "action": "Check and prepare the evidence named in the tender.",
+              "explanation": "Declared available.",
+              "page": 1
+            },
+            {
+              "title": "Earnest money deposit",
+              "status": "satisfied",
+              "action": "Check and prepare the evidence named in the tender.",
+              "explanation": "The declared value satisfies the reviewed comparison.",
+              "page": 2
+            }
+          ],
+          "tasks": ["GST registration certificate", "Arrange ₹15,000 deposit"]
+        }
+      ],
+      "after": [
+        {
+          "overall": "manual_review_required",
+          "findings": [
+            {
+              "title": "GST registration",
+              "status": "information_required",
+              "action": "Update the relevant declaration in your business profile.",
+              "explanation": "Add the applicable registration to the profile.",
+              "page": 1
+            },
+            {
+              "title": "Earnest money deposit",
+              "status": "conditional",
+              "action": "Verify the cited condition and provide supporting evidence.",
+              "explanation": "Verify all conditions and proof before relying on this exemption.",
+              "page": 2
+            },
+            {
+              "title": "Reusable-packaging declaration",
+              "status": "manual_review_required",
+              "action": "Compare the source clause and your supporting documents manually.",
+              "explanation": "The source does not support a reliable automatic comparison.",
+              "page": 1
+            }
+          ],
+          "tasks": [
+            "GST registration certificate",
+            "Signed reusable-packaging declaration",
+            "Confirm ₹15,000 deposit or verify exemption with current Udyam proof"
+          ]
+        },
+        {
+          "overall": "manual_review_required",
+          "findings": [
+            {
+              "title": "GST registration",
+              "status": "satisfied",
+              "action": "Check and prepare the evidence named in the tender.",
+              "explanation": "Declared available.",
+              "page": 1
+            },
+            {
+              "title": "Earnest money deposit",
+              "status": "satisfied",
+              "action": "Check and prepare the evidence named in the tender.",
+              "explanation": "The declared value satisfies the reviewed comparison.",
+              "page": 2
+            },
+            {
+              "title": "Reusable-packaging declaration",
+              "status": "manual_review_required",
+              "action": "Compare the source clause and your supporting documents manually.",
+              "explanation": "The source does not support a reliable automatic comparison.",
+              "page": 1
+            }
+          ],
+          "tasks": [
+            "GST registration certificate",
+            "Signed reusable-packaging declaration",
+            "Arrange ₹15,000 deposit"
+          ]
+        },
+        {
+          "overall": "manual_review_required",
+          "findings": [
+            {
+              "title": "GST registration",
+              "status": "satisfied",
+              "action": "Check and prepare the evidence named in the tender.",
+              "explanation": "Declared available.",
+              "page": 1
+            },
+            {
+              "title": "Earnest money deposit",
+              "status": "satisfied",
+              "action": "Check and prepare the evidence named in the tender.",
+              "explanation": "The declared value satisfies the reviewed comparison.",
+              "page": 2
+            },
+            {
+              "title": "Reusable-packaging declaration",
+              "status": "manual_review_required",
+              "action": "Compare the source clause and your supporting documents manually.",
+              "explanation": "The source does not support a reliable automatic comparison.",
+              "page": 1
+            }
+          ],
+          "tasks": [
+            "GST registration certificate",
+            "Signed reusable-packaging declaration",
+            "Arrange ₹15,000 deposit"
+          ]
+        }
+      ]
+    }
+  ]
+}

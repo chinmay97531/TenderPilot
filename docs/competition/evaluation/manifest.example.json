@@ -1,0 +1,23 @@
+{
+  "documents": [
+    {
+      "tender": "replace-with-public-reference",
+      "document": "bid01",
+      "source_url": "https://example.test/bid01.pdf",
+      "sha256": "replace-with-64-lowercase-hex-characters",
+      "version": 1,
+      "kind": "bid"
+    }
+  ],
+  "questions": [
+    {
+      "question": "What earnest money deposit does the tender require?",
+      "documents": ["bid01"],
+      "expected": [
+        {"document": "bid01", "page": 1, "excerpt": "Replace with the exact complete source clause."}
+      ],
+      "review": "candidate"
+    }
+  ],
+  "eligibility": []
+}

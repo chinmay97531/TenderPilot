@@ -1,0 +1,24 @@
+# Internal review estimate · 15 December 2026 · 744f9e8 + local changes
+
+The [published weights](judging-matrix.md) are fixed. The following ranges reflect reviewer judgment. No organizer score or placing has been assigned.
+
+|Criterion|Estimate|Reason for deductions|
+|---|---:|---|
+|Lifecycle / 30|24–27|[Trace](lifecycle-matrix.md) includes debugging and automated gates. Middle labels are local. No new hosted release or participant observation.|
+|Capability / 25|20–22|[Tools](capability-matrix.md) produced working local evidence and caught regressions. Historical provenance is uneven and hosted scheduling remains unverified.|
+|Model discipline / 20|8–11|[Observed ledger](codex-sessions.md) covers one configuration in four threads. Historical choices and direct latency or cost comparisons are absent. [Recommendations](model-selection.md) earn no experimental credit.|
+|Craft / 15|12–14|[Tests and browser checks](final-review.md) exercise public and private boundaries. Scale variance, incomplete real corpus and hosted verification reduce confidence.|
+|Originality / 10|7–8|[Workflow](bidder.md) links cited rules to changes and preserved work. No validated time savings or evidence of adoption.|
+|Total / 100|71–82|A local readiness estimate only.|
+
+The largest evidence gap is longitudinal model choice. Capture settings and results during future authorized work. Never assign today's settings to past commits.
+
+## Independent audit estimate · 15 December · 744f9e8 + working tree
+
+**75/100** for the local candidate. [Official criteria](https://www.geeksforgeeks.org/build-with-codex-access-code) and [audit evidence](completion-audit.md). These deductions are review judgments, separate from engineering completion.
+
+- **25/30 lifecycle**. Eight linked stages and reproducible debug cases. Six stage names inferred, limited contemporaneous records and no release of this revision.
+- **21/25 capability**. Codex used repository context, terminal, browser, fixtures, tooling and automation. Some historical actions have only retrospective evidence.
+- **8/20 model and reasoning**. Four scoped records confirm one configuration. The proposed task matrix earns no credit for actual switching, comparisons or historical rationale.
+- **13/15 craft**. Isolation, migrations, scoring regressions, a tested source kit and CI definitions. No independently reviewed real corpus. Dispatch latency and cold-cache variability remain.
+- **8/10 originality**. Bidder-specific cited changes and retained checklist progress are demonstrable. No observed novice outcomes or measured savings.

@@ -1,4 +1,6 @@
-# Submission readiness report
+# Historical submission readiness report
+
+Superseded by the [15 December completion audit](completion-audit.md) and [owner checklist](submission-checklist.md). Repository visibility has changed.
 
 **Date:** 8 December 2026 (IST)  
 **Pack revision:** Evidence Pack rewritten against `a63f831` + live Vercel checks  

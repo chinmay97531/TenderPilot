@@ -1,0 +1,122 @@
+import json
+from hashlib import sha256
+from pathlib import Path
+
+import pytest
+from competition_evaluation import read_manifest
+from evaluation_metrics import score, summarize, write_reports
+from pdf_fixture import pdf
+
+
+def test_checked_manifest(tmp_path: Path):
+    body = pdf(b"BT ET")
+    source = tmp_path / "bid.pdf"
+    source.write_bytes(body)
+    doc = {
+        "tender": "T1",
+        "document": "bid",
+        "version": 2,
+        "kind": "bid",
+        "source_url": "https://example.test/bid.pdf",
+        "sha256": sha256(body).hexdigest(),
+    }
+    query = {"question": "EMD?", "documents": ["bid"], "expected": [], "review": "candidate"}
+    path = tmp_path / "manifest.json"
+
+    def load():
+        path.write_text(json.dumps({"documents": [doc], "questions": [query]}))
+        return read_manifest(tmp_path, len(body))
+
+    assert load().documents[0].version == 2
+    query["documents"] = ["another"]
+    with pytest.raises(ValueError, match="scope"):
+        load()
+    query["documents"] = ["bid"]
+    source.write_bytes(body[:-1])
+    with pytest.raises(ValueError, match="digest"):
+        load()
+    doc["source_url"] += "?private=1"
+    with pytest.raises(ValueError, match="unsigned"):
+        load()
+    doc["document"] = "../bid"
+    with pytest.raises(ValueError, match="manifest fields"):
+        load()
+
+
+def test_page_scope_and_grading(tmp_path: Path):
+    hit = {"document": "A", "text": "one", "page_start": 2, "page_end": 2}
+    row = {
+        "expected": [{"document": "A", "page": 2, "excerpt": "one"}],
+        "citations": [{**hit, "id": "C1", "verified": True}],
+        "findings": [{"text": "one", "source": "C1"}],
+        "retrieved": [{**hit, "document": "B"}, hit, hit],
+        "status": "answered",
+        "review": "human_reviewed",
+        "retrieval_ms": 7,
+        "assistant_ms": 10,
+    }
+    measured = score(row)
+    assert measured["reciprocal_rank"] == 0.5
+    assert measured["correct"] and measured["relevant_hits"] == 1
+    for submitted in ([], [{"text": "two", "source": "C1"}], [{"text": "one", "source": "C2"}]):
+        wrong = score({**row, "findings": submitted})
+        assert not wrong["correct"] and wrong["unsupported"]
+        assert "missing_or_unsupported_finding" in wrong["failures"]
+    broken = {**row, "citations": [{**hit, "verified": False}], "retrieved": []}
+    missed = score(broken)
+    assert missed["unsupported"] and not missed["correct"]
+    assert "invalid_citation" in missed["failures"]
+    candidate = {**broken, "review": "candidate", **missed}
+    result = {
+        "questions": [{**row, **measured}, {**broken, **missed}, candidate],
+        "eligibility": [],
+        "utc": "fixture",
+        "revision": "fixture",
+        "documents": [],
+        "corpus": "synthetic",
+    }
+    write_reports(tmp_path, result)
+    assert result["metrics"]["answer_correctness"] == 0.5
+    assert result["metrics"]["precision_at_5"] == 0.1
+    assert result["metrics"]["eligibility_agreement"] is None
+    assert "invalid_citation" in (tmp_path / "report.md").read_text()
+    assert len(json.loads((tmp_path / "results.json").read_text())["questions"]) == 3
+    assert not score({**row, "expected": [], "citations": [], "status": "documents_not_ready"})[
+        "correct"
+    ]
+
+
+def test_asymmetric_eligibility_errors():
+    def failed(expected, actual):
+        return {
+            "expected": expected,
+            "actual": actual,
+            "review": "human_reviewed",
+            "correct": False,
+            "eligibility_ms": 1,
+        }
+
+    result = summarize(
+        [],
+        [
+            failed("manual_review_required", "potentially_eligible"),
+            failed("potentially_eligible", "requirements_not_met"),
+            failed("more_information_required", "manual_review_required"),
+        ],
+    )
+    assert result["metrics"]["false_positive_rate"] == 0.5
+    assert result["metrics"]["false_negative_rate"] == 1
+
+
+def test_published_synthetic_rows_reproduce_summary(tmp_path: Path):
+    snapshot = Path(__file__).resolve().parents[2] / "docs/competition/evaluation"
+    result = json.loads((snapshot / "results.json").read_text())
+    for row in result["questions"]:
+        assert score(row).items() <= row.items()
+    for row in result["eligibility"]:
+        assert row["correct"] == (row["expected"] == row["actual"])
+    assert summarize(result["questions"], result["eligibility"]) == {
+        key: result[key] for key in ("counts", "metrics", "latency_ms")
+    }
+    write_reports(tmp_path, result)
+    assert (snapshot / "report.md").read_text() == (tmp_path / "report.md").read_text()

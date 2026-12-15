@@ -17,6 +17,8 @@ export const fields = [
   { name: 'max_value', label: 'Maximum value (₹)', type: 'number' },
   { name: 'min_emd', label: 'Minimum deposit (₹)', type: 'number' },
   { name: 'max_emd', label: 'Maximum deposit (₹)', type: 'number' },
+  { name: 'imported_from', label: 'Imported from', type: 'date' },
+  { name: 'imported_to', label: 'Imported through', type: 'date' },
   { name: 'published_from', label: 'Published from', type: 'date' },
   { name: 'published_to', label: 'Published through', type: 'date' },
   { name: 'closing_from', label: 'Closes from', type: 'date' },
@@ -85,6 +87,7 @@ export const selects = [
     options: [
       ['closing', 'Closing earliest'],
       ['recent', 'Recently published'],
+      ['imported', 'Recently imported'],
       ['observed', 'Recently observed'],
       ['value', 'Highest estimated value'],
     ],

@@ -1,9 +1,16 @@
 # TenderPilot — Codex Evidence Pack
 
+[December 15 working-tree supplement](evidence-index.md) · [Session provenance](codex-sessions.md) · [Model discipline](model-selection.md). HTML and PDF exports are historical snapshots.
+
+
 **GeeksforGeeks × OpenAI · Build with Codex · Month-long challenge**  
 **Original production snapshot** · 8 December 2026 IST · `a63f831` (main)
 
-**Local verification by Codex** · 15 December 2026 IST · working tree based on `a428277`
+**Earlier local verification by Codex** · 15 December 2026 IST · working tree based on `a428277`
+
+**Latest local verification by Codex** · 15 December 2026 IST · `744f9e8` plus working changes. [Judge tour](demo/judge-walkthrough.md) · [Recorded walkthrough](demo/assets/three-minute-tour.webm) · [Test results](final-review.md) · [Offline metrics](evaluation/report.md) · [Performance](performance.md) · [Internal rubric assessment](final-scorecard.md). The following production snapshot predates this work.
+
+**Audit update** · [Completion audit](completion-audit.md) · [Checklist](submission-checklist.md). Four project-scoped thread records show `gpt-6.3-astra` at `medium` on 15 December. These are thread settings. Historical configuration, per-turn overrides and cross-model comparisons are unavailable. The [eight-stage trace](lifecycle-matrix.md) uses working labels for the six middle stages. The [attribution record](coding-agent-attribution.md) identifies earlier Cursor work. The [demo](demo/judge-walkthrough.md) uses scripted answers and exported assessments. Real-document quality remains unknown.
 
 **Builder:** Chinmay Mittal · Solo submission
 
@@ -29,7 +36,7 @@ It combines:
 - bid-preparation checklists that survive corrigenda,
 - recommendations and deadline alerts.
 
-**Stack (production):** Next.js 24 frontend on Vercel · FastAPI backend on Vercel Functions · Neon PostgreSQL + pgvector · Aiven Valkey · private AWS S3 · Google OAuth / email auth · Gemini for authorized generation and embeddings · serverless ingestion cron (no permanent Celery on Hobby).
+**Stack (production):** Next.js 16 (Node.js 24) frontend on Vercel · FastAPI backend on Vercel Functions · Neon PostgreSQL + pgvector · Aiven Valkey · private AWS S3 · Google OAuth / email auth · Gemini for authorized generation and embeddings · serverless ingestion cron (no permanent Celery on Hobby).
 
 **Competition artifacts:** this Evidence Pack · [Evidence index](evidence-index/README.md) · [Screenshot gallery](screenshots/README.md) · [Submission readiness](submission-readiness.md) · [AGENTS.md](../../AGENTS.md)
 
@@ -39,7 +46,7 @@ It combines:
 
 Government bidding fails early when notices, PDFs, corrigenda, and eligibility rules stay disconnected. TenderPilot closes that gap with a single authenticated workflow: discover → ask with evidence → assess eligibility → prepare the bid → watch for changes.
 
-**What judges can verify today**
+**Claims recorded at the December 8 snapshot**
 
 | Claim | Status | Proof |
 | --- | --- | --- |
@@ -377,7 +384,7 @@ Full index: [screenshots/README.md](screenshots/README.md).
 
 **Known limitations**
 
-- GitHub repository is currently **private**—must be public for submission.  
+- Repository private at the original snapshot. Anonymous access confirmed on 15 December at 744f9e8. The new work is local.
 - Exact eight official lifecycle stage titles not listed on the public GfG pages.  
 - Hobby cron ≠ continuous ingestion; large PDF/index work may span invocations.  
 - Gemini free-tier embedding/generation caps; backlog drains after reset.  
@@ -410,7 +417,7 @@ Full index: [screenshots/README.md](screenshots/README.md).
 | Official challenge | https://www.geeksforgeeks.org/build-with-codex |
 | Challenge brief | https://www.geeksforgeeks.org/build-with-codex-access-code |
 
-**Suggested public submission link (after repo is public):**  
+**Suggested public submission link (after publishing the candidate):**
 `https://github.com/chinmay97531/TenderPilot/blob/main/docs/competition/evidence-pack.md`
 
 ---

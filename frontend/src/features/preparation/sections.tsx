@@ -21,7 +21,15 @@ export const readinessLabels: Record<string, string> = {
   archived: 'Archived workspace',
 };
 
-export function Sources({ root, sources }: { root: string; sources: Citation[] }) {
+export function Sources({
+  root,
+  sources,
+  showQuote = false,
+}: {
+  root: string;
+  sources: Citation[];
+  showQuote?: boolean;
+}) {
   return (
     <div className="space-y-1">
       {sources
@@ -42,7 +50,10 @@ export function Sources({ root, sources }: { root: string; sources: Citation[] }
             className="block text-sm text-primary underline"
           >
             {item.title} · Page {item.page}
-            <span className="hidden text-sm print:block" aria-hidden="true">
+            <span
+              className={showQuote ? 'block text-sm text-foreground' : 'hidden text-sm print:block'}
+              aria-hidden={!showQuote}
+            >
               “{item.quote}”
             </span>
           </Link>

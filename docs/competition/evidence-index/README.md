@@ -13,7 +13,7 @@ Maps Evidence Pack claims to repository or live records. Status values:
 | 1 | Live frontend serves TenderPilot | Production verified | https://tenderpilot-india.vercel.app/ → `/sign-in`; `/tenders` 200 |
 | 2 | Live API healthy and ready | Production verified | https://tenderpilot-api-eight.vercel.app/api/v1/health · `/ready` |
 | 3 | Public GeM catalog visible in production | Production verified | Explore UI + GeM refs; [screenshot](../screenshots/20-production-explore-tenders.png) |
-| 4 | GitHub repository exists | Implemented | https://github.com/chinmay97531/TenderPilot — **currently private** |
+| 4 | GitHub repository exists | Implemented | https://github.com/chinmay97531/TenderPilot — private on 8 December, [public on 15 December](../completion-audit.md) |
 | 5 | AGENTS.md present | Implemented | [AGENTS.md](../../../AGENTS.md) |
 | 6 | Neon + pgvector + Valkey + S3 configured | Operator / Phase 15 | [phase-15-verification.md](../../architecture/phase-15-verification.md) |
 | 7 | Google OAuth supported | Implemented | [authentication.md](../../architecture/authentication.md); live button capture **pending** |

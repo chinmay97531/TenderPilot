@@ -132,3 +132,34 @@ it('removes a saved tender and its deadline after the account API accepts the ch
     cache: 'no-store',
   });
 });
+
+it('limits waiver filters to explicit reviewed signals in this shortlist', async () => {
+  const base = { kind: 'relevant', reasons: [], relevance: '0.7500' };
+  render(
+    <WorkspaceHome
+      data={data({
+        recommendations: [
+          {
+            ...base,
+            tender: { id: 'one', title: 'Reviewed pump', reference_number: 'R1', closes_at: null },
+            review_signals: ['emd_exemption'],
+            documents: ['Udyam proof'],
+          },
+          {
+            ...base,
+            tender: { id: 'two', title: 'Unknown pump', reference_number: 'R2', closes_at: null },
+          },
+        ],
+      })}
+    />,
+  );
+  const user = userEvent.setup();
+  expect(screen.queryByRole('option', { name: 'Experience exemption documented' })).toBeNull();
+  await user.selectOptions(
+    screen.getByRole('combobox', { name: 'Filter this shortlist' }),
+    'emd_exemption',
+  );
+  expect(screen.queryByText('Unknown pump')).toBeNull();
+  await user.click(screen.getByText('Documents to check'));
+  expect(screen.getByText('Udyam proof')).toBeVisible();
+});

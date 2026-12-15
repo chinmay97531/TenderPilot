@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
 import { LoadingState } from '@/components/ui/loading-state';
+import { BidderGlossary, operators, outcomeTitle } from './bidder-guide';
 import { AccountError, accountRequest } from './client';
 import {
   checklistStates,
@@ -176,7 +177,7 @@ export function EligibilityPanel({ tender, version }: { tender: string; version?
   if (signedOut)
     return (
       <div className="glass space-y-3 p-5">
-        <h2 className="text-2xl font-semibold">Personal eligibility assessment</h2>
+        <h2 className="text-2xl font-semibold">Can I bid for this tender?</h2>
         <p>
           Sign in to compare your declarations with reviewed tender requirements and track your
           application preparation.
@@ -194,10 +195,15 @@ export function EligibilityPanel({ tender, version }: { tender: string; version?
   return (
     <section className="space-y-5">
       <div className="glass space-y-3 p-5">
-        <h2 className="text-2xl font-semibold">Personal eligibility assessment</h2>
+        <h2 className="text-2xl font-semibold">Can I bid for this tender?</h2>
         <p className="text-sm text-muted-foreground">
-          Preparation guidance based on your self-declared information and reviewed tender evidence.
+          Advisory only. Confirm your declarations, supporting documents and latest amendments with
+          the issuer before bidding.
         </p>
+        <Link className="text-primary underline" href={'/tenders/' + tender + '#documents'}>
+          Review official documents
+        </Link>
+        <BidderGlossary />
         {state?.status === 'closed_or_restricted' && (
           <p>
             This listing has no confirmed open bidding opportunity. Closed tenders and reverse
@@ -205,7 +211,10 @@ export function EligibilityPanel({ tender, version }: { tender: string; version?
           </p>
         )}
         {state?.status === 'evidence_unavailable' && (
-          <p>Reviewed public requirements are unavailable for this tender.</p>
+          <p>
+            Reviewed public requirements are unavailable for this tender. Check the latest clauses
+            manually. Missing terms do not imply an exemption.
+          </p>
         )}
         {state?.status === 'profile_required' && (
           <p>
@@ -240,20 +249,32 @@ export function EligibilityPanel({ tender, version }: { tender: string; version?
       {row && (
         <>
           <div className="glass tender-summary workspace-panel space-y-2">
-            <h3 className="text-xl font-semibold">{label(row.result.overall)}</h3>
+            <h3 className="text-xl font-semibold">{outcomeTitle(row.result.overall, row.stale)}</h3>
+            {!row.stale &&
+              row.result.overall === 'potentially_eligible' &&
+              row.result.findings.length > 0 &&
+              row.result.findings.every((item) => item.status === 'satisfied') && (
+                <p>Reviewed requirements satisfied based on available evidence.</p>
+              )}
+            <p className="text-sm text-muted-foreground">
+              Profile v{row.profile_version} · Reviewed release {row.release_revision} ·{' '}
+              {row.result.checklist.length} checklist items
+            </p>
             {row.stale && (
               <p role="status">
                 Stale assessment. Recalculate after reviewing your current profile and the tender.
               </p>
             )}
-            <p>{row.result.explanation}</p>
+            {!row.stale && <p>{row.result.explanation}</p>}
             <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {Object.entries(row.result.counts).map(([key, count]) => (
-                <div key={key}>
-                  <dt className="text-sm text-muted-foreground">{label(key)}</dt>
-                  <dd>{count}</dd>
-                </div>
-              ))}
+              {Object.entries(row.result.counts)
+                .filter(([, count]) => count > 0)
+                .map(([key, count]) => (
+                  <div key={key}>
+                    <dt className="text-sm text-muted-foreground">{label(key)}</dt>
+                    <dd>{count}</dd>
+                  </div>
+                ))}
             </dl>
           </div>
           <nav className="glass flex flex-wrap gap-2 p-2" aria-label="Assessment sections">
@@ -294,11 +315,21 @@ export function EligibilityPanel({ tender, version }: { tender: string; version?
                       {label(item.category)} · {label(item.classification)}{' '}
                       <span className="status-pill">{label(item.status)}</span>
                     </p>
-                    {item.required && <p>Requirement: {item.required}</p>}
-                    {item.declared && <p>Self-declared value: {item.declared}</p>}
-                    {item.exemption && <p>Exemption: {item.exemption}</p>}
+                    <dl className="grid gap-2 text-sm sm:grid-cols-2">
+                      <div>
+                        <dt className="font-medium">
+                          Requirement · {operators[item.operator] ?? label(item.operator)}
+                        </dt>
+                        <dd>{item.required ?? 'See the cited terms'}</dd>
+                      </div>
+                      <div>
+                        <dt className="font-medium">Your declaration</dt>
+                        <dd>{item.declared ?? 'No comparable value'}</dd>
+                      </div>
+                    </dl>
+                    {item.exemption && <p>Exemption clause · {item.exemption}</p>}
                     <p>{item.explanation}</p>
-                    <p>{item.next_action}</p>
+                    <p className="font-medium">{item.next_action}</p>
                     <Evidence sources={item.evidence} />
                   </article>
                 ))}

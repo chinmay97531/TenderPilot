@@ -277,6 +277,8 @@ async def test_read_status_includes_failure_diagnostics():
     ]
     session = AsyncMock()
     session.get = AsyncMock(return_value=None)
+    session.execute.return_value = MagicMock()
+    session.execute.return_value.mappings.return_value = [{"status": "failed", "records_failed": 1}]
     with (
         patch(
             "app.repositories.acquisition_metrics.read_acquisition_metrics",
@@ -310,6 +312,7 @@ async def test_read_status_includes_failure_diagnostics():
     ):
         payload = await read_status(session, serverless_settings(), cache=None)
     assert payload["budget_exhausted"] is True
+    assert payload["listing_history"] == [{"status": "failed", "records_failed": 1}]
     assert payload["recent_errors"] == {"empty_document": 2, "unverified_reference": 1}
     assert payload["failed_samples"] == samples
     assert payload["pending_downloads"] == 3

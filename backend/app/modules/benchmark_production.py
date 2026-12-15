@@ -365,6 +365,21 @@ async def workload_run(count: int, samples: int, plans: int) -> None:
                         params={"q": "water pumps", "status": "active"},
                     )
 
+                    await check(
+                        "catalog_detail", tender, lambda body: body["id"] == str(fixture.tender)
+                    )
+                    await check(
+                        "catalog_overview",
+                        "/tenders/overview",
+                        lambda body: body["freshness"][0]["total"] == count - count // 13,
+                    )
+                    await check(
+                        "catalog_imported",
+                        "/tenders",
+                        lambda body: len(body["items"]) == 20,
+                        params={"sort": "imported", "imported_from": "2000-01-01"},
+                    )
+
                     async def recommend() -> Any:
                         return await request("/recommendations")
 
@@ -493,7 +508,7 @@ async def workload_run(count: int, samples: int, plans: int) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--tenders", type=int, choices=(1000, 10000), required=True)
+    parser.add_argument("--tenders", type=int, choices=(1000, 10000, 50000), required=True)
     parser.add_argument("--samples", type=int, choices=range(10, 101), default=30, metavar="10–100")
     parser.add_argument("--plans", type=int, choices=range(5), default=2, metavar="0–4")
     args = parser.parse_args()

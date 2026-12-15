@@ -584,10 +584,24 @@ async def run_embed_cycle(
 async def read_status(
     session: AsyncSession, settings: Settings, cache: Any | None = None
 ) -> dict[str, Any]:
+
     from app.db.models.document import DocumentAcquisitionState
+    from app.db.models.tender import IngestionJob
     from app.integrations.tenders.gem import SOURCE_KEY
     from app.repositories.acquisition_metrics import read_acquisition_metrics
 
+    history = await session.execute(
+        select(
+            IngestionJob.created_at,
+            IngestionJob.finished_at,
+            IngestionJob.status,
+            IngestionJob.records_seen,
+            IngestionJob.records_failed,
+        )
+        .where(IngestionJob.source_key == SOURCE_KEY)
+        .order_by(IngestionJob.created_at.desc(), IngestionJob.id.desc())
+        .limit(10)
+    )
     metrics = await read_acquisition_metrics(session, settings, cache)
     state = await session.get(DocumentAcquisitionState, SOURCE_KEY)
     progress = GeMProgress.model_validate(state.coordination if state else {})
@@ -603,6 +617,7 @@ async def read_status(
     )
     queues = await queue_counts(session)
     return {
+        "listing_history": [dict(row) for row in history.mappings()],
         "execution_mode": settings.ingestion_execution_mode,
         "document_limit": settings.serverless_ingestion_document_limit,
         "time_budget_seconds": settings.serverless_ingestion_time_budget_seconds,

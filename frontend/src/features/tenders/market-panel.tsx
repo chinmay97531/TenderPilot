@@ -59,6 +59,34 @@ export function MarketPanel({ pulse, saved }: { pulse: Pulse; saved?: string }) 
           <StatCard label="Saved tenders" value={saved} icon={Bookmark} href="#saved-tenders" />
         )}
       </div>
+      {pulse.freshness?.map((row) => (
+        <details className="text-sm text-muted-foreground" key={row.source}>
+          <summary className="cursor-pointer">
+            {row.source === 'gem' ? 'GeM' : row.source} ·{' '}
+            {row.stale ? 'Check for updates' : 'Last observed'} ·{' '}
+            {closingDate(row.latest_observation)}
+          </summary>
+          <div className="space-y-1 py-2">
+            <p>
+              {row.active} active of {row.total} public notices. Oldest observation{' '}
+              {closingDate(row.oldest_observation)}.
+            </p>
+            <p>
+              Latest source job · {row.status} · {closingDate(row.last_attempt)}
+            </p>
+            {row.attempt_overdue && <p>Running for over an hour. Check job completion.</p>}
+            {row.latest_public_sync && (
+              <p>Last public row sync · {closingDate(row.latest_public_sync)}</p>
+            )}
+            <p>Last successful job · {closingDate(row.last_success)}</p>
+            <p>Last completed document · {closingDate(row.last_document_processed)}</p>
+            <p>
+              Imports count first storage, including older notices. A source job may cover only part
+              of the catalog. Check deadlines with the issuer.
+            </p>
+          </div>
+        </details>
+      ))}
       <div className="market-body">
         <section className="glass workspace-panel">
           <h2>{pulse.breakdown}</h2>
@@ -86,9 +114,9 @@ export function MarketPanel({ pulse, saved }: { pulse: Pulse; saved?: string }) 
         </section>
         <section className="glass workspace-panel">
           <header className="flex items-center justify-between gap-2">
-            <h2>Recent tenders</h2>
+            <h2>Latest imports</h2>
             <Link
-              href="/tenders?sort=recent"
+              href="/tenders?sort=imported"
               className="inline-flex items-center gap-1 text-sm text-primary"
             >
               View all <ArrowRight size={15} />
@@ -116,7 +144,7 @@ export function MarketPanel({ pulse, saved }: { pulse: Pulse; saved?: string }) 
             </ul>
           ) : (
             <p className="workspace-empty">
-              {items ? 'No published tenders.' : 'Recent tenders unavailable.'}
+              {items ? 'No published tenders.' : 'Latest imports unavailable.'}
             </p>
           )}
         </section>

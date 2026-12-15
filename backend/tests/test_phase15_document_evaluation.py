@@ -9,7 +9,7 @@ from uuid import uuid4
 import pytest
 from pdf_fixture import pdf
 from phase8_fixtures import synthetic
-from phase15_corpus import CLAUSES, EXTRA
+from phase15_corpus import CLAUSES, questions, render
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from test_integration import isolated_settings as isolated_settings
@@ -37,10 +37,6 @@ class CountedEmbeddings(MockEmbeddings):
         self.batches += 1
         self.inputs += len(values)
         return await super().batch(values)
-
-
-def render(heading, clause):
-    return f"BT /F1 10 Tf 30 240 Td ({heading}) Tj 0 -20 Td ({clause}) Tj ET\n".encode()
 
 
 def latency(samples):
@@ -114,12 +110,7 @@ async def evaluate(folder, sessions, cfg):
     while await process_index(sessions, cfg, embed):
         pass
 
-    question_set = [
-        (question, "current" if name != "pumps" else "documents", (name,), ((name, page),))
-        for name, clauses in CLAUSES.items()
-        for page, (_, _, questions) in enumerate(clauses, 1)
-        for question in questions
-    ] + list(EXTRA)
+    question_set = questions()
     stats = {}
     async with sessions() as session:
         pages = {

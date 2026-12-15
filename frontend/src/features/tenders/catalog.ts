@@ -74,6 +74,8 @@ const params = [
   'max_value',
   'min_emd',
   'max_emd',
+  'imported_from',
+  'imported_to',
   'published_from',
   'published_to',
   'closing_from',
@@ -139,7 +141,26 @@ export function money(value: string | null) {
 }
 
 const counts = z.array(z.object({ label: z.string(), count: z.number().int().nonnegative() }));
+const timestamp = z.iso.datetime({ offset: true }).nullable();
 export const overview = z.object({
+  freshness: z
+    .array(
+      z.object({
+        source: z.string(),
+        status: z.enum(['succeeded', 'running', 'failed', 'unknown', 'partial']),
+        latest_observation: timestamp,
+        oldest_observation: timestamp,
+        latest_public_sync: timestamp.optional(),
+        attempt_overdue: z.boolean().optional(),
+        last_attempt: timestamp,
+        last_success: timestamp,
+        last_document_processed: timestamp,
+        stale: z.boolean(),
+        active: z.number().int().nonnegative(),
+        total: z.number().int().nonnegative(),
+      }),
+    )
+    .optional(),
   total: z.number().int().nonnegative(),
   bids: z.number().int().nonnegative(),
   reverse_auctions: z.number().int().nonnegative(),

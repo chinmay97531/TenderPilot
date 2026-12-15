@@ -181,3 +181,57 @@ it('renders a printable read-only report', async () => {
   expect(screen.getByRole('heading', { name: 'Checklist and cited evidence' })).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Save task' })).not.toBeInTheDocument();
 });
+
+it('compares prior clauses, document versions and changed deadlines without editing notes', async () => {
+  const previous = {
+    version: 1,
+    plan: {
+      ...view.plan,
+      deadline: '2026-12-31T09:00:00Z',
+      obligations: [],
+      tasks: [
+        {
+          ...task,
+          material: 'old',
+          description: 'INR 20 lakh',
+          eligibility_status: 'satisfied',
+          notes: 'Saved note',
+          citations: [{ ...citation, quote: 'Prior minimum INR 20 lakh.' }],
+        },
+      ],
+    },
+  };
+  const current = {
+    ...view,
+    version: 2,
+    revision: 2,
+    tasks: [
+      {
+        ...task,
+        revision: 2,
+        material: 'new',
+        description: 'INR 30 lakh',
+        eligibility_status: 'not_satisfied',
+      },
+    ],
+  };
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ ...empty, active: current }))
+    .mockResolvedValueOnce(Response.json([{ version: 1, captured_at: at }]))
+    .mockResolvedValueOnce(Response.json(previous));
+  vi.stubGlobal('fetch', fetch);
+  const user = userEvent.setup();
+  render(<PreparationWorkspace tender={tender} catalog />);
+  await user.click(await screen.findByRole('button', { name: 'Load reconciliation history' }));
+  await user.click(await screen.findByRole('button', { name: /Workspace version 1/ }));
+  const diff = await screen.findByRole('region', { name: 'Revision comparison' });
+  expect(diff).toHaveTextContent('INR 20 lakh');
+  expect(diff).toHaveTextContent('INR 30 lakh');
+  expect(diff).toHaveTextContent('satisfied → not satisfied');
+  expect(diff).toHaveTextContent('Submission deadline');
+  await user.click(within(diff).getByText('Previous · Review 1'));
+  expect(within(diff).getByText(/Prior minimum/)).toBeVisible();
+  expect(screen.getByText(/Saved note/)).toBeVisible();
+  expect(fetch).toHaveBeenCalledTimes(3);
+});

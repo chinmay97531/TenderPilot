@@ -2,7 +2,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { Suspense } from 'react';
-import { ArrowRight, ChevronDown, ChartNoAxesCombined } from 'lucide-react';
+import { ArrowRight, Play, ChartNoAxesCombined } from 'lucide-react';
 import { demoDisabled } from '@/lib/development-auth';
 import { buttonClass } from '@/components/ui/button';
 import Image from 'next/image';
@@ -59,15 +59,15 @@ export default async function Home() {
       <main id="main-content" className="landing mesh">
         <div className="shell">
           <section className="hero">
-            <h1>
-              Find. Understand. <span>Bid.</span>
+            <h1 className="mx-auto max-w-[24ch]! max-sm:text-[min(9vw,2.6rem)]!">
+              Find tenders. Check eligibility. <span>Prepare your bid.</span>
             </h1>
-            <p>Government tenders, simplified with AI.</p>
+            <p>Check the clauses that matter before you bid on Indian government tenders.</p>
             <div className="flex flex-wrap justify-center gap-3">
               <Explore />
-              <a className={buttonClass('glass', 'min-h-12')} href="#how-it-works">
-                How It Works <ChevronDown size={16} aria-hidden />
-              </a>
+              <Link className={buttonClass('glass', 'min-h-12')} href="/demo">
+                <Play size={16} aria-hidden /> Try Live Demo
+              </Link>
             </div>
           </section>
           <section className="preview-frame">

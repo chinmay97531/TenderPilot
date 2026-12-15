@@ -15,10 +15,13 @@ from sqlalchemy import (
     null,
     or_,
     select,
+    true,
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.models.document import DocumentVersion
 from app.db.models.tender import (
+    IngestionJob,
     Tender,
     TenderCategory,
     TenderCorrigendum,
@@ -30,6 +33,7 @@ from app.schemas.tenders import (
     CatalogOverview,
     LinkedDocument,
     PublicCorrigendum,
+    SourceFreshness,
     TenderDetail,
     TenderFilters,
     TenderPage,
@@ -134,6 +138,16 @@ async def search_tenders(
         if boundary is not None:
             query = query.where(field >= boundary if lower_bound else field <= boundary)
 
+    if filters.imported_from and filters.imported_from > date.min:
+        query = query.where(
+            Tender.created_at >= datetime.combine(filters.imported_from, time.min, IST)
+        )
+    if filters.imported_to and filters.imported_to < date.max:
+        stop = datetime.combine(filters.imported_to + timedelta(days=1), time.min, IST)
+        query = query.where(Tender.created_at < stop)
+    if filters.sort == "imported":
+        query = query.add_columns(Tender.created_at.label("imported_at"))
+
     if filters.closing_from or filters.closing_to:
         query = query.where(Tender.closes_at.is_not(None))
     if filters.closing_from and filters.closing_from > date.min:
@@ -164,7 +178,9 @@ async def search_tenders(
         "recent": rows.c.published_on.desc(),
         "observed": rows.c.source_observed_at.desc(),
         "value": rows.c.estimated_value.desc(),
-    }[filters.sort]
+    }.get(filters.sort, rows.c.source_observed_at.desc())
+    if filters.sort == "imported":
+        order = rows.c.imported_at.desc()
     result = await session.execute(
         selected.order_by(order.nulls_last(), rows.c.id)
         .offset((filters.page - 1) * filters.page_size)
@@ -279,6 +295,91 @@ async def get_tender(
     )
 
 
+async def public_freshness(session: AsyncSession) -> list[SourceFreshness]:
+    """Bounded aggregate. Job outcomes are source-wide, observations are public only."""
+    rows = tender_rows().add_columns(Tender.last_synced_at).subquery()
+    coverage = (
+        select(
+            rows.c.source_key.label("source"),
+            func.count().label("total"),
+            func.count().filter(rows.c.status == "active").label("active"),
+            func.max(rows.c.last_synced_at).label("latest_public_sync"),
+            func.min(rows.c.source_observed_at).label("oldest_observation"),
+            func.max(rows.c.source_observed_at).label("latest_observation"),
+        )
+        .group_by(rows.c.source_key)
+        .order_by(func.count().desc(), rows.c.source_key)
+        .limit(10)
+        .subquery()
+    )
+    latest = (
+        select(
+            IngestionJob.created_at.label("last_attempt"),
+            case(
+                (
+                    and_(IngestionJob.status == "succeeded", IngestionJob.records_failed > 0),
+                    "partial",
+                ),
+                else_=IngestionJob.status,
+            ).label("status"),
+        )
+        .where(IngestionJob.source_key == coverage.c.source)
+        .order_by(IngestionJob.created_at.desc(), IngestionJob.id.desc())
+        .limit(1)
+        .lateral()
+    )
+    success = (
+        select(func.max(IngestionJob.finished_at))
+        .where(
+            IngestionJob.source_key == coverage.c.source,
+            IngestionJob.status == "succeeded",
+            IngestionJob.records_failed == 0,
+        )
+        .scalar_subquery()
+    )
+    processed = (
+        select(func.max(DocumentVersion.finished_at))
+        .select_from(DocumentVersion)
+        .join(TenderDocument, TenderDocument.id == DocumentVersion.document_id)
+        .join(Tender, Tender.id == TenderDocument.tender_id)
+        .where(
+            Tender.catalog_visible.is_(True),
+            Tender.source_key == coverage.c.source,
+            TenderDocument.processing_status == "linked",
+            DocumentVersion.status == "completed",
+        )
+        .scalar_subquery()
+    )
+    statement = (
+        select(
+            coverage,
+            latest.c.last_attempt,
+            func.coalesce(latest.c.status, "unknown").label("status"),
+            success.label("last_success"),
+            func.coalesce(
+                and_(
+                    latest.c.status == "running",
+                    latest.c.last_attempt < func.now() - timedelta(hours=1),
+                ),
+                False,
+            ).label("attempt_overdue"),
+            processed.label("last_document_processed"),
+            func.coalesce(
+                or_(
+                    coverage.c.latest_observation < func.now() - timedelta(hours=36),
+                    coverage.c.latest_observation > func.now() + timedelta(minutes=5),
+                ),
+                True,
+            ).label("stale"),
+        )
+        .select_from(coverage.outerjoin(latest, true()))
+        .order_by(coverage.c.total.desc(), coverage.c.source)
+    )
+    return [
+        SourceFreshness.model_validate(row) for row in (await session.execute(statement)).mappings()
+    ]
+
+
 async def catalog_overview(
     session: AsyncSession, *, include_private: bool = False, source_key: str | None = None
 ) -> CatalogOverview:
@@ -323,6 +424,9 @@ async def catalog_overview(
     )
     return CatalogOverview(
         **counts,
+        freshness=await public_freshness(session)
+        if not include_private and source_key is None
+        else [],
         sources=await distribution(rows.c.source_name),
         ministries=await distribution(rows.c.ministry),
         departments=await distribution(rows.c.department),

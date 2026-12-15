@@ -4,47 +4,28 @@
 
 <h1 align="center">TenderPilot</h1>
 
-<p align="center"><strong>Discover. Understand. Qualify. Prepare.</strong></p>
+<p align="center"><strong>Find tenders. Check eligibility. Prepare your bid.</strong></p>
 
-<p align="center">
-  An AI-assisted workspace that helps Indian MSMEs and first-time government bidders
-  move from a public tender notice to an evidence-backed preparation plan—
-  with citations tied to real document pages, deterministic eligibility checks,
-  and checklists that survive corrigenda.
-</p>
+An Indian supplier can find a notice in seconds. The harder question is **“Can I bid, and what changed since I started preparing?”** TenderPilot connects each reviewed requirement to the bidder’s declared facts, the source page and the next preparation task.
 
-<p align="center">
-  <a href="https://tenderpilot-india.vercel.app/"><img src="https://img.shields.io/badge/Live_App-tenderpilot--india.vercel.app-2563eb?style=for-the-badge" alt="Live application" /></a>
-  <a href="docs/competition/evidence-pack.md"><img src="https://img.shields.io/badge/Evidence_Pack-Build_with_Codex-0f172a?style=for-the-badge" alt="Evidence Pack" /></a>
-  <a href="docs/judge-demo.md"><img src="https://img.shields.io/badge/Judge_Demo-Local_HTTPS-059669?style=for-the-badge" alt="Judge demo" /></a>
-</p>
+[Live catalog](https://tenderpilot-india.vercel.app/) · [Judge walkthrough](docs/competition/demo/judge-walkthrough.md) · [Watch the three-minute demo](docs/competition/demo/assets/three-minute-tour.webm) · [Evidence Pack](docs/competition/evidence-pack.md) · [Architecture](#architecture) · [Setup](#run-locally)
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Next.js-16-black?logo=nextdotjs&logoColor=white" alt="Next.js" />
-  <img src="https://img.shields.io/badge/FastAPI-0.115+-009688?logo=fastapi&logoColor=white" alt="FastAPI" />
-  <img src="https://img.shields.io/badge/PostgreSQL-pgvector-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL pgvector" />
-  <img src="https://img.shields.io/badge/Valkey-Redis--compatible-DC382D?logo=redis&logoColor=white" alt="Valkey" />
-  <img src="https://img.shields.io/badge/AWS_S3-Private_docs-FF9900?logo=amazon-s3&logoColor=white" alt="AWS S3" />
-  <img src="https://img.shields.io/badge/Gemini-Authorized_AI-8E75B2?logo=googlegemini&logoColor=white" alt="Gemini" />
-  <img src="https://img.shields.io/badge/Vercel-Hosted-000000?logo=vercel&logoColor=white" alt="Vercel" />
-  <img src="https://img.shields.io/badge/Codex-Primary_agent-10a37f" alt="Built with Codex" />
-</p>
+**Local verification · Codex · 15 December 2026 · 744f9e8 plus working changes**
+[Browser walkthrough](docs/competition/final-review.md) across six widths in two themes. 240 isolated backend tests and 92 frontend tests passed. [Offline evaluation](docs/competition/evaluation/report.md) on five synthetic PDFs found all 56 expected clauses in the top five, with 22.86% precision at five and 52/52 matching eligibility outcomes. Real-document accuracy remains unknown.
 
-<p align="center">
-  <a href="https://tenderpilot-india.vercel.app/">Live frontend</a>
-  ·
-  <a href="https://tenderpilot-api-eight.vercel.app/api/v1/health">API health</a>
-  ·
-  <a href="https://github.com/chinmay97531/TenderPilot">GitHub</a>
-  ·
-  <a href="docs/competition/evidence-pack.md">Evidence Pack</a>
-  ·
-  <a href="docs/judge-demo.md">Judge demo</a>
-  ·
-  <a href="AGENTS.md">AGENTS.md</a>
-</p>
+## For Competition Judges
 
----
+With Node 24, run `cd frontend && npm ci && npm run dev` from the repository root. Open [Try Live Demo](http://localhost:3000/demo). The [silent recording](docs/competition/demo/assets/three-minute-tour.webm) has [companion narration](docs/competition/demo/narration.md). The new route runs locally without accounts, API keys or Docker. The hosted application has not received these changes. For a portable source copy, run `make judge-kit` and follow the [release guide](docs/competition/remaining-actions.md).
+
+**Three minutes** · Choose the first-time bidder → open Water pump kits → ask about the deposit → open page 2 → run **Can I bid?** → check a task → simulate the corrigendum. Compare the result with the established MSME. The question buttons are simulated. The [eligibility engine](backend/scripts/export_demo.py) precomputes each sample assessment.
+
+|Judging criterion|Evidence|
+|---|---|
+|Lifecycle coverage · 30|[Eight-stage trace](docs/competition/lifecycle-matrix.md) and [debugging](docs/competition/debugging-case-studies.md)|
+|Codex capability usage · 25|[Tools and outcomes](docs/competition/capability-matrix.md)|
+|Model discipline · 20|[Observed configuration](docs/competition/codex-sessions.md) and [selection guidance](docs/competition/model-selection.md)|
+|Engineering quality · 15|[Review](docs/competition/final-review.md), [performance](docs/competition/performance.md) and [automation](docs/competition/automation.md)|
+|Originality · 10|[Bidder decisions and amendment comparison](docs/competition/bidder.md)|
 
 ## Table of contents
 
@@ -83,6 +64,15 @@
 
 ## Bidder journey
 
+```mermaid
+flowchart LR
+  Discover --> Clause["Check the source page"] --> Compare["Compare profile"]
+  Compare --> Gaps["Resolve missing evidence"] --> Prepare["Prepare documents"]
+  Prepare --> Recheck["Recheck amendments"]
+```
+
+First-time bidders can choose any of eight situations during onboarding and open a terminology guide. Shortlist filters use reviewed evidence. A missing clause never creates a waiver. When a requirement changes, compare the previous and reconciled checklist, including the cited wording and affected tasks. [See the decision boundaries](docs/competition/bidder.md).
+
 1. **Discover** — Browse and filter the public catalog (including GeM-oriented notices on the hosted app).
 2. **Understand** — Ask the floating or full-screen assistant across one tender, selected documents, or wider catalog context; open cited pages.
 3. **Qualify** — Complete business onboarding; run deterministic eligibility (EMD, turnover, exemptions) against reviewed rules.
@@ -93,7 +83,15 @@
 
 ## Product screenshots
 
-### Production (live Vercel)
+### New local walkthrough with synthetic data
+
+|Source page|Revised checklist|
+|---|---|
+|![Open the cited EMD clause](docs/competition/demo/assets/citation-1440.png)|![Review the new declaration](docs/competition/demo/assets/impact-1440.png)|
+
+[Mobile assessment](docs/competition/demo/assets/assessment-390.png) · [Mobile amendment](docs/competition/demo/assets/impact-390.png)
+
+### Production snapshot (8 December 2026)
 
 | Live sign-in | Live Explore tenders |
 | :---: | :---: |
@@ -123,7 +121,7 @@ More captures: [docs/competition/screenshots/](docs/competition/screenshots/READ
 
 ## Features
 
-Verified against the current repository and hosted checks (8 Dec 2026).
+Feature inventory. Hosted configuration claims below refer to the 8 December 2026 snapshot.
 
 | Area | Capabilities |
 | --- | --- |
@@ -157,7 +155,7 @@ flowchart LR
   API --> Google["Google OAuth"]
 ```
 
-**Deployed today:** Vercel frontend + API, Neon, Valkey, S3, Gemini keys, Google OAuth.  
+**Recorded on 8 December:** Vercel frontend + API, Neon, Valkey, S3, Gemini keys, Google OAuth.
 **Also supported locally / alternate hosts:** Celery worker + Beat for sub-daily automation.  
 **Hobby limit:** serverless ingestion cron is daily—not continuous polling.
 
@@ -201,6 +199,16 @@ flowchart LR
   Assess --> Prep["Checklist · finance · timeline"]
   Change["Corrigendum / profile / deadline"] --> Stale["Mark stale · reconcile"]
   Stale --> Prep
+```
+
+### 5. Corrigendum processing
+
+```mermaid
+flowchart LR
+  Version["New source version"] --> Stale["Flag stale assessment"]
+  Stale --> Review["Review changed clauses"] --> Assess["Reassess"]
+  Assess --> Compare["Compare checklist versions"] --> Action["Preserve progress and recheck tasks"]
+  Version --> Scan["Scheduled alert scan"] --> Notice["Deduplicated in-app notice"]
 ```
 
 Judge-oriented diagrams: [docs/competition/architecture.md](docs/competition/architecture.md).
@@ -278,6 +286,8 @@ Historical Phase 10 **Cursor** verification (and one citation accessible-name fi
 
 ## Current project status
 
+Hosted configuration below is historical. See the [15 December read-only catalog investigation](docs/competition/freshness.md) and [remaining work](docs/competition/remaining-actions.md).
+
 | Item | Status |
 | --- | --- |
 | Hosted frontend | **Live** — https://tenderpilot-india.vercel.app/ |
@@ -289,14 +299,14 @@ Historical Phase 10 **Cursor** verification (and one citation accessible-name fi
 | Automatic live GeM polling | **Not claimed as always-on** — requires `FETCH_DATA` + `GEM_LIVE_AUTHORIZED`; Hobby cron is daily |
 | Email delivery for verify/reset | **Not production-verified** |
 | Real-tender eligibility accuracy study | **Pending** |
-| GitHub visibility | Confirm public before contest form submit |
+| GitHub visibility | Public at 744f9e8 on 15 December. [Check the release revision](docs/competition/completion-audit.md) before submission |
 | Repository license | **Not selected** — owner decision required |
 
 ---
 
 ## Run locally
 
-For the isolated competition walkthrough, start with the [judge demo runbook](docs/judge-demo.md). It uses Docker Compose, nginx, HTTPS Basic Auth, synthetic bidders, and mock AI providers—**no Gemini key and no live GeM requests**.
+For the separate service-backed walkthrough, use the [judge demo runbook](docs/judge-demo.md). It uses Docker Compose, nginx, HTTPS Basic Auth, synthetic bidders, and mock AI providers—**no Gemini key and no live GeM requests**.
 
 For ordinary development, install Docker Compose, Python 3.12 and uv, Node.js 24 and npm, Make, and OpenSSL. From the repository root:
 
@@ -320,13 +330,23 @@ make scheduler   # when exercising Beat schedules
 
 Visitors can explore the public catalog from `/` without an account. Returning sessions continue to onboarding or the workspace. Use `/sign-in` for direct access. The product guide lives at `/about`, published notices at `/tenders`, and the assistant at `/assistant` or in the floating panel.
 
-The interface defaults to dark mode and remembers light, dark or system preferences. Use Ctrl/⌘ K to search. Dashboard counts link to their catalog filters and use seven calendar days in India, including today. The saved count shows a lower bound when the workspace returns its 20-item limit. [See the design audit and browser captures](docs/evidence/ux/README.md).
+The interface defaults to dark mode and remembers light, dark or system preferences. Use Ctrl/⌘ K to search. The Imported metric counts first storage of visible notices. Expand the source details to check observation time and job status. Dashboard counts link to their catalog filters and use seven calendar days in India, including today. The saved count shows a lower bound when the workspace returns its 20-item limit. [See the design audit and browser captures](docs/evidence/ux/README.md).
 
 Deep setup, local data, and troubleshooting: [docs/development.md](docs/development.md).
 
 ---
 
 ## Stack tests and configuration
+
+Use [the verification guide](docs/competition/automation.md) for exact prerequisites. The new demo and freshness features need no new environment values. Deploy the API before updating dashboard clients.
+
+```sh
+(cd frontend && npx playwright install chromium --only-shell)
+make verify
+make competition-report
+```
+
+Individual commands follow. Formatting changes files.
 
 ```sh
 make test
@@ -391,6 +411,10 @@ Anchors preserved for existing deep links:
 - <a id="populate-the-public-catalog"></a>[Populate the public catalog](docs/development.md#populate-the-public-catalog)
 
 ---
+
+## Roadmap
+
+Validate the [real-document importer](docs/competition/evaluation/README.md) with authorized documents and adjudicated labels. Run the [short usability study](docs/competition/user-research/research-plan.md), then prioritize changes using observed bidder errors. Confirm publication rights and scheduling before expanding public coverage.
 
 ## Author
 

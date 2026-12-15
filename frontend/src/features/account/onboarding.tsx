@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
 import { LoadingState } from '@/components/ui/loading-state';
+import { BidderGuide } from './bidder-guide';
 import { UserAvatar } from './avatar';
 import { accountRequest } from './client';
 import {
@@ -240,6 +241,7 @@ export function Onboarding({
           ))}
         </nav>
       </header>
+      <BidderGuide go={setStep} disabled={pending} />
       <form
         className="glass workspace-panel space-y-5"
         key={step}

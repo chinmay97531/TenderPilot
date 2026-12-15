@@ -4,6 +4,11 @@ on:
   push:
     paths: &backend_paths
       - 'backend/**'
+      - 'scripts/competition/**'
+      - 'Makefile'
+      - 'README.md'
+      - 'docs/**'
+      - 'frontend/src/app/demo/samples.json'
       - 'docker-compose.yml'
       - 'scripts/test-integration.sh'
       - '.github/workflows/backend.yml'
@@ -34,4 +39,8 @@ jobs:
           uv run --locked ruff format --check .
           uv run --locked mypy app
         working-directory: backend
+      - run: make competition-check
+      - run: make test-migrations
       - run: make test-integration
+      - run: make test-judge
+      - run: make evaluate

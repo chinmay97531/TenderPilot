@@ -1,4 +1,5 @@
 import os
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
@@ -118,6 +119,25 @@ async def test_import_and_public_catalog(isolated_settings, tmp_path):
         assert item["reference_number"] == SAMPLE_BID
         assert item["estimated_value"] is None and item["msme_exemption"] is None
 
+        overview = (await client.get("/api/v1/tenders/overview")).json()
+        gem = next(item for item in overview["freshness"] if item["source"] == "gem")
+        assert gem["last_success"] and gem["last_attempt"] and gem["status"] == "failed"
+        assert gem["active"] <= gem["total"] <= overview["total"]
+        # Other tests can have fresher visible notices from the same source.
+        assert gem["oldest_observation"] <= gem["latest_observation"]
+        assert "error_code" not in gem and "connector_checkpoint" not in gem
+        for query, expected in [
+            ("imported_from=2000-01-01&sort=imported", 1),
+            ("imported_to=2000-01-01", 0),
+            ("published_from=2000-01-01", 0),
+        ]:
+            result = await client.get(f"/api/v1/tenders?q={SAMPLE_BID}&{query}")
+            assert result.json()["total"] == expected
+        invalid = await client.get(
+            "/api/v1/tenders?imported_from=2026-02-01&imported_to=2026-01-01"
+        )
+        assert invalid.status_code == 422
+
         detail = await client.get(f"/api/v1/tenders/{item['id']}")
         assert detail.status_code == 200
         assert len(detail.json()["documents"]) == 1
@@ -147,3 +167,75 @@ async def test_import_and_public_catalog(isolated_settings, tmp_path):
             )
             assert failed is not None
             assert failed.error_code == "SnapshotFormatError"
+
+
+async def test_freshness_excludes_private_observations_and_partial_jobs(isolated_settings):
+    from app.db.models.tender import IngestionJob, Tender, TenderSource
+    from app.repositories.tenders import public_freshness
+
+    app = create_app(isolated_settings)
+    async with app.router.lifespan_context(app), app.state.sessions() as session:
+        key = uuid4().hex
+        now = datetime.now(UTC)
+        url = "https://example.test/"
+        session.add(TenderSource(key=key, name="Test source", homepage=url))
+        await session.flush()
+        public = Tender(
+            source_key=key,
+            external_id="visible",
+            reference_number="public",
+            title="Public",
+            official_url=url,
+            listing_url=url,
+            fingerprint="a" * 64,
+            source_observed_at=now - timedelta(days=3),
+            last_synced_at=now - timedelta(days=2),
+        )
+        private = Tender(
+            source_key=key,
+            external_id="hidden",
+            reference_number="private",
+            title="Private",
+            official_url=url,
+            listing_url=url,
+            fingerprint="b" * 64,
+            source_observed_at=now,
+            last_synced_at=now,
+            catalog_visible=False,
+        )
+        session.add_all(
+            [
+                public,
+                private,
+                IngestionJob(
+                    source_key=key,
+                    status="succeeded",
+                    records_failed=1,
+                    created_at=now - timedelta(hours=4),
+                    finished_at=now - timedelta(hours=3),
+                ),
+            ]
+        )
+
+        async def summary():
+            await session.flush()
+            return next(row for row in await public_freshness(session) if row.source == key)
+
+        row = await summary()
+        assert row.total == 1 and row.stale is True
+        assert row.latest_observation == public.source_observed_at
+        assert row.status == "partial" and row.last_success is None
+        assert row.latest_public_sync == public.last_synced_at
+        assert not row.attempt_overdue
+        running = IngestionJob(
+            source_key=key, status="running", created_at=now - timedelta(hours=2)
+        )
+        session.add(running)
+        row = await summary()
+        assert row.status == "running" and row.attempt_overdue
+        running.created_at = now
+        assert not (await summary()).attempt_overdue
+        public.source_observed_at = now
+        assert (await summary()).stale is False
+        public.source_observed_at = now + timedelta(days=1)
+        assert (await summary()).stale is True

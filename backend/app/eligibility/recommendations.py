@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Literal
 from uuid import UUID
 
-from pydantic import TypeAdapter, ValidationError
+from pydantic import Field, TypeAdapter, ValidationError
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 from sqlalchemy import ColumnElement, func, or_, select
@@ -17,7 +17,7 @@ from app.db.models.account import BusinessProfile, EligibilityAssessment
 from app.db.models.alerts import SavedSearch
 from app.db.models.tender import Tender, TenderCategory
 from app.eligibility.repository import current_releases, fingerprint, today
-from app.eligibility.rules import Result
+from app.eligibility.rules import Result, RuleSet
 from app.repositories.tenders import tender_rows
 from app.schemas.tenders import TenderFilters, TenderSummary
 
@@ -26,7 +26,58 @@ RecommendationKind = Literal[
 ]
 
 
+ReviewSignal = Literal[
+    "experience_exemption",
+    "turnover_exemption",
+    "emd_exemption",
+    "zero_years",
+    "missing",
+    "review",
+]
+
+
+def reviewed_signals(review: RuleSet) -> list[ReviewSignal]:
+    """Require explicit, cited single-field clauses. Never infer a waiver from silence."""
+    signals: set[ReviewSignal] = set()
+    for rule in review.rules:
+        if rule.source_status != "confirmed" or rule.expression.op == "manual":
+            continue
+        expr = rule.expression
+        if rule.exemption and rule.exemption_evidence:
+            if expr.field in {
+                "operation_years",
+                "relevant_years",
+                "completed_projects",
+                "government_contracts",
+                "private_contracts",
+            }:
+                signals.add("experience_exemption")
+            elif expr.field in {"turnover_average", "turnover_minimum"}:
+                signals.add("turnover_exemption")
+            elif expr.field == "emd_budget":
+                signals.add("emd_exemption")
+    # Even a zero-year floor does not override a separate prior-work requirement.
+    experience = [r for r in review.rules if r.category == "experience"]
+    if (
+        review.complete
+        and experience
+        and all(
+            r.source_status == "confirmed"
+            and r.expression.field == "relevant_years"
+            and r.expression.op == "gte"
+            and str(r.expression.value) == "0"
+            for r in experience
+        )
+    ):
+        signals.add("zero_years")
+    return sorted(signals)
+
+
 class Recommendation(Ranked):
+    review_revision: int | None = None
+    review_signals: list[ReviewSignal] = Field(default_factory=list)
+    documents: list[str] = Field(default_factory=list)
+
     kind: RecommendationKind = "relevant"
 
 
@@ -63,7 +114,7 @@ def _apply_assessment(item: Ranked, result: Result | None, current: bool) -> Rec
         reasons.append("The saved eligibility assessment is out of date.")
     elif result.overall == "potentially_eligible":
         kind = "potentially_eligible"
-        reasons.append("Previously evaluated requirements satisfied.")
+        reasons.append("Potentially eligible. Verify all conditions and preparation gaps.")
     elif result.overall == "more_information_required":
         kind = "additional_information"
         reasons.append("A current assessment still needs more information.")
@@ -74,12 +125,44 @@ def _apply_assessment(item: Ranked, result: Result | None, current: bool) -> Rec
             reasons.append("A current assessment has gaps that can be reviewed.")
         elif not item.reasons:
             return None
+        else:
+            reasons.append(
+                "A mandatory requirement was not met. Check the assessment before proceeding."
+            )
+    elif result.overall == "manual_review_required":
+        reasons.append("Manual review is required before deciding whether to bid.")
+    signals: list[ReviewSignal] = []
+    if result and current:
+        if result.overall in {
+            "potentially_eligible",
+            "manual_review_required",
+            "more_information_required",
+        }:
+            signals.append("review")
+        for status, title in [
+            ("satisfied", "Satisfied"),
+            ("not_satisfied", "Unmet"),
+            ("information_required", "Missing information"),
+            ("conditional", "Check conditions"),
+            ("manual_review_required", "Verify manually"),
+            ("source_incomplete", "Incomplete evidence"),
+            ("source_conflict", "Conflicting evidence"),
+            ("exempted", "Exemption requires proof"),
+        ]:
+            names = [row.title for row in result.findings if row.status == status]
+            if names:
+                reasons.append(
+                    title + " · " + ", ".join(names[:3]) + (" …" if len(names) > 3 else "")
+                )
+                if status in {"not_satisfied", "information_required"}:
+                    signals.append("missing")
     return Recommendation(
         tender=item.tender,
         relevance=item.relevance,
         signals=item.signals,
         reasons=reasons,
         kind=kind,
+        review_signals=list(dict.fromkeys(signals)),
     )
 
 
@@ -188,7 +271,9 @@ async def recommendations(
     tenders = {
         row.id: row
         for row in await session.scalars(
-            select(Tender).where(Tender.id.in_(list(prior)), Tender.catalog_visible.is_(True))
+            select(Tender).where(
+                Tender.id.in_([item.tender.id for item in ranked]), Tender.catalog_visible.is_(True)
+            )
         )
     }
     releases = await current_releases(session, list(tenders.values()))
@@ -201,6 +286,18 @@ async def recommendations(
             current = row.fingerprint == fingerprint(profile, release, tender)
         viewed = _apply_assessment(item, result, current)
         if viewed:
+            if release := releases.get(item.tender.id):
+                viewed.review_revision = release.revision
+                review = RuleSet.model_validate(release.evidence)
+                viewed.review_signals.extend(reviewed_signals(review))
+                viewed.documents = list(
+                    dict.fromkeys(
+                        doc
+                        for rule in review.rules
+                        if rule.source_status == "confirmed"
+                        for doc in rule.documents
+                    )
+                )[:8]
             output.append(viewed)
     return output[offset : offset + limit]
 
@@ -219,6 +316,18 @@ async def _cached_page_is_current(
         return False
     if not ids:
         return True
+    # The listing can be unchanged after an amendment. Recheck the public
+    # releases as a batch before serving any previously reviewed page.
+    reviewed = {
+        row.tender.id: row.review_revision for row in rows if row.review_revision is not None
+    }
+    if reviewed:
+        tenders = await session.scalars(
+            select(Tender).where(Tender.id.in_(reviewed), Tender.catalog_visible.is_(True))
+        )
+        releases = await current_releases(session, list(tenders))
+        if reviewed != {ident: release.revision for ident, release in releases.items()}:
+            return False
     visible = {
         row["id"]: TenderSummary.model_validate(row)
         for row in (await session.execute(tender_rows().where(Tender.id.in_(ids)))).mappings()
@@ -262,7 +371,12 @@ async def cached_recommendations(
         )
     ).all()
     signature = digest(
-        (today(), stamp, [(item.id, item.updated_at, item.enabled) for item in searches])
+        (
+            "review-v2",
+            today(),
+            stamp,
+            [(item.id, item.updated_at, item.enabled) for item in searches],
+        )
     )
     key = cache_key(profile.user_id, profile.id, profile.version, signature, offset, limit)
     try:

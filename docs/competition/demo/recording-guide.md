@@ -1,0 +1,14 @@
+# Recording the walkthrough
+
+Start from a clean browser context without account data or other tabs. Record only the application viewport. Turn off notifications and check the file for identifying details before release. Use [the script](demo-script.md) for a narrated edit. The [three-minute take](assets/three-minute-tour.webm) is silent, with real browser actions and three evidence cards from 125 to 170 seconds. [Narration](narration.md) is separate. The [short capture](assets/walkthrough.webm) shows the interactions alone.
+
+From frontend after npm ci, run
+
+```sh
+npx playwright install chromium --only-shell
+NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000/api/v1 npm run build
+npm run test:e2e -- --capture
+npm run test:e2e -- --record
+```
+
+[Automation](../../../frontend/scripts/demo.mjs) starts its own standalone server on an automatically assigned loopback port and points API calls to an unavailable loopback endpoint. Capture refreshes the selected synthetic screenshots and WebM in assets. Run without --capture for a regression test without publishing files. The [paced recorder](../../../frontend/scripts/record.mjs) reads the ledger and synthetic report for evidence shots. Allow three minutes for --record. Avoid browser chrome, shell history, environment output, real accounts and operator consoles. Keep the disclosure about mock providers in the final cut.

@@ -7,6 +7,7 @@ export const citation = z.object({ title: text, url: text, page: z.number(), quo
 export const task = z.object({
   id: text,
   requirement_id: nullable,
+  eligibility_status: nullable.optional(),
   revision: z.number().nullable(),
   title: text,
   description: text,
@@ -109,7 +110,11 @@ export const versions = z.array(z.object({ version: z.number(), captured_at: tex
 export const historicalPlan = z.object({
   version: z.number(),
   plan: z.object({
-    tasks: z.array(z.object({ id: text, title: text, notes: text, change: text, state: text })),
+    deadline: nullable,
+    assessment_status: text,
+    tasks: z.array(task.omit({ status: true, blockers: true })),
+    documents: z.array(document),
+    obligations: z.array(obligation),
   }),
 });
 

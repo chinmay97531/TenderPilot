@@ -3,6 +3,10 @@ set -eu
 cd "$(dirname "$0")/.."
 
 export POSTGRES_DB=tenderpilot_test POSTGRES_USER=tenderpilot_test POSTGRES_PORT=0 VALKEY_PORT=0
+if [ "${1:-}" = "--judge" ]; then
+    # The service-backed smoke fixture accepts only dedicated loopback ports.
+    export POSTGRES_PORT=18433 VALKEY_PORT=18680
+fi
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
 export POSTGRES_PASSWORD
 project="tenderpilot-test-$(openssl rand -hex 8)"
@@ -24,6 +28,7 @@ cache_address=$(compose port valkey 6379)
 export TEST_DATABASE_URL="postgresql+asyncpg://$POSTGRES_USER:$POSTGRES_PASSWORD@$db_address/$POSTGRES_DB"
 export TEST_REDIS_URL="redis://$cache_address/0"
 cd backend
+export_cache="${UV_CACHE_DIR:-$HOME/.cache/uv}"
 
 (
     export PYTHONPATH=tests:.
@@ -33,7 +38,7 @@ cd backend
         else
             set -- .venv/bin/python -m release_migration_fixture "$@"
         fi
-        env -i PATH="$PATH" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" \
+        env -i UV_CACHE_DIR="$export_cache" PATH="$PATH" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" \
             PYTHONPATH="$PYTHONPATH" TEST_DATABASE_URL="$TEST_DATABASE_URL" "$@"
     }
     migrate() {
@@ -63,11 +68,22 @@ cd backend
 )
 [ "${1:-}" != "--migrations" ] || exit 0
 
+if [ "${1:-}" = "--judge" ]; then
+    # The previous migration step ran with the standard disposable name guard.
+    compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres \
+        -c 'ALTER DATABASE tenderpilot_test RENAME TO tenderpilot_demo_smoke'
+    env -i UV_CACHE_DIR="$export_cache" PATH="$PATH" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" \
+        TEST_DEMO_DATABASE_URL="${TEST_DATABASE_URL%/*}/tenderpilot_demo_smoke" \
+        TEST_DEMO_REDIS_URL="$TEST_REDIS_URL" \
+        uv run --locked pytest -q tests/test_judge_demo.py::test_seed_to_reconciled_owner_report
+    exit 0
+fi
+
 # Do not inherit host provider flags, CORS or rate-limit defaults in the suite.
 if command -v uv >/dev/null 2>&1; then
     set -- uv run --locked pytest "$@"
 else
     set -- .venv/bin/pytest "$@"
 fi
-env -i PATH="$PATH" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" \
+env -i UV_CACHE_DIR="$export_cache" PATH="$PATH" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" \
     TEST_DATABASE_URL="$TEST_DATABASE_URL" TEST_REDIS_URL="$TEST_REDIS_URL" "$@"

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
+import { BidderGlossary, operators, outcomeTitle } from '@/features/account/bidder-guide';
 import { AssistantError, assistantRequest, jsonRequest } from '@/features/assistant/client';
 
 const coverage = z.object({
@@ -23,6 +24,7 @@ const finding = z.object({
   id: z.string(),
   title: z.string(),
   status: z.string(),
+  operator: z.string().optional(),
   required: z.string().nullable(),
   declared: z.string().nullable(),
   next_action: z.string(),
@@ -87,12 +89,6 @@ const summary = z.object({
   assessment: assessment.nullable(),
 });
 type Assessment = z.output<typeof assessment>;
-const labels: Record<string, string> = {
-  potentially_eligible: 'Verified requirements satisfied, subject to verification',
-  requirements_not_met: 'Mandatory requirements not satisfied',
-  more_information_required: 'Insufficient profile information',
-  manual_review_required: 'Manual verification required',
-};
 const readable = (value: string) => value.replaceAll('_', ' ');
 function Evidence({
   tender,
@@ -115,6 +111,10 @@ function Evidence({
               >
                 {source.title} · Page {source.page}
               </Link>
+              <details>
+                <summary className="cursor-pointer">Supporting clause</summary>
+                <blockquote>{source.quote}</blockquote>
+              </details>
             </li>
           ),
       )}
@@ -204,7 +204,11 @@ export function LocalEligibility({
   return (
     <div className="space-y-5">
       <section className="glass space-y-3 p-5">
-        <h2 className="text-xl font-semibold">Business profile</h2>
+        <h2 className="text-xl font-semibold">Can I bid for this tender?</h2>
+        <p className="text-sm text-muted-foreground">
+          Advisory only. Verify declarations and the latest clauses before bidding.
+        </p>
+        <BidderGlossary />
         {data.profile && (
           <p>
             {data.profile.name || readable(data.profile.structure)} ·{' '}
@@ -274,8 +278,8 @@ export function LocalEligibility({
       )}
       {result && (
         <section className="glass space-y-4 p-5">
-          <h2 className="text-xl font-semibold">{labels[status] ?? readable(status)}</h2>
-          <p>{result.snapshot.result.explanation}</p>
+          <h2 className="text-xl font-semibold">{outcomeTitle(status, result.stale)}</h2>
+          {!result.stale && <p>{result.snapshot.result.explanation}</p>}
           {result.stale && (
             <p role="status">
               This assessment is outdated. Recalculate after the profile and requirements are
@@ -360,7 +364,14 @@ export function LocalEligibility({
                         <br />
                         {item.classification}
                       </th>
-                      <td className="p-2">{item.required ?? 'Manual review'}</td>
+                      <td className="p-2">
+                        {item.operator && (
+                          <p className="font-medium">
+                            {operators[item.operator] ?? readable(item.operator)}
+                          </p>
+                        )}
+                        {item.required ?? 'Manual review'}
+                      </td>
                       <td className="p-2">{item.declared ?? 'Unknown'}</td>
                       <td className="p-2">
                         {readable(item.status)}

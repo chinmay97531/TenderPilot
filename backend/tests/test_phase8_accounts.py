@@ -14,8 +14,10 @@ from app.accounts.profile import ProfileData
 from app.accounts.security import AUDIENCE, ISSUER, signing_key
 from app.core.config import Settings
 from app.db.models.account import AccountToken, User, UserSession
-from app.db.models.tender import Tender
-from app.eligibility.evaluation import CASES, financial
+from app.db.models.tender import Tender, TenderDocument
+from app.eligibility.evaluation import CASES, MSME, STARTUP, YEARS, financial
+from app.eligibility.recommendations import reviewed_signals
+from app.eligibility.rules import RuleSet
 from app.main import create_app
 from app.modules.evaluate_eligibility import evaluate
 
@@ -23,6 +25,23 @@ ORIGIN = "http://localhost:3000"
 PASSWORD = "local synthetic long password #81"
 TOKEN_KEY = "b" * 64
 API = "/api/v1"
+
+
+def test_exemption_filters_require_confirmed_evidence() -> None:
+    conflict = MSME.model_copy(update={"source_status": "conflict"})
+    assert reviewed_signals(RuleSet(rules=[YEARS, conflict])) == []
+    assert reviewed_signals(RuleSet(rules=[STARTUP, MSME])) == [
+        "emd_exemption",
+        "experience_exemption",
+    ]
+    zero = YEARS.model_copy(
+        update={
+            "category": "experience",
+            "expression": YEARS.expression.model_copy(update={"value": 0}),
+        }
+    )
+    assert reviewed_signals(RuleSet(rules=[zero])) == []
+    assert reviewed_signals(RuleSet(rules=[zero], complete=True)) == ["zero_years"]
 
 
 def test_deterministic_reviewed_cases() -> None:
@@ -301,5 +320,37 @@ async def test_assessment_workflow_and_isolation(isolated_settings):
         for endpoint in (f"/tenders/{private_id}/eligibility", f"/saved-tenders/{private_id}"):
             assert (await client.get(API + endpoint)).status_code == 404
         assert (await client.get(f"{API}/tenders/{private_id}/analysis")).status_code == 404
+
+        async def recommendation():
+            return next(
+                item
+                for item in (await client.get(API + "/recommendations")).json()
+                if item["tender"]["id"] == str(tender_id)
+            )
+
+        # An incomplete declaration on another account must never inherit the
+        # first owner's positive result, even when both have the same location.
+        assert (
+            await other.put(
+                API + "/business-profile",
+                json={"version": 0, "data": {"preferences": {"locations": ["Delhi"]}}},
+            )
+        ).status_code == 200
+        incomplete = (await other.post(path)).json()
+        assert incomplete["result"]["overall"] == "more_information_required"
+        assert incomplete["id"] != second["id"]
+        match = await recommendation()
+        assert "emd_exemption" in match["review_signals"]
+        assert "GST registration certificate" in match["documents"]
+        assert match["kind"] == "potentially_eligible"
+        async with app.state.sessions.begin() as session:
+            document = await session.scalar(
+                select(TenderDocument).where(TenderDocument.tender_id == tender_id)
+            )
+            document.processing_status = "unverified"
+        stale = await recommendation()
+        assert stale["kind"] == "relevant"
+        assert stale["review_signals"] == [] and stale["documents"] == []
+        assert (await client.get(path)).json()["status"] == "evidence_unavailable"
         await client.delete(API + "/business-profile")
         assert (await client.get(path)).json()["status"] == "profile_required"

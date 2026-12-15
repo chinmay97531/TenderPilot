@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Sparkles,
 } from 'lucide-react';
+import { RevisionComparison } from './revision-comparison';
 import { useEffect, useState } from 'react';
 import { AssistantError, assistantRequest, jsonRequest } from '@/features/assistant/client';
 import {
@@ -276,7 +277,10 @@ export function PreparationWorkspace({
           jsonRequest('PATCH', { version: value.version, ...payload }),
         );
         setValue(dashboard.parse(await response.json()));
-        if (payload.operation === 'reconcile') setHistory([]);
+        if (payload.operation === 'reconcile') {
+          setHistory([]);
+          setPrior(undefined);
+        }
       },
       payload.operation === 'reconcile' ? 'Checklist reconciled.' : 'Preparation saved.',
     );
@@ -404,6 +408,62 @@ export function PreparationWorkspace({
               Return to active workspaces
             </button>
           )}
+          <section className="glass space-y-2 p-5">
+            <h2 className="text-xl font-semibold">What changed?</h2>
+            <p className="text-sm text-muted-foreground">
+              Compare against a saved checklist after reconciliation. Confirm changes against the
+              official corrigendum.
+            </p>
+            <button
+              className="control"
+              disabled={pending}
+              onClick={() =>
+                void operate(async () => {
+                  const response = await assistantRequest(base, '/' + value.id + '/history');
+                  const snapshots = versions.parse(await response.json());
+                  setHistory(snapshots);
+                  if (snapshots.length === 0) setPrior(undefined);
+                }, 'Reconciliation history loaded.')
+              }
+            >
+              Load reconciliation history
+            </button>
+            <ul>
+              {history.map((snapshot) => (
+                <li key={snapshot.version}>
+                  <button
+                    className="text-primary underline"
+                    disabled={pending}
+                    onClick={() =>
+                      void operate(async () => {
+                        const response = await assistantRequest(
+                          base,
+                          '/' + value.id + '/history?version=' + snapshot.version,
+                        );
+                        setPrior(historicalPlan.parse(await response.json()));
+                      })
+                    }
+                  >
+                    Workspace version {snapshot.version} · {dateTime(snapshot.captured_at)}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {prior && (
+              <div>
+                <RevisionComparison previous={prior} current={value} root={root} />
+                <h2 className="font-semibold">Previous checklist · Version {prior.version}</h2>
+                <ul>
+                  {prior.plan.tasks.map((item) => (
+                    <li key={item.id}>
+                      {item.title} · {display(item.state)}
+                      {item.notes && ' · ' + item.notes}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </section>
           {value.plan.first_time_bidder && (
             <details className="glass space-y-2 p-5">
               <summary className="font-semibold">First-time bidder guidance</summary>
@@ -589,55 +649,6 @@ export function PreparationWorkspace({
               </button>
             </form>
           )}
-          <section className="glass space-y-2 p-5">
-            <button
-              className="control"
-              disabled={pending}
-              onClick={() =>
-                void operate(async () => {
-                  const response = await assistantRequest(base, '/' + value.id + '/history');
-                  const snapshots = versions.parse(await response.json());
-                  setHistory(snapshots);
-                  if (snapshots.length === 0) setPrior(undefined);
-                }, 'Reconciliation history loaded.')
-              }
-            >
-              Load reconciliation history
-            </button>
-            <ul>
-              {history.map((snapshot) => (
-                <li key={snapshot.version}>
-                  <button
-                    className="text-primary underline"
-                    onClick={() =>
-                      void operate(async () => {
-                        const response = await assistantRequest(
-                          base,
-                          '/' + value.id + '/history?version=' + snapshot.version,
-                        );
-                        setPrior(historicalPlan.parse(await response.json()));
-                      })
-                    }
-                  >
-                    Workspace version {snapshot.version} · {dateTime(snapshot.captured_at)}
-                  </button>
-                </li>
-              ))}
-            </ul>
-            {prior && (
-              <div>
-                <h2 className="font-semibold">Previous checklist · Version {prior.version}</h2>
-                <ul>
-                  {prior.plan.tasks.map((item) => (
-                    <li key={item.id}>
-                      {item.title} · {display(item.state)}
-                      {item.notes && ' · ' + item.notes}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </section>
         </>
       )}
       {data && data.archived.length > 0 && !archived && (

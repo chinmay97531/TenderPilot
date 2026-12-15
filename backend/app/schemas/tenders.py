@@ -33,12 +33,14 @@ class TenderFilters(BaseModel):
     max_value: Amount | None = None
     min_emd: Amount | None = None
     max_emd: Amount | None = None
+    imported_from: date | None = None
+    imported_to: date | None = None
     published_from: date | None = None
     published_to: date | None = None
     closing_from: date | None = None
     closing_to: date | None = None
     msme_exemption: bool | None = None
-    sort: Literal["closing", "recent", "observed", "value"] = "closing"
+    sort: Literal["closing", "recent", "imported", "observed", "value"] = "closing"
     page: int = Field(1, ge=1, le=5000)
     page_size: int = Field(20, ge=1, le=100)
 
@@ -47,6 +49,7 @@ class TenderFilters(BaseModel):
         if (
             reversed_range(self.min_value, self.max_value)
             or reversed_range(self.min_emd, self.max_emd)
+            or reversed_range(self.imported_from, self.imported_to)
             or reversed_range(self.published_from, self.published_to)
             or reversed_range(self.closing_from, self.closing_to)
         ):
@@ -130,7 +133,23 @@ class CatalogCount(BaseModel):
     count: int
 
 
+class SourceFreshness(BaseModel):
+    source: str
+    total: int
+    active: int
+    oldest_observation: datetime | None
+    latest_observation: datetime | None
+    latest_public_sync: datetime | None
+    attempt_overdue: bool
+    last_attempt: datetime | None
+    last_success: datetime | None
+    last_document_processed: datetime | None
+    status: Literal["succeeded", "running", "failed", "unknown", "partial"]
+    stale: bool
+
+
 class CatalogOverview(BaseModel):
+    freshness: list[SourceFreshness] = Field(default_factory=list)
     total: int
     bids: int
     reverse_auctions: int

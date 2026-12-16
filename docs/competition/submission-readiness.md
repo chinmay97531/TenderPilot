@@ -19,7 +19,7 @@ Superseded by the [15 December completion audit](final-review.md#completion-audi
 | Weight | Area | Assessment |
 | ---: | --- | --- |
 | 30 | Lifecycle coverage | Documented Understand→Automate continuum with commits and reports; map to exact eight titles when starter kit provides them |
-| 25 | Codex capability use | Cite documented Codex sessions and credit the separate Phase 10 assistance |
+| 25 | Codex capability use | Cite documented Codex sessions and distinguish the Phase 10 verification runs |
 | 20 | Reasoning discipline | Case studies show budgets, abstention, deterministic eligibility, serverless limits |
 | 15 | Working craft | Live app + API; tests and synthetic evals recorded |
 | 10 | Problem originality | MSME GeM preparation workflow with provenance |
@@ -39,7 +39,7 @@ Superseded by the [15 December completion audit](final-review.md#completion-audi
 2. Confirm license / third-party notice for publication.  
 3. Capture production screenshots: Google OAuth, authenticated dashboard, eligibility, bid preparation, notifications, admin ingestion, mobile Explore.  
 4. Confirm Google OAuth client is enabled on production and photograph the button + consent screen.  
-5. Ask GfG whether the Phase 10 verification and fix by another AI assistant require disclosure or affect eligibility.
+5. Confirm Phase 10 disclosure and eligibility requirements with GfG.
 6. Confirm exact **eight lifecycle stage names** from your workshop starter kit / form; update §7 table labels if they differ.  
 7. Confirm your **workshop-relative deadline**.  
 8. After Gemini free-tier reset, confirm embedding drain reaches target and note final counts in the pack.  

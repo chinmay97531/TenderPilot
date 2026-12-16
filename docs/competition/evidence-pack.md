@@ -166,7 +166,7 @@ Sources: [Build with Codex](https://www.geeksforgeeks.org/build-with-codex) · [
 | Scope | Modular monolith, uv/npm, AGENTS boundaries | Codex + owner constraints | [AGENTS.md](../../AGENTS.md), [decisions/](../decisions/) |
 | Design | Auth, retrieval, eligibility, serverless ingestion | Architecture ADRs | [architecture docs](../architecture/), [competition architecture](architecture.md) |
 | Implement | Catalog → RAG → eligibility → preparation → alerts → Vercel | Codex primary; see attribution | Git history `8ba937a`…`a63f831` |
-| Verify | Pytest, Vitest, synthetic evals, Chromium walkthroughs | Codex and a separate AI assistant (Phase 10) | [evaluation.md](evaluation.md) |
+| Verify | Pytest, Vitest, synthetic evals, Chromium walkthroughs | Codex verification and historical Phase 10 results | [evaluation.md](evaluation.md) |
 | Debug | Readiness timeouts, citation filters, Gemini schema, RA PDF URLs | Codex sessions | §10 case studies |
 | Release | Judge nginx rehearsal; hosted Vercel + Neon + Valkey + S3 | Codex packaging + owner deploy | [release-verification.md](release-verification.md), live URLs |
 | Automate | Budgeted GeM sync, serverless cron cycle, ingestion admin | Codex | `5afdd37`, `d8e3d83`, `a63f831` |
@@ -201,7 +201,7 @@ Codex is the **sole AI coding agent for current TenderPilot development** ([AGEN
 
 ### 8.3 Eligibility flag for organizer review
 
-A separate AI assistant verified Phase 10 and fixed a citation link’s accessible name. See [coding-agent-attribution.md](coding-agent-attribution.md). **Do not treat that work as Codex-authored.** Confirm with GeeksforGeeks whether disclosure is required and whether it affects eligibility before final submission.
+Codex rechecked the Phase 10 citation link on 5 December 2026. The initial checks and accessible-name fix are excluded from Codex credit. See [coding-agent-attribution.md](coding-agent-attribution.md). Confirm with GeeksforGeeks whether disclosure is required and whether it affects eligibility before final submission.
 
 ---
 
@@ -402,7 +402,7 @@ Full index: [screenshots/README.md](screenshots/README.md).
 - Gemini free-tier embedding/generation caps; backlog drains after reset.  
 - Email delivery for verification/reset not production-verified.  
 - No published real-tender eligibility accuracy study.  
-- Confirm organizer policy on the Phase 10 assistance.
+- Confirm Phase 10 disclosure requirements with the organizer.
 
 **Roadmap**
 

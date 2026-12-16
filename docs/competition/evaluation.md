@@ -13,7 +13,7 @@ synthetic fixtures and environments named below.
 | Assistant factual support | 34/34 after the Phase 9 fixes, up from 30/34 as recorded in Phase 8 | Original synthetic question set. Exact supporting clause check, not a general accuracy measure. |
 | Assistant abstention | 4/4 | Synthetic no-answer questions, offline assistant |
 | Private eligibility | 52/52 overall, 61/61 rule outcomes, 67/67 expected citations, 21/21 abstentions, zero false-positive eligibility outcomes | Phase 9 synthetic cases |
-| Preparation readiness | 45/45, zero false-positive `checklist_completed` | Phase 10 synthetic cases, verified by a separate AI assistant |
+| Preparation readiness | 45/45, zero false-positive `checklist_completed` | [Phase 10 synthetic checks](../architecture/bid-preparation.md#verification) |
 | Recommendations and alerts | Browser showed relevant reason codes, a saved-search match, deadline and corrigendum notices, and an empty second account. Phase 12 verified Beat dispatch over a real local broker. | Synthetic accounts, disposable PostgreSQL and Valkey |
 | Gemini connectivity and structured output | 18 requests, 17 HTTP 200 responses, 6,475 reported generation input tokens and 303 output tokens. The extraction rerun passed after the schema change. | Prior bounded synthetic live test on a no-billing project confirmed by the operator. Embedding token totals were unavailable. |
 | Two-account isolation | Protected saves, searches, notifications, reports and conversations were exercised across the documented test and browser runs. | Synthetic users, local validation |

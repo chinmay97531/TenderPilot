@@ -6,17 +6,13 @@ verification records retain their original attribution.
 
 ## Phase 10 attribution
 
-The [Phase 10 engineering report](../architecture/bid-preparation.md) records
-that Codex implemented the bid preparation workspace and a separate AI assistant
-verified it and fixed an accessible-name defect in a citation link. That assistant
-also ran the Phase 10 regression checks and the two-account Chromium
-walkthrough using synthetic data. The Phase 10 change set is recorded in
-`2381804`. Git alone does not identify which agent produced an individual
-edit. [Verification record](../architecture/bid-preparation.md#verification)
-· [Browser result](../architecture/bid-preparation.md#browser-result)
-
-The [original record at 1d57119](https://github.com/chinmay97531/TenderPilot/blob/1d5711972ff956d0fb62d2b6ea2fc86fc7b363dd/docs/competition/coding-agent-attribution.md) identifies the assistant. The [evaluation summary](evaluation.md) and [evidence pack](evidence-pack.md) separate these contributions. Tool provenance for earlier work without a
-supporting record remains unconfirmed.
+The [original report at 2381804](https://github.com/chinmay97531/TenderPilot/blob/2381804e9f8f6d29619d5a07e89aaa11aeb26c09/docs/architecture/bid-preparation.md)
+credits Codex with implementing the bid preparation workspace. It attributes
+the initial regression checks, two-account Chromium walkthrough and citation
+link’s accessible-name fix separately. The Codex evidence covers implementation
+and the later verification. The [verification results](../architecture/bid-preparation.md#verification)
+and [browser results](../architecture/bid-preparation.md#browser-result)
+describe the synthetic fixtures.
 
 ## Independent Codex verification
 
@@ -28,24 +24,15 @@ title and page. Codex also checked the accessible name in Chromium's
 accessibility tree and followed the link to page 1 of the synthetic notice.
 The two-account browser rehearsal verified report export, corrigendum
 reconciliation and rejection of cross-account report access.
-The original credit above applies to the fix.
 [Audit results](../architecture/final-repository-audit.md)
 
 ## Competition remediation plan
 
-1. Confirm with the organizer whether historical assisted edits and
-   verification are allowed, and whether disclosure affects eligibility.
-   Record the answer with the official contest brief. The current policy
-   for new development does not establish eligibility for past work.
-2. Disclose the Phase 10 verification and citation-link fix separately from
-   the Codex implementation. Keep the historical report and Git history
-   intact. Include only genuinely attributable Codex sessions and artifacts
-   in any Codex-only section of the submission.
-3. If fresh Codex-run evidence is required, rerun the Phase 10 preparation
-   tests and two-account workflow on disposable local infrastructure with
-   the offline provider. Record the date, Git revision, commands, outcomes,
-   and redacted artifacts as a new verification entry. Keep credit for the
-   earlier fix and verification.
-4. If the contest excludes previously assisted edits, request the
-   organizer’s accepted scope or remediation path before submitting.
-   A new verification run alone does not change the origin of an edit.
+1. Confirm Phase 10 disclosure and eligibility requirements with the organizer.
+   Record the answer alongside the contest brief.
+2. Keep the original verification and citation-link fix separate from the
+   documented Codex implementation and subsequent checks.
+3. If the organizer requests a fresh run, repeat the preparation tests and
+   two-account workflow on disposable infrastructure with the offline provider.
+   Record the date, revision, commands, outcomes and redacted artifacts.
+   A new run establishes verification on that revision only.

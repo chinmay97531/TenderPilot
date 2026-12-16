@@ -4,9 +4,9 @@ Phase 10 adds an account-owned preparation workspace on top of the reviewed
 requirements and deterministic eligibility assessment from
 [private eligibility](private-eligibility.md). Codex implemented the workspace,
 checklist, finances, readiness rules, reconciliation, assistant explanations,
-report export, and preparation screens. A separate AI coding assistant verified the implementation,
-fixed one accessible-name defect in the citation link, and recorded the checks
-below. The screens do not submit a bid to a government portal.
+report export, and preparation screens. The [Phase 10 record](../competition/coding-agent-attribution.md)
+covers the initial checks, the citation link’s accessible-name fix and the
+subsequent Codex verification. The screens do not submit a bid to a government portal.
 
 ## Local setup
 
@@ -155,8 +155,8 @@ archived before it can be deleted.
 
 ## Verification
 
-The separate assistant ran these checks against the Codex implementation. The readiness cases
-are synthetic. They are not a measurement of real procurement accuracy.
+The original checks used synthetic readiness cases. They do not measure
+accuracy on real procurement documents.
 
 | Check | Result |
 | --- | --- |

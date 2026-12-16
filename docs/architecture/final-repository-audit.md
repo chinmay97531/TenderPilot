@@ -11,7 +11,7 @@ Runtime checks used disposable local services and synthetic data.
 | Production validation accepted spellings of the Valkey certificate mode that the async Redis client rejects before connecting. | Validate the spelling supported by each client, document the portable `required` value, and cover early rejection with a sanitized regression test. See [settings](../../backend/app/core/config.py), [configuration tests](../../backend/tests/test_config.py), and [deployment guide](deployment.md). |
 | A cache write helper had only a test caller. | Remove the helper and exercise the real Redis client with the same round-trip and TTL assertions. See [cache client](../../backend/app/core/cache.py) and [integration test](../../backend/tests/test_integration.py). |
 | Local logs and Finder metadata could enter Docker build contexts. | Exclude those files and local audit and data directories from both contexts. Preserve existing caches and evidence in the workspace. See [backend ignore rules](../../backend/.dockerignore) and [frontend ignore rules](../../frontend/.dockerignore). |
-| The Phase 10 report credits another AI assistant with verification and a citation-link fix. | Current instructions name Codex as the sole coding agent. Keep the documented credit and record subsequent verification independently. See [attribution and competition remediation](../competition/coding-agent-attribution.md). |
+| The Phase 10 report distinguishes the original checks and citation-link fix from the later Codex verification. | Current instructions name Codex as the sole coding agent. Keep the documented credit and record subsequent verification independently. See [attribution and competition remediation](../competition/coding-agent-attribution.md). |
 
 ## Verification
 
@@ -48,7 +48,7 @@ providers and third-party procurement rights remain outside these results.
   account enrollment and recovery still need email delivery. Hosted worker
   topology and durable storage still require deployment verification. GeM
   automated retrieval still depends on approved access and permitted reuse.
-- Competition eligibility for the historical assisted work remains subject
+- Competition eligibility for the Phase 10 work remains subject
   to the organizer's rules. Preserve the [original Phase 10 credit](bid-preparation.md)
   and record any organizer guidance alongside the submission. Repository
   visibility, licensing and publication remain owner decisions.

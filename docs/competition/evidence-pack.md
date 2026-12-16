@@ -1,8 +1,18 @@
 # TenderPilot — Codex Evidence Pack
 
-**16 December 2026 · Codex · 8c66fc4 + local changes** · [Judge start](JUDGE_START_HERE.md) · [Observed session](optimization-session.md) · [Measured dispatch improvement](performance.md#controlled-dispatch-study) · [Three-document pilot](evaluation/README.md) · [Model trial controls](model-exercises.md) · [Release inventory](release-inventory.md). The earlier snapshots below describe prior releases. The hosted demo is reachable. Public GitHub now includes the prior audit. This optimization pass remains local.
+**16 December 2026 · Codex · 8c66fc4 + local changes** · [Judge start](JUDGE_START_HERE.md) · [Observed session](optimization-session.md) · [Measured dispatch improvement](performance.md#controlled-dispatch-study) · [Three-document pilot](evaluation/README.md) · [Model trial controls](model-exercises.md) · [Release inventory](submission-checklist.md#publication-review). The earlier snapshots below describe prior releases. The hosted demo is reachable. Public GitHub now includes the prior audit. This optimization pass remains local.
 
-[December 15 working-tree supplement](evidence-index.md) · [Session provenance](codex-sessions.md) · [Model discipline](model-selection.md). HTML and PDF exports are historical snapshots.
+## Evidence by topic
+
+**15 December 2026 · Codex · `744f9e8` with working changes**
+
+[Historical index](evidence-index/README.md) · [Ledger](codex-sessions.md) · [Model selection](model-selection.md) · [Effort](model-selection.md#task-records) · [Lifecycle](lifecycle-matrix.md) · [Capabilities](lifecycle-matrix.md#capability-fit) · [Human input](lifecycle-matrix.md#human-decisions) · [Debugging](debugging-case-studies.md) · [Automation](automation.md) · [Progress](implementation-progress.md) · [Review](final-review.md)
+
+[Start the judge tour](demo/judge-walkthrough.md) · [Watch the recording](demo/assets/tour.mp4) · [Review bidder logic](bidder.md) · [Investigate catalog freshness](freshness.md) · [Recompute evaluation scores](evaluation/README.md) · [Compare performance](performance.md) · [Read the scorecard](final-scorecard.md) · [Remaining actions](submission-checklist.md#release-procedure)
+
+## Historical snapshots
+
+The HTML and PDF exports describe earlier builds.
 
 
 **GeeksforGeeks × OpenAI · Build with Codex · Month-long challenge**  
@@ -10,9 +20,9 @@
 
 **Earlier local verification by Codex** · 15 December 2026 IST · working tree based on `a428277`
 
-**Latest local verification by Codex** · 15 December 2026 IST · `744f9e8` plus working changes. [Judge tour](demo/judge-walkthrough.md) · [Recorded walkthrough](demo/assets/three-minute-tour.webm) · [Test results](final-review.md) · [Offline metrics](evaluation/report.md) · [Performance](performance.md) · [Internal rubric assessment](final-scorecard.md). The following production snapshot predates this work.
+**Latest local verification by Codex** · 15 December 2026 IST · `744f9e8` plus working changes. [Judge tour](demo/judge-walkthrough.md) · [Recorded walkthrough](demo/assets/tour.mp4) · [Test results](final-review.md) · [Offline metrics](evaluation/report.md) · [Performance](performance.md) · [Internal rubric assessment](final-scorecard.md). The following production snapshot predates this work.
 
-**Audit update** · [Completion audit](completion-audit.md) · [Checklist](submission-checklist.md). Four project-scoped thread records show `gpt-6.3-astra` at `medium` on 15 December. These are thread settings. Historical configuration, per-turn overrides and cross-model comparisons are unavailable. The [eight-stage trace](lifecycle-matrix.md) uses working labels for the six middle stages. The [attribution record](coding-agent-attribution.md) identifies earlier Cursor work. The [demo](demo/judge-walkthrough.md) uses scripted answers and exported assessments. Real-document quality remains unknown.
+**Audit update** · [Completion audit](final-review.md#completion-audit) · [Checklist](submission-checklist.md). Four project-scoped thread records show `gpt-6.3-astra` at `medium` on 15 December. These are thread settings. Historical configuration, per-turn overrides and cross-model comparisons are unavailable. The [eight-stage trace](lifecycle-matrix.md) uses working labels for the six middle stages. The [attribution record](coding-agent-attribution.md) identifies earlier Cursor work. The [demo](demo/judge-walkthrough.md) uses scripted answers and exported assessments. Real-document quality remains unknown.
 
 **Builder:** Chinmay Mittal · Solo submission
 

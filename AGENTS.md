@@ -1,99 +1,36 @@
 # TenderPilot development guide
 
-## Autonomous execution and workspace boundaries
+## Workspace and permissions
 
-- Treat the TenderPilot repository root as the authorized workspace. Resolve
-  absolute paths and symlink targets before file operations. Get explicit user
-  approval before reading, creating, modifying, or deleting files outside the
-  workspace, including unrelated repositories, personal files, system settings,
-  and credentials. Get approval before changing global configuration or
-  installing system-wide dependencies.
-- Work independently within the assigned scope without routine confirmations.
-  Read, create, edit, rename, and delete project files as needed. Run terminal
-  commands, scripts, tests, linters, formatters, migrations, and builds, and
-  install project-specific dependencies when needed.
-- Diagnose errors, fix their causes, and validate changes. Continue until the
-  task is complete and verified or genuinely blocked.
-- Ask for approval when additional permissions are required, an operation
-  crosses the workspace boundary or risks irreversible data loss, or a
-  significant decision falls outside the assigned task. Follow sandbox, OS,
-  and security controls throughout.
+- Work independently inside the TenderPilot repository. Resolve absolute paths and symlink targets first. Get explicit approval before reading or changing anything outside the repository, including personal files, credentials, unrelated repositories and system settings. Ask before changing global configuration or installing system-wide dependencies.
+- Within the assigned scope, read, create, edit, rename and delete project files, install project dependencies and run commands, scripts, tests, linters, formatters, migrations and builds. Diagnose failures, fix causes and verify until complete or genuinely blocked.
+- Follow sandbox, OS and security controls. Ask before actions requiring extra permissions, risking irreversible loss or involving significant decisions outside the task. Do not access or change production data or infrastructure without explicit authorization.
+- Follow the requested phase. Preserve user changes and unrelated work. Reuse existing modules and add abstractions only when they reduce complexity.
 
 ## Docker
 
-- Use Docker and Docker Compose independently for routine TenderPilot work
-  within the active permission controls. Build images, start, stop, or restart
-  project containers, inspect logs and configuration, execute commands inside
-  containers, and manage project containers, networks, images, and volumes.
-  Run migrations and tests in containers and troubleshoot failures as needed.
-- Get explicit approval before modifying unrelated Docker resources, mounting
-  unauthorized host directories, running global Docker cleanup, or deleting
-  persistent database volumes.
+- Use Docker and Compose independently within active permissions. Build images, start, stop and restart project containers, inspect logs and configuration, execute commands, run migrations and tests, troubleshoot and manage project containers, networks, images and volumes.
+- Get explicit approval before modifying unrelated Docker resources, mounting unauthorized host directories, running global cleanup or deleting persistent database volumes.
 
-## Git and GitHub
+## Git and attribution
 
-- Read-only Git commands are permitted, including `git status`, `git diff`,
-  `git log`, `git show`, `git branch --list`, and `git remote -v`.
-- Get explicit authorization before staging with `git add`, creating,
-  switching, or deleting branches, merging or rebasing, resetting or
-  discarding changes, creating pull requests or releases, or changing Git
-  configuration or remote repositories.
-- Leave all commits and pushes to the user. Never execute `git commit` or
-  `git push`. Suggest a commit message in the completion summary.
+- Read-only Git commands are allowed. Get explicit authorization before staging, creating, switching or deleting branches, merging, rebasing, resetting, discarding changes, creating pull requests or releases, or changing Git configuration or remotes.
+- **Never run `git commit` or `git push`.** The user owns commits and pushes.
+- Use Codex as the sole AI coding agent for new work. Preserve accurate historical tool attribution. Label new Codex verification with its own date and repository revision.
 
-## Architecture
+## Architecture and security
 
-- Keep frontend and backend in this monorepo. The backend is a modular monolith
-  and the Celery worker is a separate process sharing the backend code.
-- Put HTTP entrypoints under `backend/app/api/v1/endpoints/`. Keep business
-  rules in their modules and persistence and external adapters at clear boundaries.
-- Use async SQLAlchemy sessions for API database operations. Scope sessions and
-  transactions to the operation that owns them. Run Alembic explicitly.
-- Use PostgreSQL, pgvector, and Valkey through their existing interfaces.
-  Coordinate provider-specific changes with the deployment guide.
+- Keep the frontend and backend in this monorepo. The backend is a modular monolith. Celery workers run separately and share the backend code.
+- Keep HTTP entrypoints under `backend/app/api/v1/endpoints/`, business rules in their modules and persistence and external adapters at clear boundaries.
+- Use async SQLAlchemy for API operations. Scope sessions and transactions to the owning operation. Keep blocking I/O out of async paths. Run Alembic explicitly.
+- Use existing PostgreSQL, pgvector and Valkey interfaces. Coordinate provider changes with the deployment guide. Document configuration changes in environment examples and README. Update architectural records when decisions change, including local and deployment consequences.
+- Never expose or commit secrets. Keep them out of build contexts, logs, errors, browser-visible environment and task payloads. Print environment values only when necessary and safe.
+- Restrict CORS to deployed frontend origins. Prefer verified service TLS for hosted connections and use separate migration privileges. Keep internal exceptions out of health responses.
 
-## Development
+## Development and completion
 
-- Use Python 3.12 and uv, and Node.js 24 with npm.
-- Use `npm install` for local frontend dependencies and `npm ci` for CI and
-  production builds. Include `frontend/package-lock.json` in dependency changes.
-- Run `make setup`, `make infra-up`, and `make migrate`.
-- Start components with `make backend`, `make frontend`, and `make worker`.
-- Use `make lint`, `make format`, `make typecheck`, `make test`, and
-  `make test-integration` as appropriate. Keep dependency lockfiles in sync.
-- Keep async paths free of blocking I/O. Use strict TypeScript, typed Python,
-  accessible components, and the `@/` alias for cross-directory frontend imports.
-
-## Testing and security
-
-- Exercise normal application entrypoints and cover relevant failure paths.
-  Use disposable integration services through `make test-integration`.
-- Never expose or commit secrets, including API keys, passwords, tokens, and
-  private environment values. Keep them out of build contexts, logs, error
-  responses, browser-visible environment, and task payloads. Print environment
-  values only when necessary and safe.
-- Keep CORS narrowly scoped to the deployed frontend origins. Prefer verified
-  service TLS for hosted connections and use separate migration privileges.
-- Keep health responses free of internal exception details.
-
-## Working conventions
-
-- Use Codex as the sole AI coding agent for new TenderPilot work. Preserve
-  accurate tool attribution in historical evidence and label any new Codex
-  verification with its own date and repository revision.
-- Follow the requested development phase. Preserve existing user changes and
-  unrelated work. Reuse existing modules and add abstractions only when they
-  remove real complexity.
-- Document configuration changes in the environment examples and README.
-  Update architectural records when a decision changes and describe the
-  consequences for local development and deployment.
-
-## Completion and reporting
-
-- Review the final changes, run relevant tests, linting, and build checks,
-  verify that existing functionality still works, and fix regressions caused
-  by the task before reporting completion.
-- Summarize the changes and files created or modified, the commands and checks
-  actually run, test and build results, remaining issues or blockers, and a
-  suggested commit message. Distinguish verified runtime behavior from
-  deployment options and future product work.
+- Use Python 3.12 with uv and Node.js 24 with npm. Use `npm install` locally and `npm ci` for CI and production builds. Keep lockfiles synchronized, including `frontend/package-lock.json` for frontend dependency changes.
+- Use typed Python, strict TypeScript, accessible components and the `@/` alias for cross-directory frontend imports.
+- Run `make setup`, `make infra-up` and `make migrate`. Start components with `make backend`, `make frontend` and `make worker`.
+- Exercise normal entrypoints and failure paths. Run relevant lint, formatting, type, test and build checks with `make lint`, `make format`, `make typecheck`, `make test` and disposable `make test-integration` as appropriate. Review the final diff, verify existing functionality and fix regressions.
+- Summarize changed files, commands, checks, tests, build results and blockers. Distinguish verified behavior from deployment options and future work. Suggest a commit message.

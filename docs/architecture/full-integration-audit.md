@@ -152,7 +152,7 @@ the same machine over loopback.
 
 ## Local startup instructions
 
-The [README startup commands](../../README.md#local-preview-for-private-tender-records)
+The [README startup commands](../development.md#local-preview-for-private-tender-records)
 use `docker compose` for the existing services, Python from `backend/.venv`
 for Alembic and Uvicorn, and `npm run dev` for Next.js. They work with the
 existing virtual environment without a host `uv` executable. In this

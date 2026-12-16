@@ -209,8 +209,8 @@ try {
     if (process.argv.includes('--measure')) {
       await measure(browser, base, scratch);
     } else if (process.argv.includes('--record')) {
-      await mkdir(assets, { recursive: true });
-      await record(browser, base, assets, scratch);
+      await mkdir(scratch, { recursive: true });
+      await record(browser, base, scratch);
     } else {
       await verifyBidder(browser, base);
       const timer = await browser.newPage();

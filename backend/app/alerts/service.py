@@ -385,8 +385,7 @@ async def dispatch_alerts(
     moment = now or datetime.now(UTC)
     async with sessions.begin() as session:
         await session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": ALERT_LOCK})
-        created = await _dispatch(session, batch=batch, now=moment)
-    return created
+        return await _dispatch(session, batch=batch, now=moment)
 
 
 async def _dispatch(session: AsyncSession, *, batch: int, now: datetime) -> dict[str, int]:
@@ -666,4 +665,3 @@ async def _preparation_alerts(session: AsyncSession, pending: _Delivery, *, batc
             href=public_href(tender.id, visible=tender.catalog_visible),
             dedup_key=f"preparation:{workspace.id}:{marker}",
         )
-    return

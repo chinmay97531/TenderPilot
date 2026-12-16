@@ -21,12 +21,7 @@ flowchart LR
     Migration["Alembic release job"] --> PG
 ```
 
-| Area | Direct dependencies |
-| --- | --- |
-| Backend runtime | FastAPI, Uvicorn with standard extras, SQLAlchemy with asyncio extras, asyncpg, Alembic, Pydantic, Pydantic Settings, pgvector, Pydantic AI Slim, redis-py, Celery with Redis extras, HTTPX |
-| Backend development | Pytest, pytest-asyncio, Ruff, mypy, celery-types |
-| Frontend runtime | Next.js App Router, React, React DOM, TanStack Query, Zod, Lucide React, next-themes, clsx, tailwind-merge |
-| Frontend development | TypeScript, Tailwind CSS, Tailwind PostCSS plugin, ESLint, Next.js ESLint config, Prettier, Vitest, jsdom, Testing Library React and DOM, jest-dom, user-event, Node/React/React DOM types |
+See the [backend manifest](../backend/pyproject.toml) and [frontend manifest](../frontend/package.json) for direct runtime and development dependencies.
 
 shadcn/ui uses checked-in component source and generator configuration.
 Transitive dependencies and platform variants are recorded in the
@@ -44,7 +39,7 @@ TenderPilot/
 │   │   ├── db/models/
 │   │   ├── schemas/
 │   │   ├── workers/
-│   │   ├── integrations/, modules/, repositories/, services/, utils/
+│   │   ├── integrations/, modules/, repositories/, services/
 │   │   └── main.py
 │   ├── alembic/versions/
 │   ├── tests/
@@ -53,14 +48,14 @@ TenderPilot/
 │   ├── src/
 │   │   ├── app/
 │   │   ├── components/{layout,ui}/
-│   │   ├── features/status/
-│   │   └── hooks/, lib/, providers/, services/, types/
+│   │   ├── features/
+│   │   └── lib/, providers/, services/
 │   ├── public/
 │   └── package.json, package-lock.json, components.json, Dockerfile, .env.example
-├── docs/{architecture,decisions}/
-├── infrastructure/
+├── docs/{architecture,competition,decisions,evidence}/
+├── deploy/demo/, postman/
 ├── scripts/
-└── docker-compose.yml, .env.example, .gitignore, Makefile, AGENTS.md, README.md
+└── docker-compose*.yml, .env.example, .gitignore, Makefile, AGENTS.md, README.md
 ```
 
 ## Prerequisites and startup
@@ -284,6 +279,10 @@ that no further changes are pending.
 [Live normalization audit](GEM_NORMALIZATION_AUDIT.md)
 
 ## Frontend and API integration
+
+Visitors can explore the public catalog from `/` without an account. Returning sessions continue to onboarding or the workspace. Use `/sign-in` for direct access. The product guide lives at `/about`, published notices at `/tenders`, and the assistant at `/assistant` or in the floating panel.
+
+The interface defaults to dark mode and remembers light, dark or system preferences. Use Ctrl/⌘ K to search. The Imported metric counts first storage of visible notices. Expand the source details to check observation time and job status. Dashboard counts link to their catalog filters and use seven calendar days in India, including today. The saved count shows a lower bound when the workspace returns its 20-item limit. [See the design audit and browser captures](evidence/ux/README.md).
 
 To run the app locally from the repository root:
 

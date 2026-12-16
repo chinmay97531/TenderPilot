@@ -30,9 +30,7 @@ Review the updated outcome and retained work. Reset to compare the other profile
 def build():
     if OUT.resolve() != OUT or BASE.resolve() != BASE:
         raise ValueError("Linked input or output")
-    # Allow only versioned source and the reviewed new browser helper during handoff.
     public = set(git("ls-files", "--", "frontend").splitlines())
-    public.add("frontend/scripts/accessibility.mjs")
     files = [BASE / name for name in CONFIG]
     for name in ("public", "src", "scripts"):
         folder = BASE / name

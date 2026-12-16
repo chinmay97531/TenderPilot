@@ -112,4 +112,4 @@ are identified, but need a future OCR implementation. Complex or unruled
 tables can require reading the original PDF. The data does not establish
 independent publication timestamps or a listing-versus-PDF date discrepancy.
 
-[Startup and developer commands](../../README.md#tender-coverage-and-local-documents)
+[Startup and developer commands](../development.md#tender-coverage-and-local-documents)

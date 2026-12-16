@@ -55,5 +55,5 @@ export function BrandLogo({
 }
 
 export function AssistantMark({ size = 24 }: { size?: number }) {
-  return <Image src="/brand/assistant-icon.svg" width={size} height={size} alt="" unoptimized />;
+  return <Image src="/brand/logo-mark.svg" width={size} height={size} alt="" unoptimized />;
 }

@@ -1,8 +1,21 @@
+# Local configuration and credentials
 .env
 .env.*
 !.env.example
+.envrc.local
+*.env.local
+/backend/production.env
+
+# Editor and OS artifacts
 .DS_Store
+Thumbs.db
+.idea/
+*.swp
+*.swo
+*~
 *.log
+
+# Python tooling and local state
 .venv/
 __pycache__/
 *.py[cod]
@@ -10,13 +23,28 @@ __pycache__/
 .ruff_cache/
 .mypy_cache/
 .coverage
+.coverage.*
+htmlcov/
+celerybeat-schedule*
+/backend/*.sqlite
+/backend/*.sqlite3
+/backend/*.db
+
+# Frontend build and test output
 node_modules/
 .next/
 out/
 *.tsbuildinfo
 coverage/
 next-env.d.ts
+/frontend/playwright-report/
+/frontend/test-results/
+/frontend/.playwright/
 
+# Private corpora, model trials, verification runs and generated judge archives
 .verification/
 local-data/
-celerybeat-schedule*
+/.codex/sessions/
+/.codex/archived_sessions/
+/.codex/history.jsonl
+/.codex/state_*.sqlite*

@@ -17,7 +17,6 @@ LINK = re.compile(r"""\]\(([^)\s]+)\)|(?:href|src)=["']([^"']+)["']""")
 def check() -> list[str]:
     errors = []
     for artifact in (
-        "audit.md",
         "JUDGE_START_HERE.md",
         "optimization-session.md",
         "model-exercises.md",
@@ -25,9 +24,7 @@ def check() -> list[str]:
         "demo/assets/tour.en.vtt",
         "demo/assets/tour.mp4",
         "demo/assets/tour-poster.png",
-        "completion-audit.md",
         "submission-checklist.md",
-        "demo/assets/three-minute-tour.webm",
         "demo/narration.md",
         "benchmarks/navigation.json",
         "benchmarks/audit.json",
@@ -40,7 +37,6 @@ def check() -> list[str]:
         "demo/judge-walkthrough.md",
         "final-review.md",
         "final-scorecard.md",
-        "remaining-actions.md",
         "performance.md",
         "benchmarks/initial.json",
         "benchmarks/results.json",
@@ -49,6 +45,19 @@ def check() -> list[str]:
     ):
         if not (PACK / artifact).is_file():
             errors.append("Missing " + artifact)
+    for name, headings in {
+        "final-review.md": ("Baseline audit", "Completion audit", "Requirements by phase"),
+        "submission-checklist.md": ("Publication review", "Release procedure"),
+        "lifecycle-matrix.md": ("Capability fit", "Human decisions"),
+        "model-selection.md": ("Task records",),
+        "demo/recording-guide.md": ("Original recording",),
+    }.items():
+        page = PACK / name
+        for heading in headings:
+            if not page.is_file() or not re.search(
+                rf"^##+ {heading}$", page.read_text(), re.MULTILINE
+            ):
+                errors.append(f"Missing {heading} in {name}")
     for path in [ROOT / "README.md", *(ROOT / "docs").rglob("*")]:
         if path.is_symlink():
             errors.append("Unexpected documentation symlink")

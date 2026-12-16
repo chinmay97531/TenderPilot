@@ -81,7 +81,7 @@ keep their existing account ownership.
    resumption, freshness, retry delays, failure alerts and expiry using
    sanitized local fixtures first. Monitor gaps instead of promoting a
    partial source as complete. Never bypass source controls.
-3. Use documented [local import and snapshot paths](../../README.md#populate-the-public-catalog)
+3. Use documented [local import and snapshot paths](../development.md#populate-the-public-catalog)
    or the synthetic judge fixture for a demonstration. The GeM connector's
    dry-run still contacts the source: it is not an offline test.
 4. After authorization and a reviewed operational change, test the approved
@@ -160,4 +160,3 @@ hosting, and live-source authorization that were intentionally not performed.
 21. Remaining blockers for public launch: email delivery for enrollment/recovery,
     approved GeM rights and feed, hosted durable storage/worker topology, and
     explicit deployment approval.
-

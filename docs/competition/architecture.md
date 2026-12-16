@@ -114,3 +114,75 @@ flowchart LR
 ```
 
 [Recommendations and alerts](../architecture/recommendations-alerts.md)
+
+## Hosted application and bidder workflows
+
+### 1. High-level system (hosted Hobby topology)
+
+```mermaid
+flowchart LR
+  Bidder["Bidder browser"] --> Web["Next.js on Vercel<br/>tenderpilot-india"]
+  Web --> API["FastAPI on Vercel Functions<br/>tenderpilot-api-eight"]
+  Cron["Vercel Cron"] -->|"CRON_SECRET"| API
+  API --> Neon[("Neon PostgreSQL + pgvector")]
+  API --> Valkey[("Aiven Valkey")]
+  API --> S3[("AWS S3 private objects")]
+  API --> Gemini["Gemini · authorized"]
+  API --> Google["Google OAuth"]
+```
+
+**Recorded on 8 December:** Vercel frontend + API, Neon, Valkey, S3, Gemini keys, Google OAuth.
+**Also supported locally / alternate hosts:** Celery worker + Beat for sub-daily automation.
+**Hobby limit:** serverless ingestion cron is daily—not continuous polling.
+
+### 2. Document ingestion and indexing
+
+```mermaid
+flowchart LR
+  Flags{"FETCH_DATA ∧ GEM_LIVE_AUTHORIZED"} -->|off| Stored["Serve / process stored PDFs only"]
+  Flags -->|on| List["Budgeted listing coordination"]
+  List --> Get["Bounded PDF GET<br/>bid or RA URL"]
+  Get --> Put["Checksum-addressed S3 object"]
+  Put --> Extract["Page text / tables"]
+  Extract --> Index["Chunks · FTS · embeddings"]
+```
+
+Bid PDFs use `/showbidDocument/{id}`; reverse-auction PDFs use `/showradocumentPdf/{id}`. Live GeM HTTP remains **off** until operator authorization.
+
+### 3. Multi-document RAG
+
+```mermaid
+flowchart LR
+  Q["Authorized question"] --> Scope["Tender / document / catalog scope"]
+  Scope --> KW["Keyword ranks"]
+  Scope --> Vec["Compatible vector ranks"]
+  KW --> RRF["Reciprocal Rank Fusion"]
+  Vec --> RRF
+  RRF --> Agent["PydanticAI tools"]
+  Agent --> Val["Exact passage · version · page checks"]
+  Val --> Out["Cited answer or abstention"]
+```
+
+### 4. Eligibility and bid preparation
+
+```mermaid
+flowchart LR
+  Docs["Indexed clauses"] --> Cand["Model candidates"]
+  Cand --> Review["Human requirement review"]
+  Review --> Rules["Typed deterministic engine"]
+  Profile["Business profile"] --> Rules
+  Rules --> Assess["Findings · exemptions · actions"]
+  Assess --> Prep["Checklist · finance · timeline"]
+  Change["Corrigendum / profile / deadline"] --> Stale["Mark stale · reconcile"]
+  Stale --> Prep
+```
+
+### 5. Corrigendum processing
+
+```mermaid
+flowchart LR
+  Version["New source version"] --> Stale["Flag stale assessment"]
+  Stale --> Review["Review changed clauses"] --> Assess["Reassess"]
+  Assess --> Compare["Compare checklist versions"] --> Action["Preserve progress and recheck tasks"]
+  Version --> Scan["Scheduled alert scan"] --> Notice["Deduplicated in-app notice"]
+```

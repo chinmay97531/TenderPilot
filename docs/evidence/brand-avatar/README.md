@@ -7,10 +7,10 @@ and tender records shown here are synthetic.
 
 | View | Desktop | Mobile |
 | --- | --- | --- |
-| Sign-in | [1440 × 900](after-sign-in-1440x900.png) | [390 × 844](after-sign-in-390x844.png) |
+| Sign-in | [1440 × 900](../../competition/screenshots/03-sign-in-brand-desktop.png) | [390 × 844](after-sign-in-390x844.png) |
 | Dashboard with the new workspace logo | [1440 × 900](after-dashboard-1440x900.png) | |
-| Crop and zoom a profile picture | [1440 × 900](after-avatar-editor-1440x900.png) | |
-| Saved picture in settings and navigation | [1440 × 900](after-avatar-saved-1440x900.png) | |
+| Crop and zoom a profile picture | [1440 × 900](../../competition/screenshots/16-profile-avatar-editor.png) | |
+| Saved picture in settings and navigation | [1440 × 900](../../competition/screenshots/17-profile-avatar-saved.png) | |
 | Saved picture in dark mode | [1440 × 900](after-avatar-dark-1440x900.png) | [390 × 844](after-avatar-390x844.png) |
 | AI assistant | | [390 × 844](after-assistant-390x844.png) |
 

@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { setTimeout as wait } from 'node:timers/promises';
 import assert from 'node:assert/strict';
 
-export async function record(browser, base, assets, scratch) {
+export async function record(browser, base, scratch) {
   const read = async (file) => readFile('../docs/competition/' + file, 'utf8');
   const ledger = (await read('codex-sessions.md')).split('\n').filter((line) => /^\|\d/.test(line));
   const scores = (await read('evaluation/report.md'))
@@ -130,5 +130,5 @@ export async function record(browser, base, assets, scratch) {
   await until(180);
   const video = page.video();
   await context.close();
-  await video.saveAs(assets + '/three-minute-tour.webm');
+  await video.saveAs(scratch + '/three-minute-tour.webm');
 }

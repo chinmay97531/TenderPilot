@@ -1,6 +1,6 @@
 # A bidder decision in three minutes
 
-[Watch the three-minute take](assets/three-minute-tour.webm) · [Read the narration](narration.md)
+[Watch the three-minute take](assets/tour.mp4) · [Read the narration](narration.md)
 
 From the repository root, run `cd frontend && npm ci && npm run dev` with Node 24, then open [the local demo](http://localhost:3000/demo). With dependencies installed, `make demo` from the root also works. The [hosted sample](https://tenderpilot-india.vercel.app/demo) was reachable on 16 December. This working tree includes later accessibility edits. No account, API, database, key or Docker setup is needed for this tour.
 

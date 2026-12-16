@@ -60,7 +60,7 @@ or hydration errors.
 
 ## Reproduce the checks
 
-Use the [README](../../README.md#accounts-and-eligibility) to configure
+Use the [README](../development.md#accounts-and-eligibility) to configure
 local authentication, run the services, create a synthetic account, and
 migrate. Run the disposable integration checks and the frontend checks
 from the repository root:

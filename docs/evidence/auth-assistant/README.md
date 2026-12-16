@@ -12,5 +12,5 @@ evidence are synthetic. Retrieval uses the offline provider.
 | 390 × 844 | [Sign-in](sign-in-390.png) | [Assistant](assistant-full-390.png) |
 
 [Desktop floating assistant](assistant-panel-1440.png) ·
-[Desktop cited response](assistant-evidence-1440.png) ·
+[Desktop cited response](../../competition/screenshots/18-auth-assistant-evidence.png) ·
 [Mobile cited response](assistant-evidence-390.png)

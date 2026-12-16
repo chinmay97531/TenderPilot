@@ -208,7 +208,7 @@ Live expiry of an S3 signature and production worker/scheduler restarts
 remain unverified.
 
 - [Desktop assistant](../evidence/phase15/after-assistant-desktop.png)
-- [Selected documents](../evidence/phase15/after-assistant-selected-documents.png)
-- [Cited page](../evidence/phase15/after-assistant-cited-page.png)
+- [Selected documents](../competition/screenshots/15-assistant-multi-document.png)
+- [Cited page](../competition/screenshots/14-assistant-cited-page.png)
 - [Mobile assistant](../evidence/phase15/after-assistant-mobile.png)
 - [Floating assistant](../evidence/phase15/after-assistant-floating.png)

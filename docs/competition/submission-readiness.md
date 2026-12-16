@@ -1,6 +1,6 @@
 # Historical submission readiness report
 
-Superseded by the [15 December completion audit](completion-audit.md) and [owner checklist](submission-checklist.md). Repository visibility has changed.
+Superseded by the [15 December completion audit](final-review.md#completion-audit) and [owner checklist](submission-checklist.md). Repository visibility has changed.
 
 **Date:** 8 December 2026 (IST)  
 **Pack revision:** Evidence Pack rewritten against `a63f831` + live Vercel checks  
@@ -63,4 +63,4 @@ PDF companion (when generated): `docs/competition/Codex-Evidence-Pack.pdf`
 - Continuous live GeM scraping on Vercel Hobby  
 - Published real-world eligibility accuracy  
 - That all UI screenshots are production-authenticated sessions (most workspace shots are synthetic fixtures)  
-- That historical Cursor edits were produced by Codex  
+- That historical Cursor edits were produced by Codex

@@ -137,16 +137,6 @@ export type Tender = {
   closes_at: string | null;
   status?: string;
 };
-export type AssessmentSummary = {
-  tender_id: string;
-  tender_title: string;
-  assessment_id: string;
-  overall: string;
-  stale: boolean;
-  gaps: number;
-  ready_documents: number;
-  required_documents: number;
-};
 export type Citation = { title: string; url: string; page: number; quote: string };
 export const checklistStates = [
   'not_started',

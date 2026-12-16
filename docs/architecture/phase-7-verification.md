@@ -82,7 +82,7 @@ configuration. The frontend adds the analysis application page and
 same-origin bridge, analysis panels, citation navigation, and ingestion
 metrics. The README links exact CLI commands and configuration.
 
-[Startup and worker commands](../../README.md#ai-tender-intelligence) ·
+[Startup and worker commands](../development.md#ai-tender-intelligence) ·
 [Provider setup](ai-intelligence.md) · [Evaluation](ai-evaluation.md)
 
 Real-world validation requires the approximately 45-page GeM bid PDF

@@ -79,4 +79,4 @@ Keep `FETCH_DATA` and `GEM_LIVE_AUTHORIZED` disabled without permission. Check [
 
 [Chinmay Mittal](https://www.chinmaymittal.dev/) · [GitHub](https://github.com/chinmay97531)
 
-Codex is the sole AI coding agent for current work. See the [historical Cursor disclosure](docs/competition/coding-agent-attribution.md).
+Codex is the sole AI coding agent for current work. See the [Phase 10 attribution](docs/competition/coding-agent-attribution.md).

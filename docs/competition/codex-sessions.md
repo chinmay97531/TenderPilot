@@ -17,4 +17,4 @@ Direct user instruction excerpt “Prioritize authentic evidence over presentati
 - Git corroborates implementation sequence, e.g. 701ee8a retrieval, 57765e3 assistant, f8172d6 reviewed eligibility, 2381804 preparation, d8e3d83 coordination and 5afdd37 serverless scheduling. Git timestamps describe commits only.
 - User-supplied — initial four counts, independently reproduced in [freshness](freshness.md). Prior operator claims remain dated in the pack.
 - Retrospective — engineering trade-offs in [ADR 006](../decisions/006-bidder-workflow.md).
-- Unavailable — historical model choices, effort changes, complete prompts and CI for the unpublished changes. [Earlier public CI](final-review.md#completion-audit) covers older code. Preserve [Cursor attribution](coding-agent-attribution.md).
+- Unavailable — historical model choices, effort changes, complete prompts and CI for the unpublished changes. [Earlier public CI](final-review.md#completion-audit) covers older code. Preserve [Phase 10 attribution](coding-agent-attribution.md).

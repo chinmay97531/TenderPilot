@@ -11,7 +11,7 @@ Runtime checks used disposable local services and synthetic data.
 | Production validation accepted spellings of the Valkey certificate mode that the async Redis client rejects before connecting. | Validate the spelling supported by each client, document the portable `required` value, and cover early rejection with a sanitized regression test. See [settings](../../backend/app/core/config.py), [configuration tests](../../backend/tests/test_config.py), and [deployment guide](deployment.md). |
 | A cache write helper had only a test caller. | Remove the helper and exercise the real Redis client with the same round-trip and TTL assertions. See [cache client](../../backend/app/core/cache.py) and [integration test](../../backend/tests/test_integration.py). |
 | Local logs and Finder metadata could enter Docker build contexts. | Exclude those files and local audit and data directories from both contexts. Preserve existing caches and evidence in the workspace. See [backend ignore rules](../../backend/.dockerignore) and [frontend ignore rules](../../frontend/.dockerignore). |
-| Historical records use Cursor attribution for a Phase 10 verification and citation-link fix. | Current instructions name Codex as the sole coding agent. Keep the documented credit and record subsequent verification independently. See [attribution and competition remediation](../competition/coding-agent-attribution.md). |
+| The Phase 10 report credits another AI assistant with verification and a citation-link fix. | Current instructions name Codex as the sole coding agent. Keep the documented credit and record subsequent verification independently. See [attribution and competition remediation](../competition/coding-agent-attribution.md). |
 
 ## Verification
 

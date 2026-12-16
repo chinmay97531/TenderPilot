@@ -4,7 +4,7 @@
 
 ## Owner gates
 
-- [ ] Confirm workshop date, one-month window, eligibility, exact stage names, form requirements and permitted historical tool use against the invitation and [public brief](https://www.geeksforgeeks.org/build-with-codex-access-code). Preserve the [Cursor disclosure](coding-agent-attribution.md).
+- [ ] Confirm workshop date, one-month window, eligibility, exact stage names, form requirements and permitted historical tool use against the invitation and [public brief](https://www.geeksforgeeks.org/build-with-codex-access-code). Preserve the [Phase 10 disclosure](coding-agent-attribution.md).
 - [ ] Review the entire publication set, history, licenses and media for permission, secrets and personal data. Include new files, root AGENTS.md and lockfiles. Exclude ignored private data and local verification logs.
 - [ ] Rerun [verification](automation.md), publish the reviewed revision yourself and verify both Actions jobs for that SHA. Check public access in a signed-out browser.
 - [ ] Link the current [Evidence Pack](evidence-pack.md) at the published SHA. Verify [eight stages](lifecycle-matrix.md), [recorded configurations](codex-sessions.md), benchmarks, limitations, screenshots and [three-minute video](demo/assets/tour.mp4). Older PDF and HTML snapshots omit this candidate.

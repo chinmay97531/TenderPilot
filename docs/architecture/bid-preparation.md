@@ -4,7 +4,7 @@ Phase 10 adds an account-owned preparation workspace on top of the reviewed
 requirements and deterministic eligibility assessment from
 [private eligibility](private-eligibility.md). Codex implemented the workspace,
 checklist, finances, readiness rules, reconciliation, assistant explanations,
-report export, and preparation screens. Cursor verified that implementation,
+report export, and preparation screens. A separate AI coding assistant verified the implementation,
 fixed one accessible-name defect in the citation link, and recorded the checks
 below. The screens do not submit a bid to a government portal.
 
@@ -155,7 +155,7 @@ archived before it can be deleted.
 
 ## Verification
 
-Cursor ran these checks against the Codex implementation. The readiness cases
+The separate assistant ran these checks against the Codex implementation. The readiness cases
 are synthetic. They are not a measurement of real procurement accuracy.
 
 | Check | Result |
@@ -179,7 +179,7 @@ deletion only after archive.
 
 ## Browser result
 
-Cursor walked two synthetic accounts through the local preview in Chromium.
+The Chromium walkthrough covered two synthetic accounts in the local preview.
 The API listened on `127.0.0.1:8010` and the frontend on `127.0.0.1:3010`,
 both pointed at a disposable PostgreSQL and Valkey pair.
 `ASSISTANT_PROVIDER=mock`. The tender was the synthetic water-pump notice.

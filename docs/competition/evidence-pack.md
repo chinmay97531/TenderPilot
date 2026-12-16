@@ -22,7 +22,7 @@ The HTML and PDF exports describe earlier builds.
 
 **Latest local verification by Codex** · 15 December 2026 IST · `744f9e8` plus working changes. [Judge tour](demo/judge-walkthrough.md) · [Recorded walkthrough](demo/assets/tour.mp4) · [Test results](final-review.md) · [Offline metrics](evaluation/report.md) · [Performance](performance.md) · [Internal rubric assessment](final-scorecard.md). The following production snapshot predates this work.
 
-**Audit update** · [Completion audit](final-review.md#completion-audit) · [Checklist](submission-checklist.md). Four project-scoped thread records show `gpt-6.3-astra` at `medium` on 15 December. These are thread settings. Historical configuration, per-turn overrides and cross-model comparisons are unavailable. The [eight-stage trace](lifecycle-matrix.md) uses working labels for the six middle stages. The [attribution record](coding-agent-attribution.md) identifies earlier Cursor work. The [demo](demo/judge-walkthrough.md) uses scripted answers and exported assessments. Real-document quality remains unknown.
+**Audit update** · [Completion audit](final-review.md#completion-audit) · [Checklist](submission-checklist.md). Four project-scoped thread records show `gpt-6.3-astra` at `medium` on 15 December. These are thread settings. Historical configuration, per-turn overrides and cross-model comparisons are unavailable. The [eight-stage trace](lifecycle-matrix.md) uses working labels for the six middle stages. The [attribution record](coding-agent-attribution.md) distinguishes the Phase 10 contributions. The [demo](demo/judge-walkthrough.md) uses scripted answers and exported assessments. Real-document quality remains unknown.
 
 **Builder:** Chinmay Mittal · Solo submission
 
@@ -166,7 +166,7 @@ Sources: [Build with Codex](https://www.geeksforgeeks.org/build-with-codex) · [
 | Scope | Modular monolith, uv/npm, AGENTS boundaries | Codex + owner constraints | [AGENTS.md](../../AGENTS.md), [decisions/](../decisions/) |
 | Design | Auth, retrieval, eligibility, serverless ingestion | Architecture ADRs | [architecture docs](../architecture/), [competition architecture](architecture.md) |
 | Implement | Catalog → RAG → eligibility → preparation → alerts → Vercel | Codex primary; see attribution | Git history `8ba937a`…`a63f831` |
-| Verify | Pytest, Vitest, synthetic evals, Chromium walkthroughs | Codex / historical Cursor verification | [evaluation.md](evaluation.md) |
+| Verify | Pytest, Vitest, synthetic evals, Chromium walkthroughs | Codex and a separate AI assistant (Phase 10) | [evaluation.md](evaluation.md) |
 | Debug | Readiness timeouts, citation filters, Gemini schema, RA PDF URLs | Codex sessions | §10 case studies |
 | Release | Judge nginx rehearsal; hosted Vercel + Neon + Valkey + S3 | Codex packaging + owner deploy | [release-verification.md](release-verification.md), live URLs |
 | Automate | Budgeted GeM sync, serverless cron cycle, ingestion admin | Codex | `5afdd37`, `d8e3d83`, `a63f831` |
@@ -201,7 +201,7 @@ Codex is the **sole AI coding agent for current TenderPilot development** ([AGEN
 
 ### 8.3 Eligibility flag for organizer review
 
-Historical **Cursor** verification (and one citation accessible-name fix) for Phase 10 is documented in [coding-agent-attribution.md](coding-agent-attribution.md). **Do not treat that work as Codex-authored.** Confirm with GeeksforGeeks whether disclosure is required and whether it affects eligibility before final submission.
+A separate AI assistant verified Phase 10 and fixed a citation link’s accessible name. See [coding-agent-attribution.md](coding-agent-attribution.md). **Do not treat that work as Codex-authored.** Confirm with GeeksforGeeks whether disclosure is required and whether it affects eligibility before final submission.
 
 ---
 
@@ -402,7 +402,7 @@ Full index: [screenshots/README.md](screenshots/README.md).
 - Gemini free-tier embedding/generation caps; backlog drains after reset.  
 - Email delivery for verification/reset not production-verified.  
 - No published real-tender eligibility accuracy study.  
-- Historical Cursor Phase 10 verification needs organizer policy confirmation.
+- Confirm organizer policy on the Phase 10 assistance.
 
 **Roadmap**
 

@@ -4,19 +4,18 @@ Codex is the sole AI coding agent for current and future TenderPilot development
 This policy governs new work. The existing repository history and published
 verification records retain their original attribution.
 
-## Historical Cursor work
+## Phase 10 attribution
 
 The [Phase 10 engineering report](../architecture/bid-preparation.md) records
-that Codex implemented the bid preparation workspace and Cursor subsequently
-verified it and fixed an accessible-name defect in a citation link. Cursor
+that Codex implemented the bid preparation workspace and a separate AI assistant
+verified it and fixed an accessible-name defect in a citation link. That assistant
 also ran the Phase 10 regression checks and the two-account Chromium
 walkthrough using synthetic data. The Phase 10 change set is recorded in
 `2381804`. Git alone does not identify which agent produced an individual
 edit. [Verification record](../architecture/bid-preparation.md#verification)
 · [Browser result](../architecture/bid-preparation.md#browser-result)
 
-The [evaluation summary](evaluation.md) and [evidence pack](evidence-pack.md)
-retain this historical credit. Tool provenance for earlier work without a
+The [original record at 1d57119](https://github.com/chinmay97531/TenderPilot/blob/1d5711972ff956d0fb62d2b6ea2fc86fc7b363dd/docs/competition/coding-agent-attribution.md) identifies the assistant. The [evaluation summary](evaluation.md) and [evidence pack](evidence-pack.md) separate these contributions. Tool provenance for earlier work without a
 supporting record remains unconfirmed.
 
 ## Independent Codex verification

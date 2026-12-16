@@ -147,7 +147,7 @@ flowchart LR
 <tr><td>Scope</td><td>Modular monolith, uv/npm, AGENTS boundaries</td><td>Codex + owner constraints</td><td><a href="../../AGENTS.md">AGENTS.md</a>, <a href="../decisions/">decisions/</a></td></tr>
 <tr><td>Design</td><td>Auth, retrieval, eligibility, serverless ingestion</td><td>Architecture ADRs</td><td><a href="../architecture/">architecture docs</a>, <a href="architecture.md">competition architecture</a></td></tr>
 <tr><td>Implement</td><td>Catalog → RAG → eligibility → preparation → alerts → Vercel</td><td>Codex primary; see attribution</td><td>Git history <code>8ba937a</code>…<code>a63f831</code></td></tr>
-<tr><td>Verify</td><td>Pytest, Vitest, synthetic evals, Chromium walkthroughs</td><td>Codex / historical Cursor verification</td><td><a href="evaluation.md">evaluation.md</a></td></tr>
+<tr><td>Verify</td><td>Pytest, Vitest, synthetic evals, Chromium walkthroughs</td><td>Codex and a separate AI assistant (Phase 10)</td><td><a href="evaluation.md">evaluation.md</a></td></tr>
 <tr><td>Debug</td><td>Readiness timeouts, citation filters, Gemini schema, RA PDF URLs</td><td>Codex sessions</td><td>§10 case studies</td></tr>
 <tr><td>Release</td><td>Judge nginx rehearsal; hosted Vercel + Neon + Valkey + S3</td><td>Codex packaging + owner deploy</td><td><a href="release-verification.md">release-verification.md</a>, live URLs</td></tr>
 <tr><td>Automate</td><td>Budgeted GeM sync, serverless cron cycle, ingestion admin</td><td>Codex</td><td><code>5afdd37</code>, <code>d8e3d83</code>, <code>a63f831</code></td></tr>
@@ -176,7 +176,7 @@ flowchart LR
 <tr><td>5–7 Dec 2026</td><td><code>23cc8c7</code>→<code>a63f831</code></td><td>GeM acquisition, serverless mode, RA PDF fix, ingestion diagnostics</td></tr>
 </table>
 <h3>8.3 Eligibility flag for organizer review</h3>
-<p>Historical <strong>Cursor</strong> verification (and one citation accessible-name fix) for Phase 10 is documented in <a href="coding-agent-attribution.md">coding-agent-attribution.md</a>. <strong>Do not treat that work as Codex-authored.</strong> Confirm with GeeksforGeeks whether disclosure is required and whether it affects eligibility before final submission.</p>
+<p>A separate AI assistant verified Phase 10 and fixed a citation link’s accessible name. See <a href="coding-agent-attribution.md">coding-agent-attribution.md</a>. <strong>Do not treat that work as Codex-authored.</strong> Confirm with GeeksforGeeks whether disclosure is required and whether it affects eligibility before final submission.</p>
 <hr/>
 <h2>9. Engineering decisions and trade-offs</h2>
 <table>
@@ -322,7 +322,7 @@ flowchart TD
 <li>Gemini free-tier embedding/generation caps; backlog drains after reset.  </li>
 <li>Email delivery for verification/reset not production-verified.  </li>
 <li>No published real-tender eligibility accuracy study.  </li>
-<li>Historical Cursor Phase 10 verification needs organizer policy confirmation.</li>
+<li>Confirm organizer policy on the Phase 10 assistance.</li>
 </ul>
 <p><strong>Roadmap</strong></p>
 <ol>

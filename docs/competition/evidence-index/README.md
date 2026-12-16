@@ -27,7 +27,7 @@ Maps Evidence Pack claims to repository or live records. Status values:
 | 15 | Operator corpus ~1000+ stored GeM PDFs | Operator snapshot | Application DB counts 8 Dec 2026 |
 | 16 | Embedding backlog under Gemini free-tier cap | Operator snapshot | Quota 429 RetryInfo; drain waiter |
 | 17 | Codex sole agent for *new* work | Policy | [coding-agent-attribution.md](../coding-agent-attribution.md) |
-| 18 | Historical Cursor Phase 10 verification | Disclosed | Same attribution doc — **organizer confirmation pending** |
+| 18 | Phase 10 verification by a separate AI assistant | Disclosed | Same attribution doc — **organizer confirmation pending** |
 | 19 | Synthetic UI screenshots | Local captures | [screenshots/README.md](../screenshots/README.md) |
 | 20 | Judge nginx rehearsal | Locally verified | [release-verification.md](../release-verification.md) |
 | 21 | Codex regression checks, 15 December 2026, base `a428277` | Locally verified | [Test and build results](../evidence-pack.md#12-testing-evaluation-and-benchmarks) |

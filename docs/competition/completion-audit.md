@@ -1,5 +1,7 @@
 # Completion audit · Codex · 15 December 2026 IST
 
+Historical audit of 744f9e8. [16 December follow-up](implementation-progress.md#optimization-handoff) supersedes the release status and evaluation inventory. Preserve the original phase estimates as recorded.
+
 **NOT READY for submission.** Baseline `744f9e8` plus unstaged and new files. The public code and hosted application do not contain this candidate. A new deployment is optional if the owner supplies a runnable release. See [owner checklist](submission-checklist.md), [release procedure](remaining-actions.md) and [independent score](final-scorecard.md).
 
 ## Independent checks

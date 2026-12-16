@@ -1,7 +1,7 @@
 // Browser contract test. Simulates reviewed API responses, never an account or provider call.
 import assert from 'node:assert/strict';
 
-export async function verifyBidder(browser, base) {
+export async function verifyBidder(browser, base, audit) {
   const tender = '243e9398-74d2-4f12-8951-668ee8dd3eb9';
   const path = '/tenders/' + tender + '/preparation/eligibility';
   const page = await browser.newPage({ viewport: { width: 360, height: 800 } });
@@ -102,6 +102,7 @@ export async function verifyBidder(browser, base) {
     await page.goto(base + path);
     await page.getByRole('button', { name: 'Run assessment' }).click();
     await page.getByRole('heading', { name: title }).waitFor();
+    if (audit) await audit(page, 'Can I Bid ' + title);
     await page.getByText('Supporting clause').click();
     await page.getByText('Minimum experience of three years.').waitFor();
     assert.equal(

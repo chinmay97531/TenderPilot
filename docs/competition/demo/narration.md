@@ -17,3 +17,15 @@
 **150–170** On five synthetic PDFs the system retrieved all expected clauses, with precision at five around twenty-three percent. All fifty-two eligibility examples agreed. The citation check measures exact text on the page. We still need real documents and independent bidder feedback.
 
 **170–180** The goal is simple. Help a small supplier see what changed, find the evidence and decide whether preparing a bid is worth their time.
+
+## Voice recording update · 16 December edition
+
+Record at a conversational pace, leaving the source modal readable at 69 seconds. Keep the existing 15–125 second script. Use these replacements to match the title, revised evidence and closing card.
+
+**0–15** Can I bid for this tender? Imagine you supply water pumps. Before you collect the forms or commit a deposit, you want to know which condition might rule you out. Let’s check one together.
+
+**125–150** A dashboard once said there were no new notices. With Codex, I traced the number back to the date filter. The source recorded when bidding started. We needed to count when we first imported the notice. We also tested what happens when a document changes, so old evidence doesn’t silently carry forward.
+
+**150–170** The numbers here come from five synthetic PDFs. All the expected clauses appeared in the first five results. In a separate pilot with three real PDFs, we found and fixed a quotation mismatch. Independent readers still need to judge whether the answers are useful.
+
+**170–180** Check the source. Resolve the missing evidence. When the buyer changes the terms, see which parts of your work still count.

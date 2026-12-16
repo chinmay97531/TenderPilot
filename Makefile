@@ -90,3 +90,13 @@ competition-report:
 .PHONY: judge-kit
 judge-kit:
 	python3 scripts/competition/release.py
+
+.PHONY: review-corpus compile-corpus evaluate-real test-browsers
+review-corpus:
+	cd backend && uv run --locked python -m scripts.review_corpus prepare
+compile-corpus:
+	cd backend && uv run --locked python -m scripts.review_corpus compile
+evaluate-real:
+	sh scripts/test-integration.sh -q tests/competition_evaluation.py::test_real
+test-browsers:
+	cd frontend && NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000/api/v1 npm run build && npm run test:e2e -- --extended

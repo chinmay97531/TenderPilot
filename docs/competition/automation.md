@@ -26,3 +26,9 @@ python3 scripts/competition/evidence.py --task freshness --stage verify --check 
 ```
 
 Supply --model and --effort only from a known record. Values are operator supplied. Omission records unavailable. Output includes UTC time, Git baseline, safe tracked changes and explicitly selected untracked text artifacts, exit code and omitted count. No arbitrary command or environment dump. The diff check covers tracked edits only. Redirect the JSON into an ignored folder for review. Identifiers in paths, unusual formats and screenshots require human inspection even after pattern checks. No command uploads results. Production scheduling is covered [separately](freshness.md).
+
+## Additional local verification · 16 December 2026
+
+- Install the optional engines with `(cd frontend && npx playwright install chromium --only-shell && npx playwright install firefox webkit)`. Run `make test-browsers` after npm ci. The broader suite uses axe-core with WCAG A/AA tags including target size, records incomplete checks and fails on violations. CI retains its shorter Chromium path.
+- [Private evaluation](evaluation/README.md) uses `make review-corpus`, `make compile-corpus` and `make evaluate-real`. Never run private inputs in CI. [Retrieval replay](../competition/evaluation/README.md) uses the published synthetic snapshots.
+- [Model trial workspaces](model-exercises.md) and [kit packaging](release-inventory.md) are local. Run benchmarks separately from builds and tests. The default competition report only runs its four quick gates.

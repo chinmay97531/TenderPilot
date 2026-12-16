@@ -19,7 +19,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import { BrandLogo } from '@/components/ui/brand-logo';
-import { UserAvatar, WorkspaceUser } from '@/features/account/avatar';
+import { accountInitials, UserAvatar, WorkspaceUser } from '@/features/account/avatar';
 import { Dialog } from '@/components/ui/dialog';
 import { ThemeToggle } from './theme-toggle';
 import { accountRequest } from '@/features/account/client';
@@ -227,7 +227,12 @@ export function WorkspaceChrome({
                 {unread > 0 && <span className="workspace-unread-dot" />}
               </Link>
               <details className="workspace-profile-menu">
-                <summary className="workspace-profile" aria-label="Account menu">
+                <summary
+                  className="workspace-profile"
+                  aria-label={
+                    accountInitials(user.full_name) + ' · Account menu for ' + user.full_name
+                  }
+                >
                   <UserAvatar userId={user.id} name={user.full_name} />
                 </summary>
                 <div className="glass-dropdown">

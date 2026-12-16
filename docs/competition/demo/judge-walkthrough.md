@@ -2,7 +2,7 @@
 
 [Watch the three-minute take](assets/three-minute-tour.webm) · [Read the narration](narration.md)
 
-From the repository root, run `cd frontend && npm ci && npm run dev` with Node 24, then open [the local demo](http://localhost:3000/demo). With dependencies installed, `make demo` from the root also works. The new route awaits owner deployment. No account, API, database, key or Docker setup is needed for this tour.
+From the repository root, run `cd frontend && npm ci && npm run dev` with Node 24, then open [the local demo](http://localhost:3000/demo). With dependencies installed, `make demo` from the root also works. The [hosted sample](https://tenderpilot-india.vercel.app/demo) was reachable on 16 December. This working tree includes later accessibility edits. No account, API, database, key or Docker setup is needed for this tour.
 
 1. Choose **First-time bidder**. Compare the deposit checks on the two lots. Open **Water pump kits**.
 2. Expand **New to bidding?** Ask for the deadline. There is no supporting clause. Ask **What is the EMD?** and **Open page 2**. Confirm ₹50,000 and the Udyam proof condition. Press Escape.

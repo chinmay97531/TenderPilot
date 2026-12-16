@@ -311,8 +311,9 @@ export default function Demo() {
   return (
     <>
       <header className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-5">
-        <Link href="/" prefetch={false} aria-label="TenderPilot home">
+        <Link href="/" prefetch={false}>
           <BrandLogo />
+          <span className="sr-only"> home</span>
         </Link>
         <span className="rounded-full border border-border bg-card px-3 py-2 text-sm font-semibold text-primary">
           Demo · Sample data

@@ -1,5 +1,7 @@
 # Recording the walkthrough
 
+[H.264 edition](assets/tour.mp4) · [Poster](assets/tour-poster.png) · [WebVTT](assets/tour.en.vtt) · [SRT](assets/tour.en.srt). The silent MP4 overlays original title and closing cards at 0–4 and 170–180 seconds. It preserves the WebM separately. The newly written captions describe the existing 15 December footage. The research status on the recorded card predates the private pilot.
+
 Start from a clean browser context without account data or other tabs. Record only the application viewport. Turn off notifications and check the file for identifying details before release. Use [the script](demo-script.md) for a narrated edit. The [three-minute take](assets/three-minute-tour.webm) is silent, with real browser actions and three evidence cards from 125 to 170 seconds. [Narration](narration.md) is separate. The [short capture](assets/walkthrough.webm) shows the interactions alone.
 
 From frontend after npm ci, run

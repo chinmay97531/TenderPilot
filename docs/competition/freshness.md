@@ -21,3 +21,7 @@ GET /api/v1/tenders/overview adds freshness for up to ten largest visible source
 2. Verify the current listing checkpoint and time of the last public snapshot. [Connector ingestion](../../backend/app/services/source_ingestion.py) can insert private records. Only publish through approved public ingestion. A source job alone does not imply new public rows.
 3. Compare listing outcomes, failed rows, pending acquisitions and extraction times. Head scan and active backfill have distinct cursors. Advisory locks and expiring serverless leases limit overlap. Unique source IDs and document hashes suppress duplicates. Retryable PDF failures now add up to 25% jitter to capped exponential delays while honoring later Retry-After deadlines. Recheck changed files and review amendments before relying on a bid.
 4. Follow [operator configuration](../architecture/gem-document-pipeline.md). Deploy backend before frontend. No production flags, execution logs or private timestamps were inspected. No external fetch or deployment performed.
+
+### Read-only follow-up · Codex · 16 December 2026 · 8c66fc4 plus local changes
+
+The hosted overview exposed 1,040 notices and a stale GeM source. The latest source observation was 7 December at 22:50 UTC. The most recent listing job was marked failed. This warrants operator investigation of the private status and schedule. These fields alone cannot identify the cause. No manual ingestion, GeM network request or production write was attempted.

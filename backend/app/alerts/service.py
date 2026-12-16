@@ -37,7 +37,7 @@ from app.eligibility.repository import (
     get_profile,
     source_fingerprints,
 )
-from app.repositories.tenders import search_tenders, tender_rows
+from app.repositories.tenders import search_window, tender_rows
 from app.schemas.tenders import TenderFilters, TenderSummary
 
 SEARCH_ALERT_PAGE_SIZE = 20
@@ -101,43 +101,61 @@ async def untrack_saved(session: AsyncSession, user_id: UUID, tender_id: UUID) -
     )
 
 
-async def _enabled(session: AsyncSession, user_id: UUID, kind: str) -> bool:
-    row = await session.get(NotificationPreference, user_id)
-    if row is None:
-        return True
-    return kind in row.enabled_types
+class _Delivery:
+    """One transaction's bounded scan. Count only rows PostgreSQL actually inserted."""
 
+    def __init__(self) -> None:
+        self.rows: list[dict[str, Any]] = []
 
-async def emit(
-    session: AsyncSession,
-    user_id: UUID,
-    *,
-    kind: str,
-    title: str,
-    message: str,
-    tender_id: UUID | None,
-    href: str | None,
-    dedup_key: str,
-) -> bool:
-    if kind not in ALERT_TYPES or not await _enabled(session, user_id, kind):
-        return False
-    result = await session.execute(
-        insert(Notification)
-        .values(
-            user_id=user_id,
-            type=kind,
-            title=title[:160],
-            message=(
-                PRIVATE_NOTIFICATION_MESSAGE if tender_id is not None and href is None else message
-            )[:500],
-            tender_id=tender_id,
-            href=href,
-            dedup_key=dedup_key[:200],
+    def add(
+        self,
+        user_id: UUID,
+        *,
+        kind: str,
+        title: str,
+        message: str,
+        tender_id: UUID,
+        href: str | None,
+        dedup_key: str,
+    ) -> None:
+        if kind not in ALERT_TYPES:
+            raise ValueError("Unknown notification type")
+        self.rows.append(
+            dict(
+                user_id=user_id,
+                type=kind,
+                title=title[:160],
+                message=(PRIVATE_NOTIFICATION_MESSAGE if href is None else message)[:500],
+                tender_id=tender_id,
+                href=href,
+                dedup_key=dedup_key[:200],
+            )
         )
-        .on_conflict_do_nothing(constraint="uq_notifications_user_dedup")
-        .returning(Notification.id)
-    )
-    return result.scalar_one_or_none() is not None
+
+    async def deliver(self, session: AsyncSession) -> dict[str, int]:
+        counts = dict.fromkeys(ALERT_TYPES, 0)
+        if not self.rows:
+            return counts
+        owners = {row["user_id"] for row in self.rows}
+        preferences = {
+            p.user_id: p.enabled_types
+            for p in await session.scalars(
+                select(NotificationPreference).where(NotificationPreference.user_id.in_(owners))
+            )
+        }
+        enabled = [
+            row for row in self.rows if row["type"] in preferences.get(row["user_id"], ALERT_TYPES)
+        ]
+        for start in range(0, len(enabled), 500):
+            types = await session.scalars(
+                insert(Notification)
+                .values(enabled[start : start + 500])
+                .on_conflict_do_nothing(constraint="uq_notifications_user_dedup")
+                .returning(Notification.type)
+            )
+            for kind in types:
+                counts[kind] += 1
+        return counts
 
 
 async def list_saved(
@@ -372,19 +390,18 @@ async def dispatch_alerts(
 
 
 async def _dispatch(session: AsyncSession, *, batch: int, now: datetime) -> dict[str, int]:
-    counts = dict.fromkeys(ALERT_TYPES, 0)
-    if batch <= 0:
-        return counts
-    counts.update(await _search_alerts(session, batch=batch, now=now))
-    counts.update(await _watch_alerts(session, batch=batch, now=now))
-    counts.update(await _recommendation_alerts(session, batch=batch, now=now))
-    counts.update(await _assessment_alerts(session, batch=batch))
-    counts.update(await _preparation_alerts(session, batch=batch))
-    return counts
+    pending = _Delivery()
+    await _search_alerts(session, pending, batch=batch, now=now)
+    await _watch_alerts(session, pending, batch=batch, now=now)
+    await _recommendation_alerts(session, pending, batch=batch, now=now)
+    await _assessment_alerts(session, pending, batch=batch)
+    await _preparation_alerts(session, pending, batch=batch)
+    return await pending.deliver(session)
 
 
-async def _search_alerts(session: AsyncSession, *, batch: int, now: datetime) -> dict[str, int]:
-    counts: dict[str, int] = {}
+async def _search_alerts(
+    session: AsyncSession, pending: _Delivery, *, batch: int, now: datetime
+) -> None:
     searches = await _scan(
         session,
         "saved_searches",
@@ -396,52 +413,41 @@ async def _search_alerts(session: AsyncSession, *, batch: int, now: datetime) ->
         lambda row: (row[0].id,),
         batch,
     )
+    windows: dict[str, tuple[list[TenderSummary], bool]] = {}
     for (search,) in searches:
         filters = TenderFilters.model_validate(search.filters)
         filters.page = search.next_alert_page
         filters.page_size = SEARCH_ALERT_PAGE_SIZE
         filters.status = filters.status or "active"
-        page = await search_tenders(session, filters)
-        if page.items and await _enabled(session, search.user_id, "saved_search"):
-            # One bounded insert per search page rather than two round trips per match
-            # (preference lookup and insert). Uniqueness still handles overlapping searches.
-            created = await session.scalars(
-                insert(Notification)
-                .values(
-                    [
-                        {
-                            "user_id": search.user_id,
-                            "type": "saved_search",
-                            "title": "A saved search matched a tender",
-                            "message": f'"{item.title}" matches your saved search "{search.name}".'[
-                                :500
-                            ],
-                            "tender_id": item.id,
-                            "href": public_href(item.id),
-                            "dedup_key": f"search:{search.id}:{item.id}",
-                        }
-                        for item in page.items
-                    ]
-                )
-                .on_conflict_do_nothing(constraint="uq_notifications_user_dedup")
-                .returning(Notification.id)
+        key = filters.model_dump_json()
+        if key not in windows:
+            windows[key] = await search_window(session, filters)
+        items, more = windows[key]
+        for item in items:
+            pending.add(
+                search.user_id,
+                kind="saved_search",
+                title="A saved search matched a tender",
+                message=f'"{item.title}" matches your saved search "{search.name}".',
+                tender_id=item.id,
+                href=public_href(item.id),
+                dedup_key=f"search:{search.id}:{item.id}",
             )
-            counts["saved_search"] = counts.get("saved_search", 0) + len(created.all())
         # Scan bookkeeping is not a user edit and should not invalidate recommendation caches.
         await session.execute(
             update(SavedSearch)
             .where(SavedSearch.id == search.id)
             .values(
                 last_matched_at=now,
-                next_alert_page=page.page + 1 if page.page * page.page_size < page.total else 1,
+                next_alert_page=filters.page + 1 if more else 1,
                 updated_at=SavedSearch.updated_at,
             )
         )
-    return counts
 
 
-async def _watch_alerts(session: AsyncSession, *, batch: int, now: datetime) -> dict[str, int]:
-    counts: dict[str, int] = {}
+async def _watch_alerts(
+    session: AsyncSession, pending: _Delivery, *, batch: int, now: datetime
+) -> None:
     rows = await _scan(
         session,
         "watches",
@@ -453,6 +459,26 @@ async def _watch_alerts(session: AsyncSession, *, batch: int, now: datetime) -> 
         lambda row: (row[0].user_id, row[0].tender_id),
         batch,
     )
+    latest_by_tender = (
+        dict(
+            (
+                await session.execute(
+                    select(TenderCorrigendum.tender_id, TenderCorrigendum.id)
+                    .where(TenderCorrigendum.tender_id.in_({t.id for _, t, _ in rows}))
+                    .distinct(TenderCorrigendum.tender_id)
+                    .order_by(
+                        TenderCorrigendum.tender_id,
+                        TenderCorrigendum.created_at.desc(),
+                        TenderCorrigendum.id.desc(),
+                    )
+                )
+            )
+            .tuples()
+            .all()
+        )
+        if rows
+        else {}
+    )
     for watch, tender, preference in rows:
         days = list(preference.reminder_days) if preference else list(REMINDER_DAYS)
         href = public_href(tender.id, visible=tender.catalog_visible)
@@ -460,8 +486,7 @@ async def _watch_alerts(session: AsyncSession, *, batch: int, now: datetime) -> 
             tender.closes_at is not None and tender.closes_at <= now
         ):
             status = "cancelled" if tender.source_status == "cancelled" else "expired"
-            if await emit(
-                session,
+            pending.add(
                 watch.user_id,
                 kind="closed",
                 title="A saved tender is no longer open",
@@ -469,44 +494,33 @@ async def _watch_alerts(session: AsyncSession, *, batch: int, now: datetime) -> 
                 tender_id=tender.id,
                 href=href,
                 dedup_key=f"closed:{tender.id}:{status}",
-            ):
-                counts["closed"] = counts.get("closed", 0) + 1
+            )
         elif tender.closes_at is not None:
             day = reminder_day(tender.closes_at, now, days)
-            if day is not None and await emit(
-                session,
+            if day is not None:
+                pending.add(
+                    watch.user_id,
+                    kind="deadline",
+                    title="A saved tender is closing",
+                    message=f'"{tender.title}" closes within {day} days.',
+                    tender_id=tender.id,
+                    href=href,
+                    dedup_key=f"deadline:{tender.id}:{_stamp(tender.closes_at)}:{day}",
+                )
+        deadline_changed = watch.closes_at != tender.closes_at
+        if deadline_changed:
+            pending.add(
                 watch.user_id,
-                kind="deadline",
-                title="A saved tender is closing",
-                message=f'"{tender.title}" closes within {day} days.',
+                kind="deadline_changed",
+                title="A saved tender deadline changed",
+                message=f'The closing time for "{tender.title}" changed.',
                 tender_id=tender.id,
                 href=href,
-                dedup_key=f"deadline:{tender.id}:{_stamp(tender.closes_at)}:{day}",
-            ):
-                counts["deadline"] = counts.get("deadline", 0) + 1
-        deadline_changed = watch.closes_at != tender.closes_at
-        if deadline_changed and await emit(
-            session,
-            watch.user_id,
-            kind="deadline_changed",
-            title="A saved tender deadline changed",
-            message=f'The closing time for "{tender.title}" changed.',
-            tender_id=tender.id,
-            href=href,
-            dedup_key=f"deadline-changed:{tender.id}:{_deadline_change_stamp(tender.closes_at)}",
-        ):
-            counts["deadline_changed"] = counts.get("deadline_changed", 0) + 1
-        latest = await session.scalar(
-            select(TenderCorrigendum.id)
-            .where(TenderCorrigendum.tender_id == tender.id)
-            .order_by(TenderCorrigendum.created_at.desc(), TenderCorrigendum.id.desc())
-            .limit(1)
-        )
-        if (
-            latest
-            and latest != watch.corrigendum_id
-            and await emit(
-                session,
+                dedup_key=f"deadline-changed:{tender.id}:{_deadline_change_stamp(tender.closes_at)}",
+            )
+        latest = latest_by_tender.get(tender.id)
+        if latest and latest != watch.corrigendum_id:
+            pending.add(
                 watch.user_id,
                 kind="corrigendum",
                 title="A saved tender has a corrigendum",
@@ -515,21 +529,17 @@ async def _watch_alerts(session: AsyncSession, *, batch: int, now: datetime) -> 
                 href=href,
                 dedup_key=f"corrigendum:{latest}",
             )
-        ):
-            counts["corrigendum"] = counts.get("corrigendum", 0) + 1
         if latest != watch.corrigendum_id or deadline_changed:
             watch.corrigendum_id = latest
             watch.closes_at = tender.closes_at
             watch.updated_at = now
-    return counts
 
 
 async def _recommendation_alerts(
-    session: AsyncSession, *, batch: int, now: datetime
-) -> dict[str, int]:
-    from app.eligibility.recommendations import recommendations
+    session: AsyncSession, pending: _Delivery, *, batch: int, now: datetime
+) -> None:
+    from app.eligibility.recommendations import recommendation_pages
 
-    counts: dict[str, int] = {}
     profiles = await _scan(
         session,
         "profiles",
@@ -538,12 +548,12 @@ async def _recommendation_alerts(
         lambda row: (row[0].user_id,),
         batch,
     )
+    pages = await recommendation_pages(
+        session, [p for (p,) in profiles], limit=RECOMMENDATION_ALERT_LIMIT, now=now
+    )
     for (profile,) in profiles:
-        for item in await recommendations(
-            session, profile, limit=RECOMMENDATION_ALERT_LIMIT, now=now
-        ):
-            if await emit(
-                session,
+        for item in pages[profile.user_id]:
+            pending.add(
                 profile.user_id,
                 kind="recommendation",
                 title="A tender matches your interests",
@@ -551,13 +561,10 @@ async def _recommendation_alerts(
                 tender_id=item.tender.id,
                 href=public_href(item.tender.id),
                 dedup_key=f"recommendation:{item.tender.id}",
-            ):
-                counts["recommendation"] = counts.get("recommendation", 0) + 1
-    return counts
+            )
 
 
-async def _assessment_alerts(session: AsyncSession, *, batch: int) -> dict[str, int]:
-    counts: dict[str, int] = {}
+async def _assessment_alerts(session: AsyncSession, pending: _Delivery, *, batch: int) -> None:
     rows = await _scan(
         session,
         "assessments",
@@ -577,7 +584,7 @@ async def _assessment_alerts(session: AsyncSession, *, batch: int) -> dict[str, 
         batch,
     )
     if not rows:
-        return counts
+        return
     tenders = {tender.id: tender for _, _, tender in rows}
     sources = await source_fingerprints(session, list(tenders.values()))
     releases = {
@@ -602,8 +609,7 @@ async def _assessment_alerts(session: AsyncSession, *, batch: int) -> dict[str, 
             and release.source_fingerprint == source
         ):
             continue
-        if await emit(
-            session,
+        pending.add(
             profile.user_id,
             kind="stale_assessment",
             title="An eligibility assessment needs review",
@@ -611,13 +617,10 @@ async def _assessment_alerts(session: AsyncSession, *, batch: int) -> dict[str, 
             tender_id=tender.id,
             href=public_href(tender.id, eligibility=True),
             dedup_key=(f"stale-assessment:{assessment.id}:{release.id}:{profile.version}:{source}"),
-        ):
-            counts["stale_assessment"] = counts.get("stale_assessment", 0) + 1
-    return counts
+        )
 
 
-async def _preparation_alerts(session: AsyncSession, *, batch: int) -> dict[str, int]:
-    counts: dict[str, int] = {}
+async def _preparation_alerts(session: AsyncSession, pending: _Delivery, *, batch: int) -> None:
     rows = await _scan(
         session,
         "preparations",
@@ -631,7 +634,7 @@ async def _preparation_alerts(session: AsyncSession, *, batch: int) -> dict[str,
         batch,
     )
     if not rows:
-        return counts
+        return
     pairs = [(row.profile_id, row.tender_id) for row, _, _ in rows]
     latest = {
         (profile_id, tender_id): ident
@@ -654,8 +657,7 @@ async def _preparation_alerts(session: AsyncSession, *, batch: int) -> dict[str,
         if current == workspace.assessment_id:
             continue
         marker = current or "missing"
-        if await emit(
-            session,
+        pending.add(
             user_id,
             kind="preparation",
             title="A preparation workspace needs reconciliation",
@@ -663,6 +665,5 @@ async def _preparation_alerts(session: AsyncSession, *, batch: int) -> dict[str,
             tender_id=tender.id,
             href=public_href(tender.id, visible=tender.catalog_visible),
             dedup_key=f"preparation:{workspace.id}:{marker}",
-        ):
-            counts["preparation"] = counts.get("preparation", 0) + 1
-    return counts
+        )
+    return

@@ -319,3 +319,55 @@ async def test_warm_recommendations_and_account_projections_follow_lifecycle(iso
         assert recreated.json()["version"] == created.json()["version"] == 1
         assert recreated.json()["id"] != created.json()["id"]
         assert await recommended_ids() == []
+
+
+async def test_shared_candidates_isolate_assessments_and_delivery(isolated_settings):
+    from app.alerts.service import _Delivery
+    from app.db.models.alerts import NotificationPreference
+    from app.eligibility.recommendations import recommendation_pages, recommendations
+    from app.repositories.tenders import search_tenders, search_window
+    from app.schemas.tenders import TenderFilters
+
+    app = create_app(settings(isolated_settings))
+    token = uuid4().hex[:10]
+    now = datetime.now(UTC)
+    async with app.router.lifespan_context(app), app.state.sessions() as session:
+        one = await add_profile(session, token)
+        two = await add_profile(session, token)
+        tenders = await add_tenders(session, token, now, 21)
+        await add_assessment(session, one, tenders[0], profile_version=one.version)
+        session.add(NotificationPreference(user_id=two.user_id, enabled_types=[]))
+        await session.flush()
+        for n in (1, 2, 3):
+            filters = TenderFilters(q=token, page=n, page_size=20)
+            normal = await search_tenders(session, filters)
+            items, more = await search_window(session, filters)
+            assert items == normal.items and more == (n == 1)
+        pages = await recommendation_pages(session, [one, two], limit=5, now=now)
+        for profile in (one, two):
+            assert pages[profile.user_id] == await recommendations(
+                session, profile, limit=5, now=now
+            )
+        assert pages[one.user_id][0].kind == "potentially_eligible"
+        assert pages[two.user_id][0].kind == "relevant"
+        pending = _Delivery()
+        for owner in (one.user_id, two.user_id):
+            for i in range(502):
+                pending.add(
+                    owner,
+                    kind="deadline",
+                    title="Closing",
+                    message="private details",
+                    tender_id=tenders[0].id,
+                    href=None,
+                    dedup_key=str(i % 501),
+                )
+        assert (await pending.deliver(session))["deadline"] == 501
+        assert not any((await pending.deliver(session)).values())
+        notices = (
+            await session.scalars(
+                select(Notification).where(Notification.user_id.in_([one.user_id, two.user_id]))
+            )
+        ).all()
+        assert len(notices) == 501
+        assert all(n.user_id == one.user_id and "private details" not in n.message for n in notices)

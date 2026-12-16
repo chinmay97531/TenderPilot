@@ -8,14 +8,16 @@
 
 An Indian supplier can find a notice in seconds. The harder question is **“Can I bid, and what changed since I started preparing?”** TenderPilot connects each reviewed requirement to the bidder’s declared facts, the source page and the next preparation task.
 
-[Live catalog](https://tenderpilot-india.vercel.app/) · [Judge walkthrough](docs/competition/demo/judge-walkthrough.md) · [Watch the three-minute demo](docs/competition/demo/assets/three-minute-tour.webm) · [Evidence Pack](docs/competition/evidence-pack.md) · [Architecture](#architecture) · [Setup](#run-locally)
+[Judge start](docs/competition/JUDGE_START_HERE.md) · [Hosted demo](https://tenderpilot-india.vercel.app/demo) · [Live catalog](https://tenderpilot-india.vercel.app/) · [Judge walkthrough](docs/competition/demo/judge-walkthrough.md) · [Captioned MP4](docs/competition/demo/assets/tour.mp4) · [Evidence Pack](docs/competition/evidence-pack.md) · [Architecture](#architecture) · [Setup](#run-locally)
 
-**Local verification · Codex · 15 December 2026 · 744f9e8 plus working changes**
-[Browser walkthrough](docs/competition/final-review.md) across six widths in two themes. 240 isolated backend tests and 92 frontend tests passed. [Offline evaluation](docs/competition/evaluation/report.md) on five synthetic PDFs found all 56 expected clauses in the top five, with 22.86% precision at five and 52/52 matching eligibility outcomes. Real-document accuracy remains unknown.
+**Local verification · Codex · 16 December 2026 · 8c66fc4 plus working changes**
+[Browser walkthrough](docs/competition/final-review.md) across six widths in two themes. 243 isolated backend tests and 92 frontend tests passed. [Offline evaluation](docs/competition/evaluation/optimized/report.md) on five synthetic PDFs found all 56 expected clauses in the top five, with 22.86% precision at five and 52/52 matching eligibility outcomes. Real-document accuracy remains unknown.
+
+[AI pilot and retrieval](docs/competition/evaluation/README.md) · [Performance improvements](docs/competition/performance.md#controlled-dispatch-study) · [Engineering cases](docs/competition/debugging-case-studies.md) · [Model evidence](docs/competition/optimization-session.md) · [Lifecycle](docs/competition/lifecycle-matrix.md) · [Known limits](#security-and-limits)
 
 ## For Competition Judges
 
-With Node 24, run `cd frontend && npm ci && npm run dev` from the repository root. Open [Try Live Demo](http://localhost:3000/demo). The [silent recording](docs/competition/demo/assets/three-minute-tour.webm) has [companion narration](docs/competition/demo/narration.md). The new route runs locally without accounts, API keys or Docker. The hosted application has not received these changes. For a portable source copy, run `make judge-kit` and follow the [release guide](docs/competition/remaining-actions.md).
+With Node 24, run `cd frontend && npm ci && npm run dev` from the repository root. Open [Try Live Demo](http://localhost:3000/demo). The [silent recording](docs/competition/demo/assets/three-minute-tour.webm) has [companion narration](docs/competition/demo/narration.md). The sample runs without accounts, API keys or Docker. The hosted route was reachable on 16 December. The optimization, page-text guard and accessibility updates are local. For a portable source copy, run `make judge-kit` and follow the [release guide](docs/competition/remaining-actions.md).
 
 **Three minutes** · Choose the first-time bidder → open Water pump kits → ask about the deposit → open page 2 → run **Can I bid?** → check a task → simulate the corrigendum. Compare the result with the established MSME. The question buttons are simulated. The [eligibility engine](backend/scripts/export_demo.py) precomputes each sample assessment.
 
@@ -299,7 +301,7 @@ Hosted configuration below is historical. See the [15 December read-only catalog
 | Automatic live GeM polling | **Not claimed as always-on** — requires `FETCH_DATA` + `GEM_LIVE_AUTHORIZED`; Hobby cron is daily |
 | Email delivery for verify/reset | **Not production-verified** |
 | Real-tender eligibility accuracy study | **Pending** |
-| GitHub visibility | Public at 744f9e8 on 15 December. [Check the release revision](docs/competition/completion-audit.md) before submission |
+| GitHub visibility | Public at 8c66fc4 on 16 December. [Check the release revision](docs/competition/release-inventory.md) before submission |
 | Repository license | **Not selected** — owner decision required |
 
 ---
@@ -414,7 +416,7 @@ Anchors preserved for existing deep links:
 
 ## Roadmap
 
-Validate the [real-document importer](docs/competition/evaluation/README.md) with authorized documents and adjudicated labels. Run the [short usability study](docs/competition/user-research/research-plan.md), then prioritize changes using observed bidder errors. Confirm publication rights and scheduling before expanding public coverage.
+Review the [three-document pilot](docs/competition/evaluation/README.md) against independent labels. Verify scheduled ingestion before relying on catalog recency. Run the [short usability study](docs/competition/user-research/research-plan.md), then prioritize changes using observed bidder errors. Confirm publication rights and scheduling before expanding public coverage.
 
 ## Author
 

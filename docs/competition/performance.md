@@ -73,3 +73,28 @@ ASGI calls are in-process, concurrency one, with one untimed warm-up except disp
 |recommendations_cold|64.33 / 91.12|124.15 / 386.43|136.83 / 754.09|12–12|
 |recommendations_warm|9.27 / 11.48|16.31 / 21.05|12.70 / 41.37|5–5|
 |alerts_next_dispatches|745.97 / 2127.38|1105.00 / 5329.52|4841.85 / 12010.74|380–395|
+
+## Controlled dispatch study
+
+Codex · 15 December 2026 measurements · baseline 8c66fc4 versus local changes. [Before](benchmarks/controlled-before.json) and [after](benchmarks/controlled-after.json) retain latency, SQL ranges, notification ranges, sampled plans and process memory. The earlier audit's 12,011 ms P95 under competing load is excluded from the improvement calculation.
+
+Run `make benchmark` once per revision with the prerequisites above. Retain each .verification/performance folder before the next invocation. Same harness, service images, sample sizes and serial work. No concurrent builds or unrelated tests. Docker Desktop was initially stopped. The first command failed before measurement, then succeeded after startup. A browser download finished early in the second run. Fixtures regenerate IDs and dates. The samples are equivalent workloads, not paired identical rows.
+
+|Notices|Repeated dispatch P95 ms|SQL per dispatch|Cold recommendations P95 ms|Warm recommendations P95 ms|
+|---:|---:|---:|---:|---:|
+|1,000|945.97 → 312.39|391–408 → 50–51|86.58 → 40.69|13.19 → 12.16|
+|10,000|1,228.70 → 565.50|389–411 → 46–47|163.33 → 114.66|6.98 → 10.41|
+|50,000|5,043.15 → 640.10|375–403 → 46–47|207.62 → 100.53|7.39 → 6.99|
+
+At 50k, median dispatch fell from 4,847.23 to 573.46 ms. P95 fell 87.3%. Even comparing the lowest old count with the highest new count gives 87.5% fewer statements. Cold requests used nine statements instead of twelve and P95 fell 51.6%. Warm requests retained five statements. Warm P95 regressed at 10k. Each run completed 1,533 timed calls without harness failures. Peak runner RSS at 50k rose from 150.5 to 160.1 MiB.
+
+### Investigation and decision
+
+[Alert dispatcher](../../backend/app/alerts/service.py) originally read the latest corrigendum once per watch, called preference checks and inserted notifications individually. Each profile repeated eligibility history, candidate and release queries. The seed cycles 12 profiles over three categories. Each saved search also performed an exact count. At 50k, an example original search plan visited 14,894 heap rows using the search-vector and reference indexes. The optimized sample still costs 38.49 ms for one such search. Repeating indexed work dominated the opportunity for savings. No additional index was justified by these plans. EXPLAIN sampled expensive reads, not every write or the entire transaction.
+
+- [Search windows](../../backend/app/repositories/tenders.py) read one extra result to decide whether to advance. Exact counts remain on the public endpoint. Identical serialized public filters share one window within a scan. Cursor updates retain the existing per-search locks and timestamps.
+- [Ranking](../../backend/app/eligibility/recommendations.py) reuses public candidates for matching tokens, day floor, contract ceiling and ordered search filters within one invocation. The first 200 distinct candidates still win. A full prefix cannot be displaced by appended matches. All saved filters still participate in scoring. The selected rows already contain summaries. Requerying all summaries was redundant. User-specific scores, assessment pairs, fingerprints and cache validity remain separate. The cold sample used ix_tenders_closing_id. No shared persistent bidder cache was added.
+- Fetch latest corrigenda together, check recipient preferences in bulk and insert up to 500 notifications per statement. Existing unique owner/key conflicts suppress retries. RETURNING counts only newly inserted rows. The advisory transaction lock still covers scans, cursor changes and delivery. Rollback preserves retryability. Parallel writes and cross-dispatch caching would complicate these guarantees.
+- [Regression](../../backend/tests/test_phase12_worker_data.py) compares windows with public pages, joint and separate ranking, assessment isolation, opt-outs, redaction and duplicates across a 500-row boundary. [Concurrent replay](../../backend/tests/test_phase11_alerts.py) covers ownership and repeated dispatch. At 50k the observed repeated notification ranges were 240–262 and 240–263. Randomized scan order affects reminders. These ranges cannot prove individual identity equivalence.
+
+The optimization trades memory for fewer round trips. More diverse filters reduce reuse. Dispatch still processes saved searches sequentially, and profile-specific scoring remains CPU work. The [previous unsuccessful broad cache bypass](final-review.md) explains why freshness checks remain. No production capacity or model-speed claim follows from these tests.

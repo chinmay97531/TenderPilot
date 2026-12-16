@@ -1,0 +1,147 @@
+1
+00:00:00,000 --> 00:00:05,000
+TenderPilot | Can a small supplier bid?
+
+2
+00:00:05,000 --> 00:00:10,000
+Before spending time on paperwork, check
+what could rule you out.
+
+3
+00:00:10,000 --> 00:00:18,000
+This is a fictional demonstration. No
+account or AI key is needed.
+
+4
+00:00:18,000 --> 00:00:25,000
+Choose the first-time bidder and compare
+two supply opportunities.
+
+5
+00:00:25,000 --> 00:00:32,000
+The deposit amounts differ. Our bidder has
+no confirmed deposit budget.
+
+6
+00:00:32,000 --> 00:00:36,000
+Open Water pump kits.
+
+7
+00:00:36,000 --> 00:00:42,000
+The optional guide explains the checks a
+new bidder should make.
+
+8
+00:00:42,000 --> 00:00:47,000
+A business registration alone does not
+establish a waiver.
+
+9
+00:00:47,000 --> 00:00:54,000
+EMD means earnest money deposit.
+
+10
+00:00:54,000 --> 00:01:02,000
+Ask about the deadline. The simulated
+answer flags missing evidence.
+
+11
+00:01:02,000 --> 00:01:09,000
+Ask about the deposit and follow the
+citation.
+
+12
+00:01:09,000 --> 00:01:15,000
+Page two specifies 50,000 rupees and a
+condition for claiming a waiver.
+
+13
+00:01:15,000 --> 00:01:19,000
+Check the current Udyam proof requirement.
+
+14
+00:01:19,000 --> 00:01:26,000
+Can I bid? This sample uses the exported
+eligibility rules.
+
+15
+00:01:26,000 --> 00:01:33,000
+GST status and deposit coverage still need
+confirmation.
+
+16
+00:01:33,000 --> 00:01:39,000
+Generate a preparation checklist.
+
+17
+00:01:39,000 --> 00:01:45,000
+Mark the GST certificate ready. The bidder
+profile stays unchanged.
+
+18
+00:01:45,000 --> 00:01:52,000
+A corrigendum adds a signed packaging
+declaration.
+
+19
+00:01:52,000 --> 00:01:59,000
+Read the new clause and verify which
+obligation changed.
+
+20
+00:01:59,000 --> 00:02:05,000
+The earlier GST check remains. The new
+task still needs attention.
+
+21
+00:02:05,000 --> 00:02:11,000
+Codex helped trace a misleading dashboard
+count.
+
+22
+00:02:11,000 --> 00:02:16,000
+GeM start dates and publication dates had
+different meanings.
+
+23
+00:02:16,000 --> 00:02:20,000
+We separated first imports from public
+observation time.
+
+24
+00:02:20,000 --> 00:02:25,000
+A document change can invalidate a cached
+recommendation.
+
+25
+00:02:25,000 --> 00:02:30,000
+We now check reviewed releases together
+before reusing the cache.
+
+26
+00:02:30,000 --> 00:02:36,000
+On five synthetic PDFs, retrieval found
+all the expected clauses.
+
+27
+00:02:36,000 --> 00:02:41,000
+Precision at five was about 23 percent.
+
+28
+00:02:41,000 --> 00:02:46,000
+All 52 synthetic eligibility outcomes
+agreed with their labels.
+
+29
+00:02:46,000 --> 00:02:50,000
+Page fidelity alone cannot establish real-
+world accuracy.
+
+30
+00:02:50,000 --> 00:02:54,000
+TenderPilot makes the next step clear.
+
+31
+00:02:54,000 --> 00:02:59,800
+Check the source, identify gaps and
+revisit the bid when terms change.

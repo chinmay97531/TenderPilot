@@ -5,7 +5,7 @@ from uuid import UUID
 from pydantic import Field, TypeAdapter, ValidationError
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
-from sqlalchemy import ColumnElement, func, or_, select
+from sqlalchemy import ColumnElement, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.accounts.profile import ProfileData
@@ -13,12 +13,12 @@ from app.ai.repository import digest
 from app.alerts.ranking import Ranked, open_for_recommendation, rank_tenders
 from app.alerts.spec import CANDIDATE_LIMIT, PAGE_LIMIT
 from app.core.config import Settings
-from app.db.models.account import BusinessProfile, EligibilityAssessment
+from app.db.models.account import BusinessProfile, EligibilityAssessment, EligibilityRelease
 from app.db.models.alerts import SavedSearch
 from app.db.models.tender import Tender, TenderCategory
 from app.eligibility.repository import current_releases, fingerprint, today
 from app.eligibility.rules import Result, RuleSet
-from app.repositories.tenders import tender_rows
+from app.repositories.tenders import search_window, tender_rows
 from app.schemas.tenders import TenderFilters, TenderSummary
 
 RecommendationKind = Literal[
@@ -170,7 +170,7 @@ async def _candidates(
     session: AsyncSession, data: ProfileData, searches: list[SavedSearch], *, now: datetime
 ) -> list[TenderSummary]:
     tokens = _tokens(data)
-    identifiers: list[UUID] = []
+    candidates: dict[UUID, TenderSummary] = {}
     if tokens:
         clauses: list[ColumnElement[bool]] = []
         for token in tokens:
@@ -204,22 +204,19 @@ async def _candidates(
                 )
             )
         ).mappings()
-        identifiers.extend(row["id"] for row in rows)
-    from app.repositories.tenders import search_tenders
-
+        for row in rows:
+            candidates[row["id"]] = TenderSummary.model_validate(row)
+    # Saved matches are appended in search order and cannot displace a full prefix.
     for search in searches:
+        if len(candidates) >= CANDIDATE_LIMIT:
+            break
         filters = TenderFilters.model_validate(search.filters)
         filters.page = 1
         filters.page_size = 20
-        page = await search_tenders(session, filters)
-        identifiers.extend(item.id for item in page.items)
-    # Recommendations are a capped shortlist, not an exhaustive saved-search delivery scan.
-    chosen = list(dict.fromkeys(identifiers))[:CANDIDATE_LIMIT]
-    if not chosen:
-        return []
-    loaded = (await session.execute(tender_rows().where(Tender.id.in_(chosen)))).mappings()
-    by_id = {row["id"]: TenderSummary.model_validate(row) for row in loaded}
-    return [by_id[item] for item in chosen if item in by_id]
+        items, _ = await search_window(session, filters)
+        for item in items:
+            candidates.setdefault(item.id, item)
+    return list(candidates.values())[:CANDIDATE_LIMIT]
 
 
 async def recommendations(
@@ -235,48 +232,89 @@ async def recommendations(
     limit = min(max(limit, 1), PAGE_LIMIT)
     offset = max(offset, 0)
     moment = now or datetime.now(UTC)
-    data = ProfileData.model_validate(profile.data)
-    searches = list(
-        await session.scalars(
-            select(SavedSearch)
-            .where(SavedSearch.user_id == profile.user_id, SavedSearch.enabled.is_(True))
-            .order_by(SavedSearch.id)
+    pages = await recommendation_pages(session, [profile], limit=limit, offset=offset, now=moment)
+    return pages[profile.user_id]
+
+
+async def recommendation_pages(
+    session: AsyncSession,
+    profiles: list[BusinessProfile],
+    *,
+    now: datetime,
+    limit: int,
+    offset: int = 0,
+) -> dict[UUID, list[Recommendation]]:
+    """For a bounded scan, share public reads only. Keep ranking and history owner-specific."""
+    if not profiles:
+        return {}
+    searches: dict[UUID, list[SavedSearch]] = {p.user_id: [] for p in profiles}
+    for search in await session.scalars(
+        select(SavedSearch)
+        .where(SavedSearch.user_id.in_(searches), SavedSearch.enabled.is_(True))
+        .order_by(SavedSearch.id)
+    ):
+        searches[search.user_id].append(search)
+    pool: dict[tuple[object, ...], list[TenderSummary]] = {}
+    rankings: dict[UUID, list[Ranked]] = {}
+    for profile in profiles:
+        data = ProfileData.model_validate(profile.data)
+        saved = searches[profile.user_id]
+        filters = [TenderFilters.model_validate(item.filters) for item in saved]
+        key = (
+            frozenset(_tokens(data)),
+            data.preferences.minimum_days_to_close,
+            data.financials.contract_limit_inr,
+            tuple(f.model_dump_json() for f in filters),
         )
-    )
-    found = await _candidates(session, data, searches, now=moment)
-    ranked = rank_tenders(
-        data,
-        found,
-        [TenderFilters.model_validate(item.filters) for item in searches],
-        now=moment,
-    )
-    if not ranked:
-        return []
-    history = (
-        await session.execute(
-            select(EligibilityAssessment)
-            .where(
-                EligibilityAssessment.profile_id == profile.id,
-                EligibilityAssessment.tender_id.in_([item.tender.id for item in ranked]),
-            )
-            .distinct(EligibilityAssessment.tender_id)
-            .order_by(
-                EligibilityAssessment.tender_id,
-                EligibilityAssessment.created_at.desc(),
-                EligibilityAssessment.id.desc(),
-            )
-        )
-    ).scalars()
-    prior = {row.tender_id: row for row in history}
+        if key not in pool:
+            pool[key] = await _candidates(session, data, saved, now=now)
+        rankings[profile.id] = rank_tenders(data, pool[key], filters, now=now)
+    ids = {item.tender.id for ranked in rankings.values() for item in ranked}
+    if not ids:
+        return {p.user_id: [] for p in profiles}
     tenders = {
-        row.id: row
-        for row in await session.scalars(
-            select(Tender).where(
-                Tender.id.in_([item.tender.id for item in ranked]), Tender.catalog_visible.is_(True)
-            )
+        t.id: t
+        for t in await session.scalars(
+            select(Tender).where(Tender.id.in_(ids), Tender.catalog_visible.is_(True))
         )
     }
     releases = await current_releases(session, list(tenders.values()))
+    prior: dict[UUID, dict[UUID, EligibilityAssessment]] = {p.id: {} for p in profiles}
+    history = await session.scalars(
+        select(EligibilityAssessment)
+        .where(
+            tuple_(EligibilityAssessment.profile_id, EligibilityAssessment.tender_id).in_(
+                [(pid, r.tender.id) for pid, ranked_items in rankings.items() for r in ranked_items]
+            )
+        )
+        .distinct(EligibilityAssessment.profile_id, EligibilityAssessment.tender_id)
+        .order_by(
+            EligibilityAssessment.profile_id,
+            EligibilityAssessment.tender_id,
+            EligibilityAssessment.created_at.desc(),
+            EligibilityAssessment.id.desc(),
+        )
+    )
+    for record in history:
+        prior[record.profile_id][record.tender_id] = record
+    pages = {}
+    for profile in profiles:
+        ranked = [item for item in rankings[profile.id] if item.tender.id in tenders]
+        pages[profile.user_id] = _page(
+            profile, ranked, prior[profile.id], tenders, releases, offset, limit
+        )
+    return pages
+
+
+def _page(
+    profile: BusinessProfile,
+    ranked: list[Ranked],
+    prior: dict[UUID, EligibilityAssessment],
+    tenders: dict[UUID, Tender],
+    releases: dict[UUID, EligibilityRelease],
+    offset: int,
+    limit: int,
+) -> list[Recommendation]:
     output: list[Recommendation] = []
     for item in ranked:
         row = prior.get(item.tender.id)

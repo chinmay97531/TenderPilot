@@ -1,0 +1,991 @@
+[
+  {
+    "environment": {
+      "tenders": 1000,
+      "visible_tenders": 924,
+      "users": 12,
+      "owner_saved": 120,
+      "owner_initial_notices": 200,
+      "target_chunks": 100,
+      "concurrency": 1,
+      "postgres": "17.12 (Debian 17.12-1.pgdg12+1)",
+      "seeded_db_bytes": 12116495,
+      "migration": "0020_gem_coordination",
+      "python": "3.12.16",
+      "system": "Linux",
+      "architecture": "aarch64"
+    },
+    "workloads": {
+      "catalog_listing": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 6.56,
+          "p95": 8.88
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "catalog_filtered": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 7.33,
+          "p95": 11.11
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "catalog_search": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 9.17,
+          "p95": 12.18
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "catalog_detail": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 4.79,
+          "p95": 6.96
+        },
+        "sql_calls": {
+          "min": 3,
+          "max": 3
+        }
+      },
+      "catalog_overview": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 18.98,
+          "p95": 37.24
+        },
+        "sql_calls": {
+          "min": 7,
+          "max": 7
+        }
+      },
+      "catalog_imported": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 7.56,
+          "p95": 10.55
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "recommendations_cold": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 34.36,
+          "p95": 40.69
+        },
+        "sql_calls": {
+          "min": 13,
+          "max": 13
+        }
+      },
+      "recommendations_warm": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 8.67,
+          "p95": 12.16
+        },
+        "sql_calls": {
+          "min": 5,
+          "max": 5
+        }
+      },
+      "saved_listing": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 13.78,
+          "p95": 19.6
+        },
+        "sql_calls": {
+          "min": 12,
+          "max": 12
+        }
+      },
+      "saved_relevance": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 19.94,
+          "p95": 48.56
+        },
+        "sql_calls": {
+          "min": 12,
+          "max": 12
+        }
+      },
+      "inbox_listing": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 4.12,
+          "p95": 4.35
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "inbox_unread": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 3.48,
+          "p95": 3.89
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "eligibility_public": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 7.81,
+          "p95": 9.72
+        },
+        "sql_calls": {
+          "min": 9,
+          "max": 9
+        }
+      },
+      "eligibility_preview": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 6.89,
+          "p95": 11.36
+        },
+        "sql_calls": {
+          "min": 8,
+          "max": 8
+        }
+      },
+      "preparation_preview": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 7.2,
+          "p95": 7.7
+        },
+        "sql_calls": {
+          "min": 9,
+          "max": 9
+        }
+      },
+      "hybrid_preview": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 5.35,
+          "p95": 6.24
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "alerts_first_dispatch": {
+        "samples": 1,
+        "request_ms": {
+          "single_sample": 270.67
+        },
+        "sql_calls": {
+          "min": 50,
+          "max": 50
+        },
+        "notifications_created": {
+          "min": 322,
+          "max": 322
+        },
+        "plans": [
+          {
+            "execution_ms": 2.304,
+            "planning_ms": 30.284,
+            "root": "Unique",
+            "shared_hits": 1,
+            "shared_reads": 0,
+            "temp_written": 0,
+            "accesses": [
+              {
+                "node": "Seq Scan",
+                "relation": "eligibility_assessments",
+                "index": null,
+                "actual_rows_per_loop": 1,
+                "actual_loops": 1
+              }
+            ]
+          },
+          {
+            "execution_ms": 0.5,
+            "planning_ms": 0.277,
+            "root": "Seq Scan",
+            "shared_hits": 91,
+            "shared_reads": 0,
+            "temp_written": 0,
+            "accesses": [
+              {
+                "node": "Seq Scan",
+                "relation": "tenders",
+                "index": null,
+                "actual_rows_per_loop": 549,
+                "actual_loops": 1
+              }
+            ]
+          }
+        ]
+      },
+      "alerts_next_dispatches": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 264.79,
+          "p95": 312.39
+        },
+        "sql_calls": {
+          "min": 50,
+          "max": 51
+        },
+        "notifications_created": {
+          "min": 0,
+          "max": 259
+        },
+        "plans": [
+          {
+            "execution_ms": 2.097,
+            "planning_ms": 27.973,
+            "root": "Unique",
+            "shared_hits": 1,
+            "shared_reads": 0,
+            "temp_written": 0,
+            "accesses": [
+              {
+                "node": "Seq Scan",
+                "relation": "eligibility_assessments",
+                "index": null,
+                "actual_rows_per_loop": 1,
+                "actual_loops": 1
+              }
+            ]
+          },
+          {
+            "execution_ms": 0.507,
+            "planning_ms": 0.301,
+            "root": "Seq Scan",
+            "shared_hits": 91,
+            "shared_reads": 0,
+            "temp_written": 0,
+            "accesses": [
+              {
+                "node": "Seq Scan",
+                "relation": "tenders",
+                "index": null,
+                "actual_rows_per_loop": 549,
+                "actual_loops": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "python_peak_rss_bytes": 166879232
+  },
+  {
+    "environment": {
+      "tenders": 10000,
+      "visible_tenders": 9231,
+      "users": 12,
+      "owner_saved": 120,
+      "owner_initial_notices": 200,
+      "target_chunks": 100,
+      "concurrency": 1,
+      "postgres": "17.12 (Debian 17.12-1.pgdg12+1)",
+      "seeded_db_bytes": 24748559,
+      "migration": "0020_gem_coordination",
+      "python": "3.12.16",
+      "system": "Linux",
+      "architecture": "aarch64"
+    },
+    "workloads": {
+      "catalog_listing": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 10.43,
+          "p95": 19.69
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "catalog_filtered": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 19.14,
+          "p95": 26.75
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "catalog_search": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 15.03,
+          "p95": 17.57
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "catalog_detail": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 3.93,
+          "p95": 4.4
+        },
+        "sql_calls": {
+          "min": 3,
+          "max": 3
+        }
+      },
+      "catalog_overview": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 49.26,
+          "p95": 56.53
+        },
+        "sql_calls": {
+          "min": 7,
+          "max": 7
+        }
+      },
+      "catalog_imported": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 22.04,
+          "p95": 23.52
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "recommendations_cold": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 30.95,
+          "p95": 114.66
+        },
+        "sql_calls": {
+          "min": 9,
+          "max": 9
+        }
+      },
+      "recommendations_warm": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 7.26,
+          "p95": 10.41
+        },
+        "sql_calls": {
+          "min": 5,
+          "max": 5
+        }
+      },
+      "saved_listing": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 15.0,
+          "p95": 37.18
+        },
+        "sql_calls": {
+          "min": 12,
+          "max": 12
+        }
+      },
+      "saved_relevance": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 25.69,
+          "p95": 94.39
+        },
+        "sql_calls": {
+          "min": 12,
+          "max": 12
+        }
+      },
+      "inbox_listing": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 3.79,
+          "p95": 4.8
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "inbox_unread": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 3.88,
+          "p95": 4.97
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "eligibility_public": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 8.87,
+          "p95": 15.4
+        },
+        "sql_calls": {
+          "min": 9,
+          "max": 9
+        }
+      },
+      "eligibility_preview": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 7.69,
+          "p95": 9.27
+        },
+        "sql_calls": {
+          "min": 8,
+          "max": 8
+        }
+      },
+      "preparation_preview": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 12.9,
+          "p95": 26.01
+        },
+        "sql_calls": {
+          "min": 9,
+          "max": 9
+        }
+      },
+      "hybrid_preview": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 6.31,
+          "p95": 8.83
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "alerts_first_dispatch": {
+        "samples": 1,
+        "request_ms": {
+          "single_sample": 462.77
+        },
+        "sql_calls": {
+          "min": 46,
+          "max": 46
+        },
+        "notifications_created": {
+          "min": 319,
+          "max": 319
+        },
+        "plans": [
+          {
+            "execution_ms": 2.723,
+            "planning_ms": 35.725,
+            "root": "Unique",
+            "shared_hits": 1,
+            "shared_reads": 0,
+            "temp_written": 0,
+            "accesses": [
+              {
+                "node": "Seq Scan",
+                "relation": "eligibility_assessments",
+                "index": null,
+                "actual_rows_per_loop": 0,
+                "actual_loops": 1
+              }
+            ]
+          },
+          {
+            "execution_ms": 9.009,
+            "planning_ms": 0.432,
+            "root": "Limit",
+            "shared_hits": 909,
+            "shared_reads": 0,
+            "temp_written": 0,
+            "accesses": [
+              {
+                "node": "Seq Scan",
+                "relation": "tender_sources",
+                "index": null,
+                "actual_rows_per_loop": 1,
+                "actual_loops": 1
+              },
+              {
+                "node": "Seq Scan",
+                "relation": "tenders",
+                "index": null,
+                "actual_rows_per_loop": 2980,
+                "actual_loops": 1
+              },
+              {
+                "node": "Seq Scan",
+                "relation": "tender_categories",
+                "index": null,
+                "actual_rows_per_loop": 3,
+                "actual_loops": 1
+              }
+            ]
+          }
+        ]
+      },
+      "alerts_next_dispatches": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 301.51,
+          "p95": 565.5
+        },
+        "sql_calls": {
+          "min": 46,
+          "max": 47
+        },
+        "notifications_created": {
+          "min": 240,
+          "max": 263
+        },
+        "plans": [
+          {
+            "execution_ms": 2.215,
+            "planning_ms": 32.803,
+            "root": "Unique",
+            "shared_hits": 1,
+            "shared_reads": 0,
+            "temp_written": 0,
+            "accesses": [
+              {
+                "node": "Seq Scan",
+                "relation": "eligibility_assessments",
+                "index": null,
+                "actual_rows_per_loop": 0,
+                "actual_loops": 1
+              }
+            ]
+          },
+          {
+            "execution_ms": 7.723,
+            "planning_ms": 0.356,
+            "root": "Limit",
+            "shared_hits": 918,
+            "shared_reads": 0,
+            "temp_written": 0,
+            "accesses": [
+              {
+                "node": "Seq Scan",
+                "relation": "tender_sources",
+                "index": null,
+                "actual_rows_per_loop": 1,
+                "actual_loops": 1
+              },
+              {
+                "node": "Bitmap Heap Scan",
+                "relation": "tenders",
+                "index": null,
+                "actual_rows_per_loop": 2980,
+                "actual_loops": 1
+              },
+              {
+                "node": "Bitmap Index Scan",
+                "relation": null,
+                "index": "ix_tenders_search_vector",
+                "actual_rows_per_loop": 4000,
+                "actual_loops": 1
+              },
+              {
+                "node": "Bitmap Index Scan",
+                "relation": null,
+                "index": "ix_tenders_reference_number",
+                "actual_rows_per_loop": 0,
+                "actual_loops": 1
+              },
+              {
+                "node": "Seq Scan",
+                "relation": "tender_categories",
+                "index": null,
+                "actual_rows_per_loop": 3,
+                "actual_loops": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "python_peak_rss_bytes": 167391232
+  },
+  {
+    "environment": {
+      "tenders": 50000,
+      "visible_tenders": 46154,
+      "users": 12,
+      "owner_saved": 120,
+      "owner_initial_notices": 200,
+      "target_chunks": 100,
+      "concurrency": 1,
+      "postgres": "17.12 (Debian 17.12-1.pgdg12+1)",
+      "seeded_db_bytes": 72778255,
+      "migration": "0020_gem_coordination",
+      "python": "3.12.16",
+      "system": "Linux",
+      "architecture": "aarch64"
+    },
+    "workloads": {
+      "catalog_listing": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 24.1,
+          "p95": 26.18
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "catalog_filtered": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 36.89,
+          "p95": 41.7
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "catalog_search": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 100.78,
+          "p95": 112.7
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "catalog_detail": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 3.91,
+          "p95": 5.34
+        },
+        "sql_calls": {
+          "min": 3,
+          "max": 3
+        }
+      },
+      "catalog_overview": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 141.77,
+          "p95": 163.85
+        },
+        "sql_calls": {
+          "min": 7,
+          "max": 7
+        }
+      },
+      "catalog_imported": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 55.82,
+          "p95": 59.71
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "recommendations_cold": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 33.29,
+          "p95": 100.53
+        },
+        "sql_calls": {
+          "min": 9,
+          "max": 9
+        }
+      },
+      "recommendations_warm": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 6.48,
+          "p95": 6.99
+        },
+        "sql_calls": {
+          "min": 5,
+          "max": 5
+        }
+      },
+      "saved_listing": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 13.14,
+          "p95": 14.76
+        },
+        "sql_calls": {
+          "min": 12,
+          "max": 12
+        }
+      },
+      "saved_relevance": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 19.55,
+          "p95": 22.63
+        },
+        "sql_calls": {
+          "min": 12,
+          "max": 12
+        }
+      },
+      "inbox_listing": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 3.69,
+          "p95": 3.94
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "inbox_unread": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 3.1,
+          "p95": 3.38
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "eligibility_public": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 6.8,
+          "p95": 7.46
+        },
+        "sql_calls": {
+          "min": 9,
+          "max": 9
+        }
+      },
+      "eligibility_preview": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 7.6,
+          "p95": 11.42
+        },
+        "sql_calls": {
+          "min": 8,
+          "max": 8
+        }
+      },
+      "preparation_preview": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 7.23,
+          "p95": 8.0
+        },
+        "sql_calls": {
+          "min": 9,
+          "max": 9
+        }
+      },
+      "hybrid_preview": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 5.41,
+          "p95": 7.45
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        }
+      },
+      "alerts_first_dispatch": {
+        "samples": 1,
+        "request_ms": {
+          "single_sample": 651.8
+        },
+        "sql_calls": {
+          "min": 46,
+          "max": 46
+        },
+        "notifications_created": {
+          "min": 326,
+          "max": 326
+        },
+        "plans": [
+          {
+            "execution_ms": 37.598,
+            "planning_ms": 0.34,
+            "root": "Limit",
+            "shared_hits": 4568,
+            "shared_reads": 0,
+            "temp_written": 0,
+            "accesses": [
+              {
+                "node": "Seq Scan",
+                "relation": "tender_sources",
+                "index": null,
+                "actual_rows_per_loop": 1,
+                "actual_loops": 1
+              },
+              {
+                "node": "Bitmap Heap Scan",
+                "relation": "tenders",
+                "index": null,
+                "actual_rows_per_loop": 14894,
+                "actual_loops": 1
+              },
+              {
+                "node": "Bitmap Index Scan",
+                "relation": null,
+                "index": "ix_tenders_search_vector",
+                "actual_rows_per_loop": 20000,
+                "actual_loops": 1
+              },
+              {
+                "node": "Bitmap Index Scan",
+                "relation": null,
+                "index": "ix_tenders_reference_number",
+                "actual_rows_per_loop": 0,
+                "actual_loops": 1
+              },
+              {
+                "node": "Seq Scan",
+                "relation": "tender_categories",
+                "index": null,
+                "actual_rows_per_loop": 2,
+                "actual_loops": 1
+              }
+            ]
+          },
+          {
+            "execution_ms": 2.662,
+            "planning_ms": 37.269,
+            "root": "Unique",
+            "shared_hits": 1,
+            "shared_reads": 0,
+            "temp_written": 0,
+            "accesses": [
+              {
+                "node": "Seq Scan",
+                "relation": "eligibility_assessments",
+                "index": null,
+                "actual_rows_per_loop": 0,
+                "actual_loops": 1
+              }
+            ]
+          }
+        ]
+      },
+      "alerts_next_dispatches": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 573.46,
+          "p95": 640.1
+        },
+        "sql_calls": {
+          "min": 46,
+          "max": 47
+        },
+        "notifications_created": {
+          "min": 240,
+          "max": 263
+        },
+        "plans": [
+          {
+            "execution_ms": 38.486,
+            "planning_ms": 0.35,
+            "root": "Limit",
+            "shared_hits": 4568,
+            "shared_reads": 0,
+            "temp_written": 0,
+            "accesses": [
+              {
+                "node": "Seq Scan",
+                "relation": "tender_sources",
+                "index": null,
+                "actual_rows_per_loop": 1,
+                "actual_loops": 1
+              },
+              {
+                "node": "Bitmap Heap Scan",
+                "relation": "tenders",
+                "index": null,
+                "actual_rows_per_loop": 14894,
+                "actual_loops": 1
+              },
+              {
+                "node": "Bitmap Index Scan",
+                "relation": null,
+                "index": "ix_tenders_search_vector",
+                "actual_rows_per_loop": 20000,
+                "actual_loops": 1
+              },
+              {
+                "node": "Bitmap Index Scan",
+                "relation": null,
+                "index": "ix_tenders_reference_number",
+                "actual_rows_per_loop": 0,
+                "actual_loops": 1
+              },
+              {
+                "node": "Seq Scan",
+                "relation": "tender_categories",
+                "index": null,
+                "actual_rows_per_loop": 2,
+                "actual_loops": 1
+              }
+            ]
+          },
+          {
+            "execution_ms": 1.815,
+            "planning_ms": 33.313,
+            "root": "Unique",
+            "shared_hits": 1,
+            "shared_reads": 0,
+            "temp_written": 0,
+            "accesses": [
+              {
+                "node": "Seq Scan",
+                "relation": "eligibility_assessments",
+                "index": null,
+                "actual_rows_per_loop": 0,
+                "actual_loops": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "python_peak_rss_bytes": 167878656
+  }
+]

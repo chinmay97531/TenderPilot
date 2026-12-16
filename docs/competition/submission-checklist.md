@@ -1,6 +1,6 @@
-# Submission checklist · Codex · 15 December 2026 IST · 744f9e8 + working tree
+# Submission checklist · Codex · 16 December 2026 · 8c66fc4 + working tree
 
-**NOT READY for this candidate.** The [public repository](https://github.com/chinmay97531/TenderPilot) and live catalog predate the local demonstration and revised evidence. The [December 8 report](submission-readiness.md) records the earlier visibility state.
+**Owner review pending.** [Public GitHub](https://github.com/chinmay97531/TenderPilot) includes the prior audit and the [hosted demo](https://tenderpilot-india.vercel.app/demo) is reachable. Publish the new evidence at the intended revision before submitting it. Verify any data freshness claims against operator records.
 
 ## Owner gates
 

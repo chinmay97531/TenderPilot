@@ -3,7 +3,7 @@
 import hashlib
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-from evidence import ROOT
+from evidence import ROOT, git
 
 BASE = ROOT / "frontend"
 OUT = ROOT / "local-data/competition/tenderpilot-judge.zip"
@@ -30,6 +30,9 @@ Review the updated outcome and retained work. Reset to compare the other profile
 def build():
     if OUT.resolve() != OUT or BASE.resolve() != BASE:
         raise ValueError("Linked input or output")
+    # Allow only versioned source and the reviewed new browser helper during handoff.
+    public = set(git("ls-files", "--", "frontend").splitlines())
+    public.add("frontend/scripts/accessibility.mjs")
     files = [BASE / name for name in CONFIG]
     for name in ("public", "src", "scripts"):
         folder = BASE / name
@@ -46,8 +49,8 @@ def build():
                 files.append(path)
     entries = {"README.md": GUIDE.encode()}
     for path in sorted(files):
-        if path.resolve() != path:
-            raise ValueError("Linked file")
+        if path.resolve() != path or path.relative_to(ROOT).as_posix() not in public:
+            raise ValueError("Linked or unreviewed judge file")
         entries[path.relative_to(BASE).as_posix()] = path.read_bytes()
     OUT.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(OUT, "w") as archive:

@@ -101,9 +101,7 @@ def tender_rows(*, include_private: bool = False) -> Select[Any]:
     return query if include_private else query.where(Tender.catalog_visible.is_(True))
 
 
-async def search_tenders(
-    session: AsyncSession, filters: TenderFilters, *, include_private: bool = False
-) -> TenderPage:
+def _search(filters: TenderFilters, include_private: bool) -> tuple[Select[Any], Select[Any]]:
     query = tender_rows(include_private=include_private)
     if filters.q:
         ts_query = func.websearch_to_tsquery(literal_column("'simple'"), filters.q)
@@ -181,11 +179,31 @@ async def search_tenders(
     }.get(filters.sort, rows.c.source_observed_at.desc())
     if filters.sort == "imported":
         order = rows.c.imported_at.desc()
-    result = await session.execute(
-        selected.order_by(order.nulls_last(), rows.c.id)
-        .offset((filters.page - 1) * filters.page_size)
-        .limit(filters.page_size)
+    return (
+        selected.order_by(order.nulls_last(), rows.c.id).offset(
+            (filters.page - 1) * filters.page_size
+        ),
+        count,
     )
+
+
+async def search_window(
+    session: AsyncSession, filters: TenderFilters
+) -> tuple[list[TenderSummary], bool]:
+    """Internal public page with a lookahead instead of an exhaustive count."""
+    selected, _ = _search(filters, False)
+    result = await session.execute(selected.limit(filters.page_size + 1))
+    rows = result.mappings().all()
+    return [TenderSummary.model_validate(row) for row in rows[: filters.page_size]], len(
+        rows
+    ) > filters.page_size
+
+
+async def search_tenders(
+    session: AsyncSession, filters: TenderFilters, *, include_private: bool = False
+) -> TenderPage:
+    selected, count = _search(filters, include_private)
+    result = await session.execute(selected.limit(filters.page_size))
     items = [TenderSummary.model_validate(row) for row in result.mappings()]
     total = await session.scalar(count)
     return TenderPage(items=items, total=total or 0, page=filters.page, page_size=filters.page_size)

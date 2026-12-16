@@ -8,6 +8,7 @@ from urllib.parse import unquote, urlsplit
 
 from evidence import ROOT, SENSITIVE, safe_path
 from performance import table
+from retrieval import diagnose
 
 PACK = ROOT / "docs/competition"
 LINK = re.compile(r"""\]\(([^)\s]+)\)|(?:href|src)=["']([^"']+)["']""")
@@ -17,6 +18,13 @@ def check() -> list[str]:
     errors = []
     for artifact in (
         "audit.md",
+        "JUDGE_START_HERE.md",
+        "optimization-session.md",
+        "model-exercises.md",
+        "demo/assets/tour.en.srt",
+        "demo/assets/tour.en.vtt",
+        "demo/assets/tour.mp4",
+        "demo/assets/tour-poster.png",
         "completion-audit.md",
         "submission-checklist.md",
         "demo/assets/three-minute-tour.webm",
@@ -78,6 +86,22 @@ def check() -> list[str]:
                 if unquote(url.fragment) not in ids and f'id="{url.fragment}"' not in body:
                     errors.append(f"Broken heading in {name} to {url.fragment}")
     if not errors:
+        for snapshot in ("initial/results.json", "results.json", "optimized/results.json"):
+            result = json.loads((PACK / "evaluation" / snapshot).read_text())
+            replay = diagnose(result["questions"])
+            for metric in ("precision_5", "recall_5", "mrr", "citation_coverage"):
+                field = {
+                    "precision_5": "precision_at_5",
+                    "recall_5": "recall_at_5",
+                    "mrr": "mean_reciprocal_rank",
+                }.get(metric, metric)
+                if abs(replay[metric] - result["metrics"][field]) > 1e-9:
+                    errors.append("Retrieval replay mismatch for " + metric)
+        for name in ("before", "after"):
+            run = json.loads((PACK / f"benchmarks/controlled-{name}.json").read_text())
+            table(run)
+            if any(sum(w["samples"] for w in scale["workloads"].values()) != 511 for scale in run):
+                errors.append("Incomplete controlled run")
         data = json.loads((PACK / "benchmarks/results.json").read_text())
         if table(data) not in (PACK / "performance.md").read_text():
             errors.append("Performance table differs from recorded results")

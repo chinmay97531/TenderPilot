@@ -1,5 +1,7 @@
 # TenderPilot — Codex Evidence Pack
 
+**16 December 2026 · Codex · 8c66fc4 + local changes** · [Judge start](JUDGE_START_HERE.md) · [Observed session](optimization-session.md) · [Measured dispatch improvement](performance.md#controlled-dispatch-study) · [Three-document pilot](evaluation/README.md) · [Model trial controls](model-exercises.md) · [Release inventory](release-inventory.md). The earlier snapshots below describe prior releases. The hosted demo is reachable. Public GitHub now includes the prior audit. This optimization pass remains local.
+
 [December 15 working-tree supplement](evidence-index.md) · [Session provenance](codex-sessions.md) · [Model discipline](model-selection.md). HTML and PDF exports are historical snapshots.
 
 

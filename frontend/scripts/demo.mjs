@@ -5,11 +5,13 @@ import { once } from 'node:events';
 import { spawn } from 'node:child_process';
 import { setTimeout as wait } from 'node:timers/promises';
 import { mkdir, cp } from 'node:fs/promises';
-import { chromium } from 'playwright';
+import { audit, finish } from './accessibility.mjs';
+import { chromium, firefox, webkit } from 'playwright';
 import { measure } from './measure.mjs';
 import { record } from './record.mjs';
 import { verifyBidder } from './bidder.mjs';
 
+const extended = process.argv.includes('--extended');
 const capture = process.argv.includes('--capture');
 const assets = '../docs/competition/demo/assets';
 const scratch = '../.verification/judge-tour';
@@ -46,6 +48,10 @@ async function walk(browser, width, theme, index) {
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
   const errors = [];
+  const scan = async (name) => {
+    if (extended)
+      await audit(page, browser.browserType().name() + ' ' + width + ' ' + theme + ' ' + name);
+  };
   page.on('pageerror', (e) => errors.push(e.message));
   const button = (name) => page.getByRole('button', { name, exact: typeof name === 'string' });
   const click = async (name) => button(name).click();
@@ -65,6 +71,21 @@ async function walk(browser, width, theme, index) {
   const states = [/Insufficient information/, /Potentially eligible/, /Requirements not satisfied/];
   if (!record) {
     await page.goto(base);
+    if (extended) {
+      await page.goto(base + '/tenders');
+      await page.getByRole('heading', { name: 'Explore tenders', exact: true }).first().waitFor();
+      if (width < 1024) {
+        await button('Menu').press('Enter');
+        await page.getByRole('navigation', { name: 'Mobile navigation' }).waitFor();
+        await scan('navigation');
+        await page.keyboard.press('Escape');
+        await page.getByRole('dialog').waitFor({ state: 'hidden' });
+      }
+      await scan('catalog');
+      await page.goto(base);
+      await page.getByRole('link', { name: 'Try Live Demo' }).waitFor();
+      await scan('home');
+    }
     await snap('home');
     await page.getByRole('link', { name: 'Try Live Demo' }).click();
     await page.waitForURL(base + '/demo');
@@ -76,22 +97,46 @@ async function walk(browser, width, theme, index) {
       errors.push('Unexpected demo request');
   });
   await click(theme === 'dark' ? 'Dark theme' : 'Light theme');
+  await page.locator('html.' + theme).waitFor({ state: 'attached' });
+  await page.mouse.move(0, 0);
+  await page.waitForFunction(() => {
+    const reset = Array.from(document.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Reset demo'),
+    );
+    return (
+      reset &&
+      getComputedStyle(reset).backgroundColor ===
+        getComputedStyle(document.querySelector('[role="group"][aria-label="Color theme"]'))
+          .backgroundColor
+    );
+  });
   await snap('bidder');
+  await scan('bidder');
+  assert(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches));
   await button(personas[index]).press('Enter');
   await page.getByRole('heading', { name: 'Two supply opportunities' }).waitFor();
   await snap('discovery');
   await click('Open Water pump kits');
+  if (extended) {
+    await page.getByText('New to bidding?', { exact: true }).click();
+    await page.getByText('Tender terms explained', { exact: true }).click();
+    await scan('guide');
+  }
   await click('What is the bid deadline?');
   await page.getByText(/No deadline appears/).waitFor();
   await click('What is the EMD?');
   await snap('answer');
-  await click('Open page 2');
+  const open = button('Open page 2');
+  await open.press('Enter');
   const dialog = page.getByRole('dialog');
   assert.match(await dialog.innerText(), /INR 50,000/);
   assert.match(await dialog.innerText(), /current Udyam proof/);
   await snap('citation');
+  assert(await dialog.evaluate((el) => el.contains(document.activeElement)));
+  await scan('citation');
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'hidden' });
+  await page.waitForFunction(() => document.activeElement?.textContent?.includes('Open page 2'));
   await click('Can I bid?');
   await page.getByRole('heading', { name: states[index] }).waitFor();
   await snap('assessment');
@@ -110,6 +155,7 @@ async function walk(browser, width, theme, index) {
   assert(await gst.isChecked());
   assert(!(await page.getByRole('checkbox', { name: /packaging declaration/ }).isChecked()));
   await snap('impact');
+  await scan('impact');
   await click('Open corrigendum');
   assert.match(await dialog.innerText(), /signed reusable-packaging declaration/);
   await page.keyboard.press('Escape');
@@ -148,26 +194,38 @@ try {
     });
   });
   assert((await fetch(base + '/demo')).ok);
-  browser = await chromium.launch();
-  if (process.argv.includes('--measure')) {
-    await measure(browser, base, scratch);
-  } else if (process.argv.includes('--record')) {
-    await mkdir(assets, { recursive: true });
-    await record(browser, base, assets, scratch);
+  if (extended) {
+    for (const engine of [chromium, firefox, webkit]) {
+      browser = await engine.launch();
+      console.log(engine.name(), browser.version());
+      await verifyBidder(browser, base, audit);
+      for (const [i, width] of [390, 1440, 768].entries())
+        await walk(browser, width, i === 1 ? 'dark' : 'light', i);
+      await browser.close();
+    }
+    finish();
   } else {
-    await verifyBidder(browser, base);
-    const timer = await browser.newPage();
-    await timer.clock.install();
-    await timer.goto(base + '/demo');
-    await timer.locator('[aria-label="Dark theme"][aria-pressed=true]').waitFor();
-    await timer.getByRole('button', { name: /First-time bidder/ }).click();
-    await timer.getByRole('heading', { name: 'Two supply opportunities' }).waitFor();
-    await timer.clock.fastForward(15 * 60 * 1000);
-    await timer.getByRole('heading', { name: 'Choose a sample bidder' }).waitFor();
-    await timer.close();
-    for (const theme of ['dark', 'light']) {
-      for (const [i, width] of widths.entries()) {
-        await walk(browser, width, theme, (i + 2) % 3);
+    browser = await chromium.launch();
+    if (process.argv.includes('--measure')) {
+      await measure(browser, base, scratch);
+    } else if (process.argv.includes('--record')) {
+      await mkdir(assets, { recursive: true });
+      await record(browser, base, assets, scratch);
+    } else {
+      await verifyBidder(browser, base);
+      const timer = await browser.newPage();
+      await timer.clock.install();
+      await timer.goto(base + '/demo');
+      await timer.locator('[aria-label="Dark theme"][aria-pressed=true]').waitFor();
+      await timer.getByRole('button', { name: /First-time bidder/ }).click();
+      await timer.getByRole('heading', { name: 'Two supply opportunities' }).waitFor();
+      await timer.clock.fastForward(15 * 60 * 1000);
+      await timer.getByRole('heading', { name: 'Choose a sample bidder' }).waitFor();
+      await timer.close();
+      for (const theme of ['dark', 'light']) {
+        for (const [i, width] of widths.entries()) {
+          await walk(browser, width, theme, (i + 2) % 3);
+        }
       }
     }
   }

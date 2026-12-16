@@ -22,3 +22,15 @@ The largest evidence gap is longitudinal model choice. Capture settings and resu
 - **8/20 model and reasoning**. Four scoped records confirm one configuration. The proposed task matrix earns no credit for actual switching, comparisons or historical rationale.
 - **13/15 craft**. Isolation, migrations, scoring regressions, a tested source kit and CI definitions. No independently reviewed real corpus. Dispatch latency and cold-cache variability remain.
 - **8/10 originality**. Bidder-specific cited changes and retained checklist progress are demonstrable. No observed novice outcomes or measured savings.
+
+## Optimization review · Codex · 16 December 2026 · 8c66fc4 + local changes
+
+**79/100** under the [published rubric](https://www.geeksforgeeks.org/build-with-codex-access-code). This is an independent engineering judgment, with no organizer involvement.
+
+|Category|Prior|Now|Evidence and remaining deduction|
+|---|---:|---:|---|
+|Lifecycle / 30|25|26|[Controlled investigation, regression and release verification](implementation-progress.md#optimization-handoff). New revision still unpublished and intermediate stage names provisional.|
+|Capability / 25|21|23|[SQL plans and workload replay](performance.md#controlled-dispatch-study), three browser engines and a real PDF discrepancy found and corrected. Limited older tool records.|
+|Model discipline / 20|8|8|[Harness](model-exercises.md) passed controls. No new observed configuration or cross-model results.|
+|Engineering / 15|13|14|Both performance goals achieved with privacy and duplicate tests. [Pilot](evaluation/README.md) shows unresolved retrieval questions. Hosted data stale.|
+|Originality / 10|8|8|No new evidence of adoption or savings.|

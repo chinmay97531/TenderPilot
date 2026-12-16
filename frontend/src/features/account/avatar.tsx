@@ -37,6 +37,18 @@ export function useAvatar(userId: string) {
 
 const sizes = { small: 36, medium: 48, large: 78 };
 
+export function accountInitials(name: string) {
+  return (
+    name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => Array.from(part)[0] ?? '')
+      .join('')
+      .toUpperCase() || 'TP'
+  );
+}
+
 export function UserAvatar({
   userId,
   name,
@@ -55,13 +67,7 @@ export function UserAvatar({
   const url = version
     ? '/api/workspace/account/avatar/image?version=' + encodeURIComponent(version)
     : query.data?.url;
-  const initials = name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => Array.from(part)[0] ?? '')
-    .join('')
-    .toUpperCase();
+  const initials = accountInitials(name);
   const dimension = sizes[size];
   return (
     <span className="user-avatar-wrap">
@@ -73,7 +79,7 @@ export function UserAvatar({
         title={url && url === failed ? 'Profile picture is temporarily unavailable' : undefined}
         style={{ width: dimension, height: dimension }}
       >
-        <span aria-hidden="true">{initials || 'TP'}</span>
+        <span aria-hidden="true">{initials}</span>
         {url && failed !== url && (
           <Image
             className="user-avatar-image"

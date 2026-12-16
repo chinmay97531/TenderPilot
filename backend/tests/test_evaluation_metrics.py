@@ -120,3 +120,52 @@ def test_published_synthetic_rows_reproduce_summary(tmp_path: Path):
     }
     write_reports(tmp_path, result)
     assert (snapshot / "report.md").read_text() == (tmp_path / "report.md").read_text()
+
+
+def test_private_review_requires_explicit_labels_and_stable_pdf(tmp_path, monkeypatch):
+    import csv
+
+    from scripts import review_corpus as review
+
+    monkeypatch.setattr(review, "ROOT", tmp_path.resolve())
+    body = pdf(b"BT ET")
+    digest = sha256(body).hexdigest()
+    (tmp_path / "bid.pdf").write_bytes(body)
+    source = dict(
+        document="bid",
+        tender="Example",
+        kind="bid",
+        version=1,
+        source_url="https://example.test/bid.pdf",
+        sha256=digest,
+    )
+    (tmp_path / "inventory.json").write_text(json.dumps([source]))
+    with (tmp_path / "review.csv").open("w", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(["document", "sha256", "question", "page", "excerpt", "review"])
+        writer.writerow(
+            ["bid", digest, "What is the amount?", 1, review.quote("=formula"), "candidate"]
+        )
+        writer.writerow(["bid", digest, "Is a waiver stated?", "", "", "human_reviewed"])
+        writer.writerow(["bid", digest, "Omit this?", "", "", "exclude"])
+    review.compile_manifest()
+    data = read_manifest(tmp_path, 100000)
+    assert [q.review for q in data.questions] == ["candidate", "human_reviewed"]
+    assert data.questions[0].expected[0].excerpt == "=formula"
+    assert not data.questions[1].expected
+    with pytest.raises(FileExistsError):
+        review.compile_manifest()
+    (tmp_path / "bid.pdf").write_bytes(body + b"changed")
+    with pytest.raises(ValueError, match="Source changed"):
+        review.compile_manifest()
+
+
+def test_reconstructed_cells_are_not_verbatim_evidence():
+    from app.assistant.evidence import supported_sentences
+
+    question = "What is the EMD?"
+    extract = "The EMD is INR 2500."
+    cells = "The EMD | is INR 2500."
+    assert supported_sentences(cells, question, [extract]) == []
+    assert supported_sentences(extract, question, ["The EMD", "is INR 2500."]) == []
+    assert supported_sentences(extract, question, ["Other page", extract]) == [extract]

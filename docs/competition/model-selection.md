@@ -1,5 +1,7 @@
 # Selecting a configuration
 
+[16 December session](optimization-session.md) · [Reproducible A/B/C exercises and exact prompts](model-exercises.md). The exercise suite was tested with control solutions. No comparative model results are available.
+
 [Recorded settings](codex-sessions.md) were inherited. No switching control was used and there is no controlled cross-model result. Product Gemini settings do not identify the coding model. Below are prospective choices if controls become available. Start with a small fast model for isolated changes. Spend more latency and compute on multi-module invariants or irreversible operations. Increase effort after a reproducible failure, then verify against the same fixtures. Report actual wall time, failures and metered cost if available.
 
 |Work|Suggested model class / effort|Risk and acceptance gate|

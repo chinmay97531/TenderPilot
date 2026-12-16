@@ -347,6 +347,7 @@ async def evaluate(
         )
         cfg = settings.model_copy(
             update={
+                "document_max_pages": 200 if real else settings.document_max_pages,
                 "storage_backend": "local",
                 "document_storage_path": folder / "store",
                 "rag_enabled": True,

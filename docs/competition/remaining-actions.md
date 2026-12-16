@@ -1,5 +1,7 @@
 # Owner handoff · Codex · 15 December 2026 IST · 744f9e8 + working tree
 
+16 December 2026 · The public baseline is now 8c66fc4. Both CI workflows succeeded on that SHA. Publish the [reviewed incremental changes](release-inventory.md) separately. Inspect the failed GeM job using authorized private logs before making any freshness claim. A hosted demo already exists. No rollout of this optimization pass has been performed.
+
 Follow the [submission checklist](submission-checklist.md). The owner controls Git, hosting and submission. No production writes or publication took place during this audit.
 
 ## Runnable alternative

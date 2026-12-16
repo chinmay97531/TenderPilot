@@ -1,5 +1,7 @@
 # Working-tree review · Codex · 15 December 2026 · 744f9e8
 
+[16 December follow-up](implementation-progress.md#optimization-handoff) · The prior open performance issue now has a [controlled case study](performance.md#controlled-dispatch-study). A [private pilot](evaluation/README.md) identified a second defect in quote support. Earlier measurements below remain historical.
+
 This [audit](audit.md) follow-up separates historical observations and the local release candidate. Parallel Codex implementation included bidder, demo and AI review. The coordinating pass rechecked the cross-module changes, CI and evidence. There was no independent human audit.
 
 |Area|Finding, correction and proof|Residual risk|

@@ -1,5 +1,7 @@
 # Task records · 15 December 2026 · 744f9e8
 
+See the [dated follow-up](optimization-session.md) for inherited settings, tooling and verification under 8c66fc4. No additional configuration is inferred.
+
 Rationales describe engineering choices under inherited settings. Alternatives were considered, without a model experiment.
 
 |Task|Lifecycle stage|Observed model|Observed effort|Engineering rationale|Alternative considered|Capability used|Verification|Evidence link|Evidence confidence|

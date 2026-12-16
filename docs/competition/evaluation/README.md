@@ -39,3 +39,39 @@ Reports stay under `local-data/evaluation/real/`. Passing this import means the 
 - Of 63 verified citations, 56 matched required labels. Seven extra citations supplied EMD amounts, exemption conditions or an amendment. Their page fidelity was checked. Human relevance review remains necessary. A 100% fidelity result cannot establish semantic precision or real-world answer quality. The 49 factual cases reuse language from a small set of clauses, and include comparisons. The five abstentions include an injection attempt.
 - Eligibility agreement compares the full overall state. Only `potentially_eligible` is positive. False-positive and false-negative rates use 36 nonpositive and 16 positive expected cases respectively. Missing denominators yield N/A. The local latency rows are median and nearest-rank P95 elapsed milliseconds including retrieval calls in assistant time. They exclude import, browser, remote inference and deployment cold starts.
 - [Scoring and chart generation](../../../backend/tests/evaluation_metrics.py) apply the stated targets without dropping misses. The [runner](../../../backend/tests/competition_evaluation.py) verifies tender/document boundaries. The original [Phase 15 integration test](../../../backend/tests/test_phase15_document_evaluation.py) still checks keyword and vector modes, private data exclusion and injection handling. These results did not establish a retrieval defect warranting a change to production ranking.
+
+## Private pilot and retrieval replay · Codex · 16 December 2026 · 8c66fc4 + working tree
+
+The opening inventory above predates the pilot. Eleven PDFs in local test directories were fixtures. No approved GeM corpus was found in project files. GeM fetching stayed disabled. Public PDFs from [IIT Kanpur Civil 17](https://iitk.ac.in/iwd/file/2024/17-Civil-D3-2024-25/Tenderdocument.pdf), [IIT Bombay VMCC](https://www.iitb.ac.in/deanpl/tenders/VMCCEST/nitvmcc.pdf) and [IIT Bombay ACAD](https://www.iitb.ac.in/deanpl/tenders/EOACAD/ACAD.pdf) were acquired on 15 December for private processing. These are 68, 167 and 165 pages respectively. Native text was extracted on all 400 pages. Local version 1 means first captured snapshot, with no assertion about the current issuer version. The 150-page application default rejected both longer PDFs on initial inspection. Only isolated real evaluation and review use a 200-page bound. Two additional IIT Bombay files required OCR or exceeded even that bound (443 pages). Preserve those exclusions. No approved paired amendment was established.
+
+The private inventory contains source URLs, local identifiers, acquisition dates, versions, page counts, extraction status and hashes. No PDFs, quotes or raw reports are distributed. Retrieval used mock embeddings and the offline assistant. Across 23 machine-generated first-match questions, 17 returned an answer and six returned insufficient evidence in both runs. Only one exact draft label matched the top five. A first occurrence can be an index heading or a partial clause. This is a diagnostic failure requiring label review and retrieval triage. It is insufficient to distinguish poor labels from genuine ranking misses. No human labels, real eligibility judgments or live-model results were counted.
+
+The initial private run had 91 literal matches across 97 returned citations. Table separators and normalized passages can differ from the page text. [Evidence selection](../../../backend/app/assistant/evidence.py) now checks the corresponding extracted pages in one batched read per nonempty retrieval and excludes text that cannot be quoted verbatim from a page in that version. A replay on 16 December returned 95 literal matches across 95 citations. This stricter filter may omit useful table-only information. These counts concern page fidelity alone. Both raw runs remain private and all candidate metrics in scored tables remain N/A.
+
+### Private review procedure
+
+Keep everything beneath ignored `local-data/evaluation/`. To begin a fresh review, archive any earlier inventory, CSV and manifest inside that private directory. Place permitted PDFs named by slug beside `sources.json`, a JSON array of source entries with document, tender, source_url, version and kind as in the example manifest, plus acquired as YYYY-MM-DD. The tool computes the digest locally. No URL is fetched.
+
+1. Run `make review-corpus` for a new batch. Inspect inventory.json for incomplete extraction. This pilot already has a populated review.csv. Open it as text with formulas disabled.
+2. Read each PDF independently. Correct the question, exact excerpt and one-based page. For genuine missing information clear both page and excerpt. Keep candidate until second-reader approval, then enter human_reviewed. Use exclude for rejected labels and keep a record of reasons. Add separate reviewed questions for omitted topics. Use the full manifest format for multi-clause comparisons and eligibility cases.
+3. Archive the earlier manifest.json before `make compile-corpus`. The compiler rejects overwrites and changed PDFs. Run `make evaluate-real` to reimport and evaluate on disposable services. Archive prior real reports first. Review all failures before publishing any approved aggregate.
+
+### Frozen synthetic retrieval analysis
+
+Run `python3 scripts/competition/retrieval.py`. [Code](../../../scripts/competition/retrieval.py) replays the initial and audited snapshots without reranking or changing denominators. The 49 factual questions contain 56 known clauses over 245 positions. The maximum credited slots under the original first-hit-per-label rule are the sum of min(5, labels per question), here 56. Observed Precision@5 reaches that 22.86% ceiling. There were zero duplicate document/page-span/text tuples per query. This does not exclude overlapping or semantically redundant passages.
+
+|Metric|Initial|Audited snapshot|
+|---|---:|---:|
+|Precision@1|89.80%|89.80%|
+|Clause recall@1|78.57%|78.57%|
+|Clause recall@3|96.43%|96.43%|
+|Clause recall@5|100%|100%|
+|Precision@5 and credited context share|22.86%|22.86%|
+|nDCG@5|0.9590|0.9577|
+|MRR|0.9456|0.9456|
+|Exact duplicate rate|0%|0%|
+|Citation coverage|100%|100%|
+
+Binary nDCG gives one gain per rank covering a previously unseen clause, normalized to one distinct passage per label up to five. The 189 uncredited slots have no independent relevance judgments. Seven extra verified citations show why uncredited context cannot automatically be called irrelevant. Three results would miss two annotated clauses. No retrieval-depth or scoring change was tuned on these cases. Obtain held-out relevance judgments before changing ranking.
+
+The [16 December regression](optimized/report.md) preserves [all synthetic rows](optimized/results.json) after the new page guard. Recall@3 was 55/56 (98.21%), nDCG@5 was 0.9597 and the other table metrics were unchanged. Generated identifiers and rank ties can change intermediate ranks. No ranking improvement is inferred.

@@ -7,13 +7,13 @@ from itertools import zip_longest
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.assistant.schemas import Answer, CatalogScope, Category, Citation, Finding, ProposedAnswer
 from app.core.config import Settings
-from app.db.models.document import DocumentVersion
+from app.db.models.document import DocumentPage, DocumentVersion
 from app.db.models.retrieval import IndexJob
 from app.db.models.tender import Tender, TenderDocument
 from app.retrieval.chunking import normalize, token_count
@@ -93,6 +93,15 @@ def relevant(question: str, quote: str) -> bool:
     return bool(words and words <= set(re.findall(r"\w+", quote.casefold())))
 
 
+def supported_sentences(content: str, question: str, pages: list[str]) -> list[str]:
+    """Limit answers to exact extracts on a page of the retrieved document version."""
+    return [
+        line
+        for line in sentences(content)
+        if relevant(question, line) and any(line in text for text in pages)
+    ]
+
+
 @dataclass
 class EvidenceScope:
     sessions: async_sessionmaker[AsyncSession]
@@ -170,13 +179,42 @@ class EvidenceScope:
                 )
                 for tender in coverage
             ]
+            # A chunk can contain reconstructed table separators or normalized whitespace.
+            # Check the literal page text before making an extract available to the model.
+            keys = {
+                (hit.version_id, n)
+                for group in groups
+                for hit in group
+                for n in range(hit.page_start, hit.page_end + 1)
+            }
+            pages = (
+                {
+                    (version, n): text
+                    for version, n, text in await session.execute(
+                        select(
+                            DocumentPage.version_id,
+                            DocumentPage.page_number,
+                            DocumentPage.original_text,
+                        ).where(tuple_(DocumentPage.version_id, DocumentPage.page_number).in_(keys))
+                    )
+                }
+                if keys
+                else {}
+            )
         passages = [item for level in zip_longest(*groups) for item in level if item is not None]
         seen = {item.chunk_id for item in self.evidence.values()}
         results: list[dict[str, object]] = []
         for item in passages:
             if item.chunk_id in seen:
                 continue
-            permitted = [line for line in sentences(item.content) if relevant(self.question, line)]
+            permitted = supported_sentences(
+                item.content,
+                self.question,
+                [
+                    pages.get((item.version_id, n), "")
+                    for n in range(item.page_start, item.page_end + 1)
+                ],
+            )
             if not permitted:
                 continue
             shown = "\n".join(permitted)

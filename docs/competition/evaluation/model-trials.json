@@ -1,0 +1,205 @@
+{
+  "date": "2026-12-17",
+  "revision": "99a286a",
+  "source": "Codex subagent launch parameters and reported shell timestamps, independently replayed tests. Ordered A B C. No token telemetry.",
+  "runs": [
+    {
+      "trial": 1,
+      "configuration": "gpt-6-luna",
+      "effort": "low",
+      "first_command": "2026-12-17T06:36:12+00:00",
+      "last_command": "2026-12-17T06:36:26+00:00",
+      "seconds": 14,
+      "iterations": [
+        1,
+        1,
+        1
+      ],
+      "first_pass": [
+        6,
+        4,
+        3
+      ],
+      "replay": [
+        6,
+        4,
+        3
+      ],
+      "baseline": [
+        "09ed1fa574b675fabb5cd3369b75b7afed48c8c5e947eadaf72e431875a88cd7",
+        "4d9d5231585d0f76f0eb42085d2341eb4ca630404a62ae8257aa662b9231a170",
+        "1e3b81dd6434ccb762a916d140398c82fd146ceb8f8d79740f5cdfd4f60d6a26"
+      ],
+      "solutions": [
+        "e36f58124a44375c8b308cfab51ef15c8f03f52fa9c8f59cb75d1a9133c7fc30",
+        "833d637d40d64155e8adf8ef1dc6a3fff1547bf0f5163a5130b19a2c6d24172c",
+        "fcaf89ca81b1a5d6e147727fdef5859d8648e8e1d68b7e0b866b440e2c220f7e"
+      ]
+    },
+    {
+      "trial": 2,
+      "configuration": "gpt-6.2-sol",
+      "effort": "medium",
+      "first_command": "2026-12-17T06:36:20+00:00",
+      "last_command": "2026-12-17T06:36:43+00:00",
+      "seconds": 23,
+      "iterations": [
+        1,
+        1,
+        1
+      ],
+      "first_pass": [
+        6,
+        4,
+        3
+      ],
+      "replay": [
+        6,
+        4,
+        3
+      ],
+      "baseline": [
+        "09ed1fa574b675fabb5cd3369b75b7afed48c8c5e947eadaf72e431875a88cd7",
+        "4d9d5231585d0f76f0eb42085d2341eb4ca630404a62ae8257aa662b9231a170",
+        "1e3b81dd6434ccb762a916d140398c82fd146ceb8f8d79740f5cdfd4f60d6a26"
+      ],
+      "solutions": [
+        "554762eb6c9cd55a0e09f273bc3a4502b4deda9737245f74fa3749be5afdd54d",
+        "a5bfe9df200958dadbd9a4388c202aee7dd1736d4007da8c39951665bdc8c70c",
+        "094adc9232c7a577612d1dc446610c6f0b15de2fb1a3fdad0c1a606a439a9f4b"
+      ]
+    },
+    {
+      "trial": 3,
+      "configuration": "gpt-6-luna",
+      "effort": "high",
+      "first_command": "2026-12-17T06:36:26+00:00",
+      "last_command": "2026-12-17T06:36:50+00:00",
+      "seconds": 24,
+      "iterations": [
+        1,
+        1,
+        1
+      ],
+      "first_pass": [
+        6,
+        4,
+        3
+      ],
+      "replay": [
+        6,
+        4,
+        3
+      ],
+      "baseline": [
+        "09ed1fa574b675fabb5cd3369b75b7afed48c8c5e947eadaf72e431875a88cd7",
+        "4d9d5231585d0f76f0eb42085d2341eb4ca630404a62ae8257aa662b9231a170",
+        "1e3b81dd6434ccb762a916d140398c82fd146ceb8f8d79740f5cdfd4f60d6a26"
+      ],
+      "solutions": [
+        "f1666465d59f3733df7ca6daadffe29144835d24014133efc6d0fea4dc63440a",
+        "4a51fcf82309f49d1795038f37222c87059a2fd2704ec0355bf8a2ee0bf576b9",
+        "3d88358075046e5a68ab1a367af6f7ab839380d51b9de13d715907aa850a7508"
+      ]
+    },
+    {
+      "trial": 4,
+      "configuration": "gpt-6.2-sol",
+      "effort": "low",
+      "first_command": "2026-12-17T06:36:49+00:00",
+      "last_command": "2026-12-17T06:36:59+00:00",
+      "seconds": 10,
+      "iterations": [
+        1,
+        1,
+        1
+      ],
+      "first_pass": [
+        6,
+        4,
+        3
+      ],
+      "replay": [
+        6,
+        4,
+        3
+      ],
+      "baseline": [
+        "09ed1fa574b675fabb5cd3369b75b7afed48c8c5e947eadaf72e431875a88cd7",
+        "4d9d5231585d0f76f0eb42085d2341eb4ca630404a62ae8257aa662b9231a170",
+        "1e3b81dd6434ccb762a916d140398c82fd146ceb8f8d79740f5cdfd4f60d6a26"
+      ],
+      "solutions": [
+        "bc672b63f193a4e47b399b3b915955a4a8fe8591494f3f8eb152142e47958d34",
+        "e128dc86480a771c0157b24dfd4625c6fd949bd329401bc047066e485b415c26",
+        "e510da2d26113c1dea877ddcd69a38cf61ded4824f02593bacc8a44e97c1e977"
+      ]
+    },
+    {
+      "trial": 5,
+      "configuration": "gpt-6-luna",
+      "effort": "medium",
+      "first_command": "2026-12-17T06:37:07+00:00",
+      "last_command": "2026-12-17T06:37:34+00:00",
+      "seconds": 27,
+      "iterations": [
+        1,
+        1,
+        1
+      ],
+      "first_pass": [
+        6,
+        4,
+        3
+      ],
+      "replay": [
+        6,
+        4,
+        3
+      ],
+      "baseline": [
+        "09ed1fa574b675fabb5cd3369b75b7afed48c8c5e947eadaf72e431875a88cd7",
+        "4d9d5231585d0f76f0eb42085d2341eb4ca630404a62ae8257aa662b9231a170",
+        "1e3b81dd6434ccb762a916d140398c82fd146ceb8f8d79740f5cdfd4f60d6a26"
+      ],
+      "solutions": [
+        "05d16762b2f89ad7bb8c6cbbc0f90332385ae5c903bf80b00afde23124c4ec4b",
+        "4a51fcf82309f49d1795038f37222c87059a2fd2704ec0355bf8a2ee0bf576b9",
+        "af735147e4e2818715cc20eecb3fdf9d655f4e36ec26183b4da3e96804b44c01"
+      ]
+    },
+    {
+      "trial": 6,
+      "configuration": "gpt-6.2-sol",
+      "effort": "high",
+      "first_command": "2026-12-17T06:37:16+00:00",
+      "last_command": "2026-12-17T06:37:32+00:00",
+      "seconds": 16,
+      "iterations": [
+        1,
+        1,
+        1
+      ],
+      "first_pass": [
+        6,
+        4,
+        3
+      ],
+      "replay": [
+        6,
+        4,
+        3
+      ],
+      "baseline": [
+        "09ed1fa574b675fabb5cd3369b75b7afed48c8c5e947eadaf72e431875a88cd7",
+        "4d9d5231585d0f76f0eb42085d2341eb4ca630404a62ae8257aa662b9231a170",
+        "1e3b81dd6434ccb762a916d140398c82fd146ceb8f8d79740f5cdfd4f60d6a26"
+      ],
+      "solutions": [
+        "40b06fb5b6b80633651810de555adcab8b4122a95cce39ffa08a9127b0703895",
+        "08bc12ac2991afa88ae9b90da15c55127c124b804f5c225053bbdd5bcbe010c8",
+        "ffaa950e1847d3bb569e4dbba04b22bfab81c5c7a76dde1e369c2721029a1f40"
+      ]
+    }
+  ]
+}

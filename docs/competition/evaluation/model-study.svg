@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 506" role="img" aria-labelledby="title desc">
+<title id="title">Offline study and modeled spend</title>
+<desc id="desc">Synthetic recall, supported pages, effort timings and monthly inference costs. Tables below provide exact values.</desc>
+<rect width="960" height="506" fill="#f1f5f9" rx="18"/>
+<rect x="16" y="16" width="454" height="228" fill="white" rx="12"/>
+<text x="33" y="41" font-family="Arial,sans-serif" font-size="12" font-weight="700" fill="#087971">MEASURED</text>
+<text x="33" y="70" font-family="Arial,sans-serif" font-size="19" font-weight="700" fill="#16304b">Stress set · clause recall at five</text>
+<text x="33" y="100" font-family="Arial,sans-serif" font-size="15" font-weight="500" fill="#16304b">keyword</text>
+<rect x="168" y="88" width="192.000" height="13" rx="3" fill="#e5edf3"/>
+<rect x="168" y="88" width="176.000" height="13" rx="3" fill="#087971"/>
+<text x="372" y="100" font-family="Arial,sans-serif" font-size="15" font-weight="700" fill="#16304b">91.7%</text>
+<text x="33" y="129" font-family="Arial,sans-serif" font-size="15" font-weight="500" fill="#16304b">semantic</text>
+<rect x="168" y="117" width="192.000" height="13" rx="3" fill="#e5edf3"/>
+<rect x="168" y="117" width="192.000" height="13" rx="3" fill="#087971"/>
+<text x="372" y="129" font-family="Arial,sans-serif" font-size="15" font-weight="700" fill="#16304b">100.0%</text>
+<text x="33" y="158" font-family="Arial,sans-serif" font-size="15" font-weight="500" fill="#16304b">hybrid</text>
+<rect x="168" y="146" width="192.000" height="13" rx="3" fill="#e5edf3"/>
+<rect x="168" y="146" width="192.000" height="13" rx="3" fill="#087971"/>
+<text x="372" y="158" font-family="Arial,sans-serif" font-size="15" font-weight="700" fill="#16304b">100.0%</text>
+<rect x="490" y="16" width="454" height="228" fill="white" rx="12"/>
+<text x="507" y="41" font-family="Arial,sans-serif" font-size="12" font-weight="700" fill="#087971">MEASURED</text>
+<text x="507" y="70" font-family="Arial,sans-serif" font-size="19" font-weight="700" fill="#16304b">Evidence quality · stress set</text>
+<text x="507" y="100" font-family="Arial,sans-serif" font-size="15" font-weight="500" fill="#16304b">Page fidelity</text>
+<rect x="642" y="88" width="192.000" height="13" rx="3" fill="#e5edf3"/>
+<rect x="642" y="88" width="192.000" height="13" rx="3" fill="#087971"/>
+<text x="846" y="100" font-family="Arial,sans-serif" font-size="15" font-weight="700" fill="#16304b">100.0%</text>
+<text x="507" y="129" font-family="Arial,sans-serif" font-size="15" font-weight="500" fill="#16304b">Answer match</text>
+<rect x="642" y="117" width="192.000" height="13" rx="3" fill="#e5edf3"/>
+<rect x="642" y="117" width="179.410" height="13" rx="3" fill="#087971"/>
+<text x="846" y="129" font-family="Arial,sans-serif" font-size="15" font-weight="700" fill="#16304b">93.4%</text>
+<text x="507" y="158" font-family="Arial,sans-serif" font-size="15" font-weight="500" fill="#16304b">Abstention</text>
+<rect x="642" y="146" width="192.000" height="13" rx="3" fill="#e5edf3"/>
+<rect x="642" y="146" width="161.684" height="13" rx="3" fill="#087971"/>
+<text x="846" y="158" font-family="Arial,sans-serif" font-size="15" font-weight="700" fill="#16304b">84.2%</text>
+<text x="507" y="187" font-family="Arial,sans-serif" font-size="15" font-weight="500" fill="#16304b">Unsupported</text>
+<rect x="642" y="175" width="192.000" height="13" rx="3" fill="#e5edf3"/>
+<rect x="642" y="175" width="9.600" height="13" rx="3" fill="#087971"/>
+<text x="846" y="187" font-family="Arial,sans-serif" font-size="15" font-weight="700" fill="#16304b">5.0%</text>
+<rect x="16" y="260" width="454" height="228" fill="white" rx="12"/>
+<text x="33" y="285" font-family="Arial,sans-serif" font-size="12" font-weight="700" fill="#087971">MEASURED</text>
+<text x="33" y="314" font-family="Arial,sans-serif" font-size="19" font-weight="700" fill="#16304b">Codex · mean task bundle time</text>
+<text x="33" y="344" font-family="Arial,sans-serif" font-size="15" font-weight="500" fill="#16304b">low</text>
+<rect x="168" y="332" width="192.000" height="13" rx="3" fill="#e5edf3"/>
+<rect x="168" y="332" width="76.800" height="13" rx="3" fill="#087971"/>
+<text x="372" y="344" font-family="Arial,sans-serif" font-size="15" font-weight="700" fill="#16304b">12.0 s</text>
+<text x="33" y="373" font-family="Arial,sans-serif" font-size="15" font-weight="500" fill="#16304b">medium</text>
+<rect x="168" y="361" width="192.000" height="13" rx="3" fill="#e5edf3"/>
+<rect x="168" y="361" width="160.000" height="13" rx="3" fill="#087971"/>
+<text x="372" y="373" font-family="Arial,sans-serif" font-size="15" font-weight="700" fill="#16304b">25.0 s</text>
+<text x="33" y="402" font-family="Arial,sans-serif" font-size="15" font-weight="500" fill="#16304b">high</text>
+<rect x="168" y="390" width="192.000" height="13" rx="3" fill="#e5edf3"/>
+<rect x="168" y="390" width="128.000" height="13" rx="3" fill="#087971"/>
+<text x="372" y="402" font-family="Arial,sans-serif" font-size="15" font-weight="700" fill="#16304b">20.0 s</text>
+<rect x="490" y="260" width="454" height="228" fill="white" rx="12"/>
+<text x="507" y="285" font-family="Arial,sans-serif" font-size="12" font-weight="700" fill="#b45309">ESTIMATED</text>
+<text x="507" y="314" font-family="Arial,sans-serif" font-size="19" font-weight="700" fill="#16304b">Monthly inference · 10,000 users</text>
+<text x="507" y="344" font-family="Arial,sans-serif" font-size="15" font-weight="500" fill="#16304b">sol</text>
+<rect x="642" y="332" width="192.000" height="13" rx="3" fill="#e5edf3"/>
+<rect x="642" y="332" width="192.000" height="13" rx="3" fill="#b45309"/>
+<text x="846" y="344" font-family="Arial,sans-serif" font-size="15" font-weight="700" fill="#16304b">$992.00</text>
+<text x="507" y="373" font-family="Arial,sans-serif" font-size="15" font-weight="500" fill="#16304b">routed</text>
+<rect x="642" y="361" width="192.000" height="13" rx="3" fill="#e5edf3"/>
+<rect x="642" y="361" width="46.080" height="13" rx="3" fill="#b45309"/>
+<text x="846" y="373" font-family="Arial,sans-serif" font-size="15" font-weight="700" fill="#16304b">$238.08</text>
+<text x="507" y="402" font-family="Arial,sans-serif" font-size="15" font-weight="500" fill="#16304b">hybrid</text>
+<rect x="642" y="390" width="192.000" height="13" rx="3" fill="#e5edf3"/>
+<rect x="642" y="390" width="32.256" height="13" rx="3" fill="#b45309"/>
+<text x="846" y="402" font-family="Arial,sans-serif" font-size="15" font-weight="700" fill="#16304b">$166.66</text>
+<text x="507" y="431" font-family="Arial,sans-serif" font-size="15" font-weight="500" fill="#16304b">cached</text>
+<rect x="642" y="419" width="192.000" height="13" rx="3" fill="#e5edf3"/>
+<rect x="642" y="419" width="24.192" height="13" rx="3" fill="#b45309"/>
+<text x="846" y="431" font-family="Arial,sans-serif" font-size="15" font-weight="700" fill="#16304b">$124.99</text>
+<text x="507" y="460" font-family="Arial,sans-serif" font-size="15" font-weight="500" fill="#16304b">luna</text>
+<rect x="642" y="448" width="192.000" height="13" rx="3" fill="#e5edf3"/>
+<rect x="642" y="448" width="9.600" height="13" rx="3" fill="#b45309"/>
+<text x="846" y="460" font-family="Arial,sans-serif" font-size="15" font-weight="700" fill="#16304b">$49.60</text>
+</svg>

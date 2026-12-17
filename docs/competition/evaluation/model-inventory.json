@@ -1,0 +1,961 @@
+{
+  "as_of": "2026-12-17",
+  "basis": "Standard short USD per million [input,cached input,output]. null = no applicable or verified rate/limit. Relevant inference endpoints only. PDF denotes eligibility via image-input guide, not tested. Legacy includes older comparators, not necessarily retired.",
+  "models": [
+    {
+      "id": "gpt-6.3-astra",
+      "family": "gpt-6.3",
+      "account": "unknown",
+      "classification": "excluded by $0 budget",
+      "endpoints": [
+        "responses",
+        "chat/completions"
+      ],
+      "effort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "context": 1050000,
+      "max_output": 128000,
+      "usd_million": [
+        8,
+        0.4,
+        40
+      ],
+      "vector": null,
+      "structured": true,
+      "functions": true,
+      "vision": true,
+      "pdf_via_responses": true,
+      "use": "complex amendments",
+      "limitation": "Use Responses for tools. Validate tier and effort.",
+      "url": "https://developers.openai.com/api/docs/models/gpt-6.3-astra"
+    },
+    {
+      "id": "gpt-6.2-sol",
+      "family": "gpt-6.2",
+      "account": "unknown",
+      "classification": "excluded by $0 budget",
+      "endpoints": [
+        "responses",
+        "chat/completions"
+      ],
+      "effort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "context": 1050000,
+      "max_output": 128000,
+      "usd_million": [
+        2,
+        0.1,
+        10
+      ],
+      "vector": null,
+      "structured": true,
+      "functions": true,
+      "vision": true,
+      "pdf_via_responses": true,
+      "use": "grounded Q&A",
+      "limitation": "Use Responses for tools. Validate tier and effort.",
+      "url": "https://developers.openai.com/api/docs/models/gpt-6.2-sol"
+    },
+    {
+      "id": "gpt-6.1-terra",
+      "family": "gpt-6.1",
+      "account": "unknown",
+      "classification": "excluded by $0 budget",
+      "endpoints": [
+        "responses",
+        "chat/completions"
+      ],
+      "effort": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "context": 1050000,
+      "max_output": 128000,
+      "usd_million": [
+        1,
+        0.05,
+        5
+      ],
+      "vector": null,
+      "structured": true,
+      "functions": true,
+      "vision": true,
+      "pdf_via_responses": true,
+      "use": "tables and scans",
+      "limitation": "Use Responses for tools. Validate tier and effort.",
+      "url": "https://developers.openai.com/api/docs/models/gpt-6.1-terra"
+    },
+    {
+      "id": "gpt-6-luna",
+      "family": "gpt-6",
+      "account": "unknown",
+      "classification": "excluded by $0 budget",
+      "endpoints": [
+        "responses",
+        "chat/completions"
+      ],
+      "effort": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "context": 1050000,
+      "max_output": 128000,
+      "usd_million": [
+        0.1,
+        0.01,
+        0.5
+      ],
+      "vector": null,
+      "structured": true,
+      "functions": true,
+      "vision": true,
+      "pdf_via_responses": true,
+      "use": "short extraction and intent",
+      "limitation": "Use Responses for tools. Validate tier and effort.",
+      "url": "https://developers.openai.com/api/docs/models/gpt-6-luna"
+    },
+    {
+      "id": "gpt-6.2-astra",
+      "family": "gpt-6.2",
+      "account": "unknown",
+      "classification": "excluded by $0 budget",
+      "endpoints": [
+        "responses",
+        "chat/completions"
+      ],
+      "effort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "context": 1050000,
+      "max_output": 128000,
+      "usd_million": [
+        8,
+        0.4,
+        40
+      ],
+      "vector": null,
+      "structured": true,
+      "functions": true,
+      "vision": true,
+      "pdf_via_responses": true,
+      "use": "complex amendments",
+      "limitation": "Use Responses for tools. Validate tier and effort.",
+      "url": "https://developers.openai.com/api/docs/models/gpt-6.2-astra"
+    },
+    {
+      "id": "gpt-6-astra",
+      "family": "gpt-6",
+      "account": "unknown",
+      "classification": "excluded by $0 budget",
+      "endpoints": [
+        "responses",
+        "chat/completions"
+      ],
+      "effort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "context": 1050000,
+      "max_output": 128000,
+      "usd_million": [
+        10,
+        1,
+        50
+      ],
+      "vector": null,
+      "structured": true,
+      "functions": true,
+      "vision": true,
+      "pdf_via_responses": true,
+      "use": "complex amendments",
+      "limitation": "Use Responses for tools. Validate tier and effort.",
+      "url": "https://developers.openai.com/api/docs/models/gpt-6-astra"
+    },
+    {
+      "id": "gpt-6.1-sol",
+      "family": "gpt-6.1",
+      "account": "unknown",
+      "classification": "excluded by $0 budget",
+      "endpoints": [
+        "responses",
+        "chat/completions"
+      ],
+      "effort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "context": 1050000,
+      "max_output": 128000,
+      "usd_million": [
+        2,
+        0.1,
+        10
+      ],
+      "vector": null,
+      "structured": true,
+      "functions": true,
+      "vision": true,
+      "pdf_via_responses": true,
+      "use": "grounded Q&A",
+      "limitation": "Use Responses for tools. Validate tier and effort.",
+      "url": "https://developers.openai.com/api/docs/models/gpt-6.1-sol"
+    },
+    {
+      "id": "gpt-6-sol",
+      "family": "gpt-6",
+      "account": "unknown",
+      "classification": "excluded by $0 budget",
+      "endpoints": [
+        "responses",
+        "chat/completions"
+      ],
+      "effort": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "context": 1050000,
+      "max_output": 128000,
+      "usd_million": [
+        2,
+        0.2,
+        10
+      ],
+      "vector": null,
+      "structured": true,
+      "functions": true,
+      "vision": true,
+      "pdf_via_responses": true,
+      "use": "grounded Q&A",
+      "limitation": "Use Responses for tools. Validate tier and effort.",
+      "url": "https://developers.openai.com/api/docs/models/gpt-6-sol"
+    },
+    {
+      "id": "gpt-5.6-sol",
+      "family": "gpt-5.6",
+      "account": "unknown",
+      "classification": "excluded by $0 budget",
+      "endpoints": [
+        "responses",
+        "chat/completions"
+      ],
+      "effort": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "context": 1050000,
+      "max_output": 128000,
+      "usd_million": [
+        5,
+        0.5,
+        30
+      ],
+      "vector": null,
+      "structured": true,
+      "functions": true,
+      "vision": true,
+      "pdf_via_responses": true,
+      "use": "grounded Q&A",
+      "limitation": "Check availability and migration before reuse.",
+      "url": "https://developers.openai.com/api/docs/models/gpt-5.6-sol"
+    },
+    {
+      "id": "gpt-5.6-terra",
+      "family": "gpt-5.6",
+      "account": "unknown",
+      "classification": "excluded by $0 budget",
+      "endpoints": [
+        "responses",
+        "chat/completions"
+      ],
+      "effort": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "context": 1050000,
+      "max_output": 128000,
+      "usd_million": [
+        2,
+        0.2,
+        12
+      ],
+      "vector": null,
+      "structured": true,
+      "functions": true,
+      "vision": true,
+      "pdf_via_responses": true,
+      "use": "tables and scans",
+      "limitation": "Check availability and migration before reuse.",
+      "url": "https://developers.openai.com/api/docs/models/gpt-5.6-terra"
+    },
+    {
+      "id": "gpt-5.6-luna",
+      "family": "gpt-5.6",
+      "account": "unknown",
+      "classification": "excluded by $0 budget",
+      "endpoints": [
+        "responses",
+        "chat/completions"
+      ],
+      "effort": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "context": 1050000,
+      "max_output": 128000,
+      "usd_million": [
+        0.2,
+        0.02,
+        1.2
+      ],
+      "vector": null,
+      "structured": true,
+      "functions": true,
+      "vision": true,
+      "pdf_via_responses": true,
+      "use": "short extraction and intent",
+      "limitation": "Check availability and migration before reuse.",
+      "url": "https://developers.openai.com/api/docs/models/gpt-5.6-luna"
+    },
+    {
+      "id": "gpt-5.5",
+      "family": "gpt-5.5",
+      "account": "unknown",
+      "classification": "excluded by $0 budget",
+      "endpoints": [
+        "responses",
+        "chat/completions"
+      ],
+      "effort": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "context": 1050000,
+      "max_output": 128000,
+      "usd_million": [
+        5,
+        0.5,
+        30
+      ],
+      "vector": null,
+      "structured": true,
+      "functions": true,
+      "vision": true,
+      "pdf_via_responses": true,
+      "use": "complex amendments",
+      "limitation": "Check availability and migration before reuse.",
+      "url": "https://developers.openai.com/api/docs/models/gpt-5.5"
+    },
+    {
+      "id": "gpt-5.4",
+      "family": "gpt-5.4",
+      "account": "unknown",
+      "classification": "excluded by $0 budget",
+      "endpoints": [
+        "responses",
+        "chat/completions"
+      ],
+      "effort": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "context": 1050000,
+      "max_output": 128000,
+      "usd_million": [
+        2.5,
+        0.25,
+        15
+      ],
+      "vector": null,
+      "structured": true,
+      "functions": true,
+      "vision": true,
+      "pdf_via_responses": true,
+      "use": "complex amendments",
+      "limitation": "Check availability and migration before reuse.",
+      "url": "https://developers.openai.com/api/docs/models/gpt-5.4"
+    },
+    {
+      "id": "gpt-5.2",
+      "family": "gpt-5.2",
+      "account": "unknown",
+      "classification": "excluded by $0 budget",
+      "endpoints": [
+        "responses",
+        "chat/completions"
+      ],
+      "effort": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "context": 400000,
+      "max_output": 128000,
+      "usd_million": [
+        1.75,
+        0.175,
+        14
+      ],
+      "vector": null,
+      "structured": true,
+      "functions": true,
+      "vision": true,
+      "pdf_via_responses": true,
+      "use": "complex amendments",
+      "limitation": "Check availability and migration before reuse.",
+      "url": "https://developers.openai.com/api/docs/models/gpt-5.2"
+    },
+    {
+      "id": "gpt-5.4-mini",
+      "family": "gpt-5.4",
+      "account": "unknown",
+      "classification": "excluded by $0 budget",
+      "endpoints": [
+        "responses",
+        "chat/completions"
+      ],
+      "effort": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "context": 400000,
+      "max_output": 128000,
+      "usd_million": [
+        0.75,
+        0.075,
+        4.5
+      ],
+      "vector": null,
+      "structured": true,
+      "functions": true,
+      "vision": true,
+      "pdf_via_responses": true,
+      "use": "short extraction and intent",
+      "limitation": "Check availability and migration before reuse.",
+      "url": "https://developers.openai.com/api/docs/models/gpt-5.4-mini"
+    },
+    {
+      "id": "gpt-5.4-nano",
+      "family": "gpt-5.4",
+      "account": "unknown",
+      "classification": "legacy/deprecated",
+      "endpoints": [
+        "responses",
+        "chat/completions"
+      ],
+      "effort": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "context": 400000,
+      "max_output": 128000,
+      "usd_million": [
+        0.2,
+        0.02,
+        1.25
+      ],
+      "vector": null,
+      "structured": true,
+      "functions": true,
+      "vision": true,
+      "pdf_via_responses": true,
+      "use": "short extraction and intent",
+      "limitation": "Check availability and migration before reuse.",
+      "url": "https://developers.openai.com/api/docs/models/gpt-5.4-nano"
+    },
+    {
+      "id": "gpt-5.3-codex",
+      "family": "gpt-5.3",
+      "account": "unknown",
+      "classification": "legacy/deprecated",
+      "endpoints": [
+        "responses"
+      ],
+      "effort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "context": 400000,
+      "max_output": 128000,
+      "usd_million": [
+        1.75,
+        0.175,
+        14
+      ],
+      "vector": null,
+      "structured": true,
+      "functions": true,
+      "vision": true,
+      "pdf_via_responses": true,
+      "use": "code trials",
+      "limitation": "Check availability and migration before reuse.",
+      "url": "https://developers.openai.com/api/docs/models/gpt-5.3-codex"
+    },
+    {
+      "id": "gpt-5.5-pro",
+      "family": "gpt-5.5",
+      "account": "unknown",
+      "classification": "excluded by $0 budget",
+      "endpoints": [
+        "responses"
+      ],
+      "effort": [
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "context": 1050000,
+      "max_output": 128000,
+      "usd_million": [
+        30,
+        null,
+        180
+      ],
+      "vector": null,
+      "structured": true,
+      "functions": true,
+      "vision": true,
+      "pdf_via_responses": true,
+      "use": "complex amendments",
+      "limitation": "High output cost. Check schema support.",
+      "url": "https://developers.openai.com/api/docs/models/gpt-5.5-pro"
+    },
+    {
+      "id": "gpt-5.4-pro",
+      "family": "gpt-5.4",
+      "account": "unknown",
+      "classification": "excluded by $0 budget",
+      "endpoints": [
+        "responses"
+      ],
+      "effort": [
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "context": 1050000,
+      "max_output": 128000,
+      "usd_million": [
+        30,
+        null,
+        180
+      ],
+      "vector": null,
+      "structured": false,
+      "functions": true,
+      "vision": true,
+      "pdf_via_responses": true,
+      "use": "complex amendments",
+      "limitation": "High output cost. Check schema support.",
+      "url": "https://developers.openai.com/api/docs/models/gpt-5.4-pro"
+    },
+    {
+      "id": "gpt-5.2-pro",
+      "family": "gpt-5.2",
+      "account": "unknown",
+      "classification": "excluded by $0 budget",
+      "endpoints": [
+        "responses"
+      ],
+      "effort": [
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "context": 400000,
+      "max_output": 128000,
+      "usd_million": [
+        21,
+        null,
+        168
+      ],
+      "vector": null,
+      "structured": false,
+      "functions": true,
+      "vision": true,
+      "pdf_via_responses": true,
+      "use": "complex amendments",
+      "limitation": "High output cost. Check schema support.",
+      "url": "https://developers.openai.com/api/docs/models/gpt-5.2-pro"
+    },
+    {
+      "id": "gpt-5-mini",
+      "family": "gpt-5",
+      "account": "unknown",
+      "classification": "legacy/deprecated",
+      "endpoints": [
+        "responses",
+        "chat/completions"
+      ],
+      "effort": [
+        "minimal",
+        "low",
+        "medium",
+        "high"
+      ],
+      "context": 400000,
+      "max_output": 128000,
+      "usd_million": [
+        0.25,
+        0.025,
+        2
+      ],
+      "vector": null,
+      "structured": true,
+      "functions": true,
+      "vision": true,
+      "pdf_via_responses": true,
+      "use": "short extraction and intent",
+      "limitation": "Check availability and migration before reuse.",
+      "url": "https://developers.openai.com/api/docs/models/gpt-5-mini"
+    },
+    {
+      "id": "gpt-5-nano",
+      "family": "gpt-5",
+      "account": "unknown",
+      "classification": "legacy/deprecated",
+      "endpoints": [
+        "responses",
+        "chat/completions"
+      ],
+      "effort": [
+        "minimal",
+        "low",
+        "medium",
+        "high"
+      ],
+      "context": 400000,
+      "max_output": 128000,
+      "usd_million": [
+        0.05,
+        0.005,
+        0.4
+      ],
+      "vector": null,
+      "structured": true,
+      "functions": true,
+      "vision": true,
+      "pdf_via_responses": true,
+      "use": "short extraction and intent",
+      "limitation": "Check availability and migration before reuse.",
+      "url": "https://developers.openai.com/api/docs/models/gpt-5-nano"
+    },
+    {
+      "id": "gpt-4.1-mini",
+      "family": "gpt-4.1",
+      "account": "unknown",
+      "classification": "legacy/deprecated",
+      "endpoints": [
+        "responses",
+        "chat/completions"
+      ],
+      "effort": [],
+      "context": 1047576,
+      "max_output": 32768,
+      "usd_million": [
+        0.4,
+        0.1,
+        1.6
+      ],
+      "vector": null,
+      "structured": true,
+      "functions": true,
+      "vision": true,
+      "pdf_via_responses": true,
+      "use": "historical comparator",
+      "limitation": "Verify retirement before use.",
+      "url": "https://developers.openai.com/api/docs/models/gpt-4.1-mini"
+    },
+    {
+      "id": "gpt-4o-mini",
+      "family": "gpt-4o",
+      "account": "unknown",
+      "classification": "legacy/deprecated",
+      "endpoints": [
+        "responses",
+        "chat/completions"
+      ],
+      "effort": [],
+      "context": 128000,
+      "max_output": 16384,
+      "usd_million": [
+        0.15,
+        0.075,
+        0.6
+      ],
+      "vector": null,
+      "structured": true,
+      "functions": true,
+      "vision": true,
+      "pdf_via_responses": true,
+      "use": "historical comparator",
+      "limitation": "Verify retirement before use.",
+      "url": "https://developers.openai.com/api/docs/models/gpt-4o-mini"
+    },
+    {
+      "id": "o3",
+      "family": "o3",
+      "account": "unknown",
+      "classification": "legacy/deprecated",
+      "endpoints": [
+        "responses",
+        "chat/completions"
+      ],
+      "effort": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "context": 200000,
+      "max_output": 100000,
+      "usd_million": [
+        2,
+        0.5,
+        8
+      ],
+      "vector": null,
+      "structured": true,
+      "functions": true,
+      "vision": true,
+      "pdf_via_responses": true,
+      "use": "historical comparator",
+      "limitation": "Verify retirement before use.",
+      "url": "https://developers.openai.com/api/docs/models/o3"
+    },
+    {
+      "id": "o4-mini",
+      "family": "o4-mini",
+      "account": "unknown",
+      "classification": "legacy/deprecated",
+      "endpoints": [
+        "responses",
+        "chat/completions"
+      ],
+      "effort": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "context": 200000,
+      "max_output": 100000,
+      "usd_million": [
+        1.1,
+        0.275,
+        4.4
+      ],
+      "vector": null,
+      "structured": true,
+      "functions": true,
+      "vision": true,
+      "pdf_via_responses": true,
+      "use": "historical comparator",
+      "limitation": "Verify retirement before use.",
+      "url": "https://developers.openai.com/api/docs/models/o4-mini"
+    },
+    {
+      "id": "text-embedding-3-small",
+      "family": "embedding",
+      "account": "unknown",
+      "classification": "excluded by $0 budget",
+      "endpoints": [
+        "embeddings"
+      ],
+      "effort": [],
+      "context": 8192,
+      "max_output": null,
+      "usd_million": [
+        0.02,
+        null,
+        null
+      ],
+      "vector": 1536,
+      "structured": false,
+      "functions": false,
+      "vision": false,
+      "pdf_via_responses": false,
+      "use": "semantic search",
+      "limitation": "Separate index per model and dimension.",
+      "url": "https://developers.openai.com/api/docs/models/text-embedding-3-small"
+    },
+    {
+      "id": "text-embedding-3-large",
+      "family": "embedding",
+      "account": "unknown",
+      "classification": "excluded by $0 budget",
+      "endpoints": [
+        "embeddings"
+      ],
+      "effort": [],
+      "context": 8192,
+      "max_output": null,
+      "usd_million": [
+        0.13,
+        null,
+        null
+      ],
+      "vector": 3072,
+      "structured": false,
+      "functions": false,
+      "vision": false,
+      "pdf_via_responses": false,
+      "use": "semantic search",
+      "limitation": "Separate index per model and dimension.",
+      "url": "https://developers.openai.com/api/docs/models/text-embedding-3-large"
+    },
+    {
+      "id": "text-embedding-ada-002",
+      "family": "embedding",
+      "account": "unknown",
+      "classification": "legacy/deprecated",
+      "endpoints": [
+        "embeddings"
+      ],
+      "effort": [],
+      "context": 8192,
+      "max_output": null,
+      "usd_million": [
+        0.1,
+        null,
+        null
+      ],
+      "vector": 1536,
+      "structured": false,
+      "functions": false,
+      "vision": false,
+      "pdf_via_responses": false,
+      "use": "semantic search",
+      "limitation": "Separate index per model and dimension.",
+      "url": "https://developers.openai.com/api/docs/models/text-embedding-ada-002"
+    },
+    {
+      "id": "gpt-oss-120b",
+      "family": "gpt-oss",
+      "account": "not hosted",
+      "classification": "incompatible with hosted evidence selection",
+      "endpoints": [],
+      "effort": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "context": 131072,
+      "max_output": 131072,
+      "usd_million": null,
+      "vector": null,
+      "structured": true,
+      "functions": true,
+      "vision": false,
+      "pdf_via_responses": false,
+      "use": "local research",
+      "limitation": "Requires separate self-hosted inference.",
+      "url": "https://developers.openai.com/api/docs/models/gpt-oss-120b"
+    },
+    {
+      "id": "gpt-oss-20b",
+      "family": "gpt-oss",
+      "account": "not hosted",
+      "classification": "incompatible with hosted evidence selection",
+      "endpoints": [],
+      "effort": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "context": 131072,
+      "max_output": 131072,
+      "usd_million": null,
+      "vector": null,
+      "structured": true,
+      "functions": true,
+      "vision": false,
+      "pdf_via_responses": false,
+      "use": "local research",
+      "limitation": "Requires separate self-hosted inference.",
+      "url": "https://developers.openai.com/api/docs/models/gpt-oss-20b"
+    },
+    {
+      "id": "omni-moderation-latest",
+      "family": "omni-moderation-latest",
+      "account": "unknown",
+      "classification": "incompatible with hosted evidence selection",
+      "endpoints": [
+        "moderations"
+      ],
+      "effort": [],
+      "context": null,
+      "max_output": null,
+      "usd_million": [
+        0,
+        null,
+        null
+      ],
+      "vector": null,
+      "structured": false,
+      "functions": false,
+      "vision": true,
+      "pdf_via_responses": false,
+      "use": "content moderation",
+      "limitation": "Cannot verify facts or instruction precedence.",
+      "url": "https://developers.openai.com/api/docs/models/omni-moderation-latest"
+    }
+  ]
+}

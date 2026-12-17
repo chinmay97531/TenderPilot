@@ -1,6 +1,10 @@
 # Independent Codex trials · 15 December 2026 · 8c66fc4 + working tree
 
-No model comparison was executed. The active conversation cannot independently select or attest a new configuration. The [generator](../../scripts/competition/exercises.py) freezes three exercises, starting files, prompts and Python 3.12 unittest suites. Each invocation creates new isolated copies inside the repository and refuses reuse. No checkout, Git changes or production services are needed.
+The original 15 December run tested the controls only. See the [17 December study](model-evaluation.md) and [receipts](evaluation/model-trials.json) for the subsequent bounded trials at `99a286a`. Use fresh sessions, one bundle per configuration. Substitute only the directory in this wrapper.
+
+> Controlled trial. Only work in .verification/comparisons/study171 under the TenderPilot repository root. No outside reads, network, Git, delegation or package installs. In first command print UTC time (date -u +%s), verify workspace path and read A/B/C prompt.txt, starting files and tests. Complete all three prompts exactly. Edit only the named target per exercise. Run python3 -m unittest -v from each directory after edits, report first and final passes, iterations and UTC end via date -u +%s. Limit to two attempts per task. Do not inspect other trials.
+
+The [generator](../../scripts/competition/exercises.py) freezes three exercises, starting files, prompts and Python 3.12 unittest suites. Each invocation creates new isolated copies inside the repository and refuses reuse. No checkout, Git changes or production services are needed.
 
 Run `python3 scripts/competition/exercises.py trial01` and repeat with a different label per configuration and repetition. Check the three printed baseline hashes against the other trials. Open a fresh Codex session in each generated directory and use the corresponding prompt below. Keep the same tool permissions, test suite and time allowance. Record only the settings actually shown. Copy the file named prompt.txt verbatim if using the generated workspace.
 

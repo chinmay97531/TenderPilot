@@ -1,5 +1,7 @@
 # TenderPilot — Codex Evidence Pack
 
+[OpenAI Model Evaluation & Reasoning-Effort Study](model-evaluation.md) · [PDF](model-evaluation.pdf)
+
 **16 December 2026 · Codex · 8c66fc4 + local changes** · [Judge start](JUDGE_START_HERE.md) · [Observed session](optimization-session.md) · [Measured dispatch improvement](performance.md#controlled-dispatch-study) · [Three-document pilot](evaluation/README.md) · [Model trial controls](model-exercises.md) · [Release inventory](submission-checklist.md#publication-review). The earlier snapshots below describe prior releases. The hosted demo is reachable. Public GitHub now includes the prior audit. This optimization pass remains local.
 
 ## Evidence by topic

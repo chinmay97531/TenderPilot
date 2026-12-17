@@ -82,6 +82,7 @@ demo:
 competition-check:
 	cd backend && uv run --locked ruff check ../scripts/competition && uv run --locked ruff format --check ../scripts/competition
 	python3 scripts/competition/check.py
+	$(MAKE) model-eval-offline
 	cd backend && uv run --locked python -m scripts.export_demo --check
 	cd backend && uv run --locked pytest -q tests/test_evaluation_metrics.py
 
@@ -99,3 +100,29 @@ compile-corpus:
 	cd backend && uv run --locked python -m scripts.review_corpus compile
 evaluate-real:
 	sh scripts/test-integration.sh -q tests/competition_evaluation.py::test_real
+
+.PHONY: model-inventory model-eval-offline model-eval-estimate model-eval model-report model-probe model-probe-private
+model-inventory:
+	python3 scripts/competition/model_budget.py inventory
+
+model-eval-estimate:
+	python3 scripts/competition/model_budget.py estimate
+
+model-eval:
+	cd backend && uv run --locked python ../scripts/competition/model_budget.py eval
+
+model-eval-offline:
+	python3 -m unittest discover -s scripts/competition -p 'test_model*.py'
+	python3 scripts/competition/model_report.py --check
+
+model-probe:
+	sh scripts/test-integration.sh -q 'tests/competition_evaluation.py::test_model_study[synthetic]' tests/competition_evaluation.py::test_stress
+	PYTHONPATH="$(CURDIR)/backend" backend/.venv/bin/python backend/tests/study_offline.py
+
+model-probe-private:
+	sh scripts/test-integration.sh -q 'tests/competition_evaluation.py::test_model_study[real]'
+	PYTHONPATH="$(CURDIR)/backend:$(CURDIR)/.verification/study/packages" TIKTOKEN_CACHE_DIR="$(CURDIR)/.verification/study/token-cache" backend/.venv/bin/python backend/tests/study_offline.py --private
+
+model-report:
+	python3 scripts/competition/model_report.py
+	node scripts/competition/model_pdf.mjs

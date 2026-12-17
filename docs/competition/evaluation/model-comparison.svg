@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 256" role="img" aria-label="Task test rates and offline evidence quality">
+<rect width="940" height="256" fill="#edf3f7" rx="12"/>
+<text x="15" y="26" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="#16304b">Codex test pass rate by task and effort</text>
+<text x="252" y="54" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="#16304b">Guide</text>
+<text x="350" y="54" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="#16304b">Isolation</text>
+<text x="448" y="54" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="#16304b">SQL</text>
+<text x="15" y="83" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="#16304b">gpt-6-luna / low</text>
+<rect x="242" y="63" width="92" height="29" rx="4" fill="#07675f"/>
+<text x="254" y="83" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="white">100.0%</text>
+<rect x="340" y="63" width="92" height="29" rx="4" fill="#07675f"/>
+<text x="352" y="83" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="white">100.0%</text>
+<rect x="438" y="63" width="92" height="29" rx="4" fill="#07675f"/>
+<text x="450" y="83" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="white">100.0%</text>
+<text x="15" y="114" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="#16304b">gpt-6-luna / medium</text>
+<rect x="242" y="94" width="92" height="29" rx="4" fill="#07675f"/>
+<text x="254" y="114" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="white">100.0%</text>
+<rect x="340" y="94" width="92" height="29" rx="4" fill="#07675f"/>
+<text x="352" y="114" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="white">100.0%</text>
+<rect x="438" y="94" width="92" height="29" rx="4" fill="#07675f"/>
+<text x="450" y="114" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="white">100.0%</text>
+<text x="15" y="145" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="#16304b">gpt-6-luna / high</text>
+<rect x="242" y="125" width="92" height="29" rx="4" fill="#07675f"/>
+<text x="254" y="145" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="white">100.0%</text>
+<rect x="340" y="125" width="92" height="29" rx="4" fill="#07675f"/>
+<text x="352" y="145" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="white">100.0%</text>
+<rect x="438" y="125" width="92" height="29" rx="4" fill="#07675f"/>
+<text x="450" y="145" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="white">100.0%</text>
+<text x="15" y="176" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="#16304b">gpt-6.2-sol / low</text>
+<rect x="242" y="156" width="92" height="29" rx="4" fill="#07675f"/>
+<text x="254" y="176" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="white">100.0%</text>
+<rect x="340" y="156" width="92" height="29" rx="4" fill="#07675f"/>
+<text x="352" y="176" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="white">100.0%</text>
+<rect x="438" y="156" width="92" height="29" rx="4" fill="#07675f"/>
+<text x="450" y="176" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="white">100.0%</text>
+<text x="15" y="207" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="#16304b">gpt-6.2-sol / medium</text>
+<rect x="242" y="187" width="92" height="29" rx="4" fill="#07675f"/>
+<text x="254" y="207" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="white">100.0%</text>
+<rect x="340" y="187" width="92" height="29" rx="4" fill="#07675f"/>
+<text x="352" y="207" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="white">100.0%</text>
+<rect x="438" y="187" width="92" height="29" rx="4" fill="#07675f"/>
+<text x="450" y="207" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="white">100.0%</text>
+<text x="15" y="238" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="#16304b">gpt-6.2-sol / high</text>
+<rect x="242" y="218" width="92" height="29" rx="4" fill="#07675f"/>
+<text x="254" y="238" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="white">100.0%</text>
+<rect x="340" y="218" width="92" height="29" rx="4" fill="#07675f"/>
+<text x="352" y="238" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="white">100.0%</text>
+<rect x="438" y="218" width="92" height="29" rx="4" fill="#07675f"/>
+<text x="450" y="238" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="white">100.0%</text>
+<text x="558" y="26" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="#16304b">Offline controls</text>
+<text x="735" y="54" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="#16304b">Core</text>
+<text x="833" y="54" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="#16304b">Stress</text>
+<text x="558" y="83" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="#16304b">Page fidelity</text>
+<rect x="726" y="63" width="92" height="29" rx="4" fill="#07675f"/>
+<text x="738" y="83" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="white">100.0%</text>
+<rect x="824" y="63" width="92" height="29" rx="4" fill="#07675f"/>
+<text x="836" y="83" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="white">100.0%</text>
+<text x="558" y="122" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="#16304b">Quote match</text>
+<rect x="726" y="102" width="92" height="29" rx="4" fill="#07675f"/>
+<text x="738" y="122" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="white">100.0%</text>
+<rect x="824" y="102" width="92" height="29" rx="4" fill="#934404"/>
+<text x="836" y="122" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="white">93.4%</text>
+<text x="558" y="161" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="#16304b">Unsupported</text>
+<rect x="726" y="141" width="92" height="29" rx="4" fill="#07675f"/>
+<text x="738" y="161" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="white">0.0%</text>
+<rect x="824" y="141" width="92" height="29" rx="4" fill="#934404"/>
+<text x="836" y="161" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="white">5.0%</text>
+<text x="558" y="200" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="#16304b">Abstention</text>
+<rect x="726" y="180" width="92" height="29" rx="4" fill="#07675f"/>
+<text x="738" y="200" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="white">100.0%</text>
+<rect x="824" y="180" width="92" height="29" rx="4" fill="#934404"/>
+<text x="836" y="200" font-family="Arial,sans-serif" font-size="16" font-weight="600" fill="white">84.2%</text>
+</svg>

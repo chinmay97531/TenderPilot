@@ -10,6 +10,8 @@ TenderPilot helps Indian suppliers search public tenders, check requirements aga
 
 [Live application](https://tenderpilot-india.vercel.app/) · [Try Live Demo](https://tenderpilot-india.vercel.app/demo) · [Judge guide](docs/competition/JUDGE_START_HERE.md) · [Competition Evidence Pack](docs/competition/evidence-pack.md) · [Captioned walkthrough](docs/competition/demo/assets/tour.mp4)
 
+[OpenAI Model Evaluation & Reasoning-Effort Study](docs/competition/model-evaluation.md) · [PDF](docs/competition/model-evaluation.pdf)
+
 ## For competition judges
 
 In the demo, choose **First-time bidder**, open **Water pump kits**, ask about the deposit and open page 2. Select **Can I bid?**, check the GST task and simulate a corrigendum. Compare the revised checklist with the result for an established MSME.

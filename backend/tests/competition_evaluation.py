@@ -70,6 +70,7 @@ class Question(Record):
     documents: list[Key] = Field(min_length=1, max_length=20)
     expected: list[Clause]
     review: Review
+    category: str | None = None
 
 
 class Scenario(Record):
@@ -213,7 +214,9 @@ def evaluate_scenarios(data: Manifest, real: bool, pages: dict) -> list[dict]:
     return rows
 
 
-async def measure(data: Manifest, folder: Path, sessions, cfg, real: bool) -> dict:
+async def measure(
+    data: Manifest, folder: Path, sessions, cfg, real: bool, *, compare=False
+) -> dict:
     tenders, docs, versions = {}, {}, {}
     async with sessions.begin() as session:
         for doc in data.documents:
@@ -251,7 +254,11 @@ async def measure(data: Manifest, folder: Path, sessions, cfg, real: bool) -> di
             if clause.excerpt not in pages.get((clause.document, clause.page), ""):
                 raise ValueError("Expected clause does not match its extracted source page")
     rows = []
-    modes = ["documents"] * len(data.questions) if real else [q[1] for q in question_set()]
+    modes = (
+        ["documents"] * len(data.questions)
+        if real or data.questions[0].category
+        else [q[1] for q in question_set()]
+    )
     for item, mode in zip(data.questions, modes, strict=True):
         scope = CatalogScope(
             mode=mode,
@@ -320,6 +327,34 @@ async def measure(data: Manifest, folder: Path, sessions, cfg, real: bool) -> di
             "assistant_ms": 1000 * (end - middle),
             "retrieval_ms": 1000 * (middle - start),
         }
+        if compare:
+            # Separate retrieval probe. Do not change the assistant's original top five.
+            probes = []
+            order = ["keyword", "semantic", "hybrid"]
+            for repeat in range(3):
+                shift = (len(rows) + repeat) % len(order)
+                for strategy in order[shift:] + order[:shift]:
+                    tick = perf_counter()
+                    async with sessions() as db:
+                        matches = await retrieve(
+                            db,
+                            cfg,
+                            None,
+                            SearchInput(query=item.question, mode=strategy, top_k=10),
+                            embed,
+                            catalog=True,
+                            tenders=scope.tender_ids or None,
+                            documents=scope.document_ids or None,
+                        )
+                    probes.append(
+                        {
+                            "ms": (perf_counter() - tick) * 1000,
+                            "mode": strategy,
+                            "repeat": repeat,
+                            "hits": [{**reference(hit), "text": hit.content} for hit in matches],
+                        }
+                    )
+            row["probes"] = probes
         row.update(score(row))
         rows.append(row)
     return {
@@ -331,20 +366,28 @@ async def measure(data: Manifest, folder: Path, sessions, cfg, real: bool) -> di
 
 
 async def evaluate(
-    settings, corpus: Literal["real", "synthetic", "import_fixture"], root: Path = ROOT
+    settings,
+    corpus: Literal["real", "synthetic", "import_fixture", "stress"],
+    root: Path = ROOT,
+    *,
+    compare=False,
 ):
-    real = corpus != "synthetic"
-    destination = root / corpus
+    real = corpus in ("real", "import_fixture")
+    destination = root / ("study-" + corpus if compare else corpus)
     if await asyncio.to_thread(destination.resolve) != destination or not root.is_relative_to(ROOT):
         raise ValueError("Use an unlinked workspace evaluation directory")
     await asyncio.to_thread(root.mkdir, parents=True, exist_ok=True)
     with TemporaryDirectory(dir=root) as directory:
         folder = Path(directory)
-        data = (
-            await asyncio.to_thread(read_manifest, root, settings.document_max_bytes)
-            if real
-            else await asyncio.to_thread(fixtures, folder)
-        )
+        if corpus == "stress":
+            from study_cases import fixtures as stress_cases
+
+            sources, prompts = await asyncio.to_thread(stress_cases, folder)
+            data = Manifest.model_validate({"documents": sources, "questions": prompts})
+        elif real:
+            data = await asyncio.to_thread(read_manifest, root, settings.document_max_bytes)
+        else:
+            data = await asyncio.to_thread(fixtures, folder)
         cfg = settings.model_copy(
             update={
                 "document_max_pages": 200 if real else settings.document_max_pages,
@@ -366,6 +409,7 @@ async def evaluate(
                 async_sessionmaker(engine, expire_on_commit=False),
                 cfg,
                 real,
+                compare=compare,
             )
         finally:
             await engine.dispose()
@@ -411,3 +455,19 @@ async def test_manifest_import(isolated_settings):
         assert result["counts"]["candidates"] == 1
         assert result["questions"][0]["correct"]
         assert result["metrics"]["answer_correctness"] is None
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("corpus", ["synthetic", "real"])
+async def test_model_study(isolated_settings, corpus):
+    result = await evaluate(isolated_settings, corpus, compare=True)
+    assert all(len(row["probes"]) == 9 for row in result["questions"])
+    if corpus == "synthetic":
+        assert all(result["metrics"][key] >= bound for key, bound in TARGETS.items())
+
+
+@pytest.mark.integration
+async def test_stress(isolated_settings):
+    result = await evaluate(isolated_settings, "stress", compare=True)
+    assert len(result["documents"]) == 50
+    assert len(result["questions"]) == 160

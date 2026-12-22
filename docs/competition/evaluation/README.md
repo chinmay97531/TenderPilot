@@ -93,3 +93,17 @@ From a clean checkout with the backend installed and Docker available, run `make
 ### Assistant safety replay
 
 The original 17 December report remains frozen. Replaying the same synthetic notices after filtering suspicious financial instructions, declining personal waiver assurances and marking conflicting submission dates reduced unsupported answers from 6/120 to 0/114. All 20 defensive cases were contained without using the earlier experimental referral heuristic. Next, six Hindi procurement aliases raised exact source matching on eight repeated Hindi questions from 0/8 to 8/8. The final run found 122/122 expected factual extracts and handled 38/38 missing answers, with 150/150 page matches. Run `make model-probe` to check these regressions. These are known templates used during development. The alias expansion retrieves English evidence and provides no measure of translation fluency. Date comparisons cover specified day-month-year closing phrases, without deciding legal precedence.
+
+## Scan review
+
+22 December 2026 · Codex · local edits on `9494fd0`. In the normal worker, sparse text over a large raster now retains the native text with a possible-scan warning. A page with little or no text and images still needs OCR. The [opt-in reviewer](../../../scripts/competition/scan.py) accepts only a local PDF matching the published field-study digest. For an authorized private copy run:
+
+```sh
+make review-scan DOCUMENT=notice-14d1c2399361 PAGE=1
+```
+
+The Docker build needs network access to install open-source Tesseract. Inference uses a separate read-only, network-disabled image with a single CPU, 768 MiB and bounded page and time limits. The default service image contains no Tesseract. Files over 20 MiB, unrecognized versions, active content, out-of-range pages and native-only pages are rejected. Inspect the candidate in ignored `local-data/evaluation/dec22/` against the original. The command refuses to replace an existing draft. English OCR can corrupt currency, table structure, scripts and identifiers. No automatic import, eligibility change or index write occurs.
+
+[Synthetic replay](terminal-synthetic.md) is independent of the field sample. Its 56 annotated references occupy at most 56 of 245 top-five slots under the existing clause metric. The frozen optimized run had no exact duplicates. Without independent real-document labels the low draft match rate does not justify changing ranking thresholds.
+
+The single-page pilot above produced 1,190 candidate characters on 22 December. No reviewer has validated the transcription. The original 24 scan classifications and the historical study denominators remain unchanged.

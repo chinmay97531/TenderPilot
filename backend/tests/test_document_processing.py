@@ -265,3 +265,20 @@ async def test_versions_jobs_and_document_authorization(isolated_settings):
             assert retry.available_at > datetime.now(UTC)
     finally:
         await engine.dispose()
+
+
+def test_scan_review_preserves_sparse_native_header_and_requires_review(monkeypatch):
+    from app.modules import review_scan
+
+    image = b"q 400 0 0 300 0 0 cm BI /W 1 /H 1 /BPC 8 /CS /G ID \xff EI Q"
+    document = pdf(
+        text_page("Eligible annual turnover"), text_page("Scanned header only") + b"\n" + image
+    )
+    monkeypatch.setattr(review_scan, "recognize", lambda page: "unverified candidate")
+    result = review_scan.review(document, 2)
+    assert result["page"] == 2 and result["review"] == "candidate"
+    assert "Scanned header only" in result["native"]
+    assert result["text"] == "unverified candidate"
+    for data, page in [(document, 1), (document, 0), (document, 3), (pdf(image, active=True), 1)]:
+        with pytest.raises(ValueError):
+            review_scan.review(data, page)

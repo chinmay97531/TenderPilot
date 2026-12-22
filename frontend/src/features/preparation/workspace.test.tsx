@@ -230,6 +230,7 @@ it('compares prior clauses, document versions and changed deadlines without edit
   expect(diff).toHaveTextContent('INR 30 lakh');
   expect(diff).toHaveTextContent('satisfied → not satisfied');
   expect(diff).toHaveTextContent('Submission deadline');
+  expect(within(diff).getByText('Extended')).toBeVisible();
   await user.click(within(diff).getByText('Previous · Review 1'));
   expect(within(diff).getByText(/Prior minimum/)).toBeVisible();
   expect(screen.getByText(/Saved note/)).toBeVisible();

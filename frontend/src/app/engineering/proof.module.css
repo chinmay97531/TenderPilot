@@ -1,0 +1,198 @@
+.page {
+  max-width: 1200px;
+  padding: 20px clamp(16px, 4vw, 48px) 60px;
+  margin: auto;
+  overflow-wrap: anywhere;
+}
+.page a,
+.page summary {
+  color: var(--primary);
+  cursor: pointer;
+  font-weight: 550;
+}
+.page a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.page a:hover {
+  text-decoration: underline;
+}
+.page header,
+.page footer,
+.title,
+.page nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.page footer {
+  margin-top: 32px;
+}
+.title {
+  margin: 54px 0 32px;
+}
+.page pre,
+.page small,
+.page code,
+.page th[scope='row'] {
+  font-family: 'JetBrains Mono Variable', monospace;
+}
+.page pre {
+  color: var(--primary);
+  font-size: clamp(10px, 1.1vw, 15px);
+}
+.page small {
+  color: var(--primary);
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  font-size: 12px;
+}
+.page h1,
+.page h2,
+.page strong {
+  display: block;
+  font-weight: 600;
+  letter-spacing: -0.045em;
+  line-height: 1.14;
+  margin: 12px 0;
+}
+.page h1 {
+  font-size: clamp(36px, 5vw, 60px);
+}
+.page h2 {
+  font-size: 28px;
+}
+.page strong {
+  font-size: 24px;
+  margin-top: 24px;
+}
+.page p,
+.page dt {
+  color: var(--muted-foreground);
+  line-height: 1.6;
+  margin: 6px 0 14px;
+}
+.page section {
+  padding: clamp(18px, 3vw, 32px);
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  margin-bottom: 18px;
+  min-width: 0;
+}
+.page nav {
+  gap: 6px;
+  margin-bottom: 28px;
+}
+.page button {
+  flex: 1;
+  padding: 12px 10px;
+  border-radius: 10px;
+  background: var(--muted);
+  font-size: 14px;
+  cursor: pointer;
+}
+.page button[aria-pressed='true'] {
+  background: #4f46d5;
+  color: #fff;
+}
+.page dl,
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.page dl {
+  padding-block: 18px;
+  border-block: 1px solid var(--border);
+  margin-block: 22px;
+  grid-template-columns: 2fr 1fr 1fr 1.3fr;
+}
+.page dt {
+  font-size: 13px;
+  margin: 0 0 6px;
+}
+.page dd,
+.page h3 {
+  font-weight: 600;
+}
+.page details {
+  padding: 8px 0;
+}
+.page details a,
+.page code {
+  margin-top: 10px;
+  display: block;
+  font-size: 14px;
+}
+.bar {
+  margin: 20px 0;
+  font-size: 14px;
+}
+.bar div {
+  margin-top: 6px;
+  height: 10px;
+  border-radius: 8px;
+  background: var(--primary);
+}
+.bar + .bar div {
+  background: var(--success);
+}
+.scroll {
+  overflow-x: auto;
+  margin-block: 20px;
+}
+.page table {
+  text-align: left;
+  width: 100%;
+  white-space: nowrap;
+}
+.page td,
+.page th {
+  padding: 14px 8px;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+}
+@keyframes scan {
+  from {
+    background-position: 100%;
+  }
+  to {
+    background-position: 0%;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .page pre {
+    background: linear-gradient(90deg, var(--primary) 40%, var(--success), var(--primary) 60%);
+    background-size: 300%;
+    background-clip: text;
+    color: transparent;
+    animation: scan 4s linear 2;
+  }
+}
+@media (max-width: 760px) {
+  .grid {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .page dl {
+    grid-template-columns: 1fr 1fr;
+  }
+  .page pre {
+    font-size: clamp(9px, 3.3vw, 14px);
+  }
+  .page button {
+    flex-basis: 22%;
+    font-size: 12px;
+  }
+  .page nav {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .page header {
+    font-size: 13px;
+  }
+}

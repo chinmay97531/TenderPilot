@@ -186,3 +186,11 @@ flowchart LR
   Assess --> Compare["Compare checklist versions"] --> Action["Preserve progress and recheck tasks"]
   Version --> Scan["Scheduled alert scan"] --> Notice["Deduplicated in-app notice"]
 ```
+
+## Anonymous terminal · 22 December 2026 · Codex · 9494fd0 plus local edits
+
+The [judge tour](../../frontend/src/app/judge/page.tsx) uses local state, the historical IIT Kanpur rule set and browser-generated reports. It neither delegates to the authenticated assistant nor queues work. Original source pages load only on request. The [engineering explorer](../../frontend/src/app/engineering/page.tsx) consumes a [checked export](../../scripts/competition/dashboard.py) of public records. Earlier /judges, /real and /demo paths remain available.
+
+The regular homepage reads the server-side overview once. It renders even when the API fails. The separate signed-in reader checks publication and session rights on every request. Literal text search is bounded and uses page results. Only an explicit action requests a signed inline PDF. Published pages retain a text fallback. Private account work never enters the anonymous tour.
+
+The Next 16 and React 19 frontend keeps existing Tailwind and Lucide components. The [lazy-loaded shader](../../frontend/src/features/terminal/liquid.ts) uses native WebGL. The theme, keyboard controls and static SVG work independently of graphics acceleration. Local JetBrains Mono uses the [SIL Open Font License](https://github.com/JetBrains/JetBrainsMono/blob/master/OFL.txt). [Lucide licensing](https://lucide.dev/license) · [Tailwind license](https://github.com/tailwindlabs/tailwindcss/blob/main/LICENSE) · [Next lazy loading](https://nextjs.org/docs/app/guides/lazy-loading).

@@ -8,6 +8,7 @@ const inputStyle = 'control';
 
 export const fields = [
   { name: 'reference', label: 'Tender reference', type: 'text' },
+  { name: 'organization', label: 'Buyer organization', type: 'text' },
   { name: 'ministry', label: 'Ministry', type: 'text' },
   { name: 'department', label: 'Department', type: 'text' },
   { name: 'category', label: 'Category', type: 'text' },
@@ -104,7 +105,7 @@ function FilterForm({
   base: string;
 }) {
   const quickSelects = ['sort', 'status'];
-  const quickFields = ['category', 'department', 'state', 'closing_to'];
+  const quickFields = ['category', 'organization', 'department', 'state', 'closing_to'];
   const availableSelects = selects.filter(
     ({ name }) => base !== '/tenders' || !['is_boq', 'is_custom'].includes(name),
   );
@@ -144,7 +145,7 @@ function FilterForm({
                 step={type === 'number' ? '0.01' : undefined}
                 maxLength={
                   type === 'text'
-                    ? name === 'department' || name === 'ministry'
+                    ? name === 'department' || name === 'ministry' || name === 'organization'
                       ? 240
                       : name === 'reference' || name === 'category'
                         ? 180

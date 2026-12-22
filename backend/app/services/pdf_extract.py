@@ -34,7 +34,8 @@ def extract_page(page: Any, number: int, budget: int) -> ExtractedPage:
                 tables=[],
             )
         normalized = normalize_text(original)
-        if sum(char.isalnum() for char in normalized) < 12 and page.images:
+        characters = sum(char.isalnum() for char in normalized)
+        if characters < 12 and page.images:
             return ExtractedPage(
                 page_number=number,
                 original_text=original,
@@ -43,6 +44,13 @@ def extract_page(page: Any, number: int, budget: int) -> ExtractedPage:
                 warnings=["insufficient_native_text"],
                 tables=[],
             )
+        # A searchable stamp or short header can mask an otherwise scanned page.
+        # Keep the native text. Never silently promote OCR into the retrieval index.
+        if characters < 80 and any(
+            image.get("width", 0) * image.get("height", 0) >= 0.65 * page.width * page.height
+            for image in page.images
+        ):
+            warnings.append("possible_scan")
     except MemoryError:
         raise
     except Exception:

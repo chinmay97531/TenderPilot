@@ -39,3 +39,20 @@ Rationales describe engineering choices under inherited settings. Alternatives w
 |Scope judge work|Design|gpt-6.3-astra|medium|Isolate read-only fixtures from owner sessions|Provision shared demo account|Parallel Codex work|Review demo data flow|[Walkthrough](demo/judge-walkthrough.md)|Direct thread metadata|
 |Recover provenance|Understand|gpt-6.3-astra|medium|Minimize data read|Infer from Git authorship|Read-only scoped SQL|Four matching rows|[Ledger](codex-sessions.md)|Direct|
 |Phase 10 citation fix|Debug|Unavailable|Unavailable|Accessible page names|Unavailable|Browser accessibility inspection|Historical browser checks|[Credit](coding-agent-attribution.md)|Historical report|
+
+## Terminal transfer study
+
+22 December 2026 · Codex · local edits on `9494fd0`. The parent session exposed no reliable exact identifier, effort, token count or cost. Three specialists inherited its settings for the judge route, workspace and source reliability. I took over the OCR work. The following **explicit subagent launch settings** were used only for the [frozen exercise](../../scripts/competition/transfer.py). No runtime provider was invoked.
+
+|Model|Effort|Command span|Checks|Citation contract|
+|---|---|---:|---:|---|
+|gpt-6.3-astra|low|17 s|8/8|Pass|
+|gpt-6.1-terra|high|15 s|8/8|Pass|
+|gpt-6.3-astra|high|17 s|8/8|Pass|
+|gpt-6.1-terra|low|13 s|8/8|Pass|
+
+[Raw outcomes and hashes](evaluation/terminal-trials.json). A fresh context for each setting received only its own prepared directory and identical instructions. Each recorded Unix time before reading and immediately after writing once. I inspected each solution before scoring with Python 3.12. Two overlapping pairs, one observation per setting, no retries or owner corrections. The gates caught no failures. These times exclude launch and scoring. They cannot establish relative speed, cost or production answer accuracy.
+
+To replicate, run `python3 scripts/competition/transfer.py prepare fresh-id`, then give a fresh session access only to that directory and its instructions. Require one write to solution.py and no tests or network. Review the file before running `backend/.venv/bin/python scripts/competition/transfer.py score fresh-id`. Retain failures. Keep individual solutions private.
+
+**Recommendations, not measured rankings.** Start with low effort for small documentation, UI and extraction changes with exact checks. Increase effort for complex debugging, architecture and independent review where the test oracle is incomplete. Keep deadline and money comparisons deterministic. For runtime retrieval, verify version, page and excerpt before answering and abstain on missing evidence. Evaluate a provider on independently labelled documents before selecting it.

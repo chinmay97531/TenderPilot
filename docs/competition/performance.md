@@ -116,3 +116,28 @@ Overview P50/P95/P99 in milliseconds, 30 requests per cell. P99 is the sample ma
 At 50k the final overview median fell 22.1%. Serial throughput rose from 6.43 to 8.89 requests/s. Runner CPU for the 30 requests fell from 512 to 414 ms. Peak runner RSS for the full 50k workload was about 159 MiB in both runs. Each complete run passed all 1,533 timed validations across three disposable databases. This measures one local client, excluding network, database CPU and production concurrency. Fixtures regenerate IDs, and host load varied. No builds ran during the timed samples.
 
 Tail latency varied in both directions. The first grouped run had a worse 50k P95, and the final 10k P95 also rose. At 50k, cold recommendation P95 rose from 129.14 to 235.43 ms, warm fell from 21.67 to 16.97 ms, and subsequent dispatch rose from 664.72 to 740.29 ms. SQL ranges stayed at nine, five and 46–47 respectively. No general tail improvement is established. The [budget check](../../scripts/competition/performance.py) enforces query ceilings and sample counts on the fixture. Additional cache validation can cost more for pages with published reviews.
+
+## Terminal measurements
+
+22 December 2026 · Codex · `9494fd0` plus changes. [Raw local measurements](benchmarks/terminal.json). The homepage now requests one overview instead of the previous overview plus four independent listing reads. Active totals are suppressed on incomplete coverage. The full account dashboard retains the detailed market view.
+
+|P95 in milliseconds|1,000|10,000|50,000|50k SQL|
+|---|---:|---:|---:|---:|
+|Overview|17.05|68.99|144.33|4|
+|Cold recommendations|42.25|103.80|179.17|9|
+|Warm recommendations|10.44|9.78|17.28|5|
+|Alert dispatch|323.58|356.28|1867.98|46–47|
+
+`make benchmark` used separate ephemeral stacks, 511 samples per scale including 30 per reported workload. The first launch found Docker stopped. After restart the budget gates passed. No builds ran alongside the measurements. A focused scan test ran near the end of the final scale. The 50k dispatch tail is substantially slower than the earlier controlled 640.10 ms. SQL volume remains in range. These runs do not isolate the reason for the difference.
+
+[Mobile Lighthouse 13.9.1](benchmarks/terminal-mobile.json) used the extracted production build, Chromium 160 and simulated throttling, one navigation per route. The API was disconnected. Run mobile Lighthouse with performance and accessibility categories on the production build served over loopback to repeat. No field INP was captured.
+
+|Route|Performance|Accessibility|LCP ms|CLS|Total blocking ms|
+|---|---:|---:|---:|---:|---:|
+|/|99|100|1369|0|66.5|
+|/judge|100|100|1221|0.00038|47.5|
+|/engineering|100|100|1209|0|12.5|
+
+Unthrottled Chromium screenshot observations of the offline homepage at 1440, 768 and 390 px gave LCP of 304/80/56 ms before and 324/120/104 ms after. Only the first 650 ms after load was observed, one sample per width. This small comparison shows slower samples, with no inference about live traffic.
+
+A separate Chromium check used light mode and reduced motion. Across six scripted judge stage actions, the maximum observed Event Timing durations at 360, 768, 1024, 1280 and 1440 px were 96, 120, 136, 144 and 176 ms. The observer collected nonzero interaction IDs above its 16 ms reporting threshold during a local run. These are lab samples and do not measure field INP.

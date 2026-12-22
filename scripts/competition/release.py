@@ -10,7 +10,7 @@ OUT = ROOT / "local-data/competition/tenderpilot-judge.zip"
 CONFIG = """.node-version package.json package-lock.json next.config.ts postcss.config.mjs
 tsconfig.json vitest.config.ts vitest.setup.ts eslint.config.mjs .prettierrc.json
 .prettierignore""".split()
-EXT = {".ts", ".tsx", ".css", ".mjs", ".woff2", ".png", ".svg", ".ico", ".txt"}
+EXT = {".ts", ".tsx", ".css", ".mjs", ".woff2", ".png", ".webp", ".svg", ".ico", ".txt"}
 GUIDE = """# TenderPilot judge tour
 
 With Node 24 and npm installed, run these commands in the extracted folder.
@@ -18,8 +18,10 @@ With Node 24 and npm installed, run these commands in the extracted folder.
     npm ci
     npm run dev -- --hostname 127.0.0.1
 
-Open http://127.0.0.1:3000/judges and stop the process with Ctrl+C after the tour.
-Installation requires registry access. The three tour routes work without an API or database.
+Open http://127.0.0.1:3000/judge and stop the process with Ctrl+C after the tour.
+Installation requires registry access. The tour works without an API or database.
+Use /engineering for the ledger, /judges for historical benchmarks. Opening original
+documents and GitHub links requires network access. The embedded extracts work offline.
 The /real route applies selected archived IIT Kanpur requirements to illustrative profiles.
 Open the linked PDF pages online, compare the original and extended deadline and download
 your local report. The closed notices cannot accept bids. Other app routes need the backend.
@@ -40,16 +42,31 @@ def build():
     public.update(
         "frontend/" + path
         for path in (
-            "scripts/archive.mjs",
-            "src/app/judges/page.tsx",
-            "src/app/judges/page.test.tsx",
-            "src/app/real/page.tsx",
-            "src/features/judges/comparisons.tsx",
-            "src/features/judges/snapshot.ts",
-            "src/features/real/archive-review.tsx",
-            "src/features/real/engine.ts",
-            "src/features/real/engine.test.ts",
-            "src/features/real/report.ts",
+            "public/sectors/1481627834876-b7833e8f5570.webp",
+            "public/sectors/1500382017468-9049fed747ef.webp",
+            "public/sectors/1504307651254-35680f356dfd.webp",
+            "public/sectors/1508614589041-895b88991e3e.webp",
+            "public/sectors/1509391366360-2e959784a276.webp",
+            "public/sectors/1519494026892-80bbd2d6fd0d.webp",
+            "public/sectors/1558494949-ef010cbdcc31.webp",
+            "public/sectors/1581091226825-a6a2a5aee158.webp",
+            "scripts/terminal.mjs",
+            "src/app/engineering/ledger.test.tsx",
+            "src/app/engineering/ledger.tsx",
+            "src/app/engineering/page.tsx",
+            "src/app/engineering/proof.module.css",
+            "src/app/judge/page.tsx",
+            "src/features/judge/judge-tour.test.tsx",
+            "src/features/judge/judge-tour.tsx",
+            "src/features/judge/scenario.ts",
+            "src/features/judge/tour.module.css",
+            "src/features/terminal/header.tsx",
+            "src/features/terminal/health.test.tsx",
+            "src/features/terminal/health.tsx",
+            "src/features/terminal/liquid.ts",
+            "src/features/terminal/motion.tsx",
+            "src/features/terminal/portrait.tsx",
+            "src/features/terminal/terminal.module.css",
         )
     )
     files = [BASE / name for name in CONFIG]

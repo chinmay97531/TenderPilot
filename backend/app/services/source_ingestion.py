@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import os
 from collections.abc import AsyncGenerator, Callable
 from contextlib import aclosing
@@ -34,6 +35,7 @@ from app.integrations.tenders.source import (
     SourceInfo,
     TenderSourceConnector,
 )
+from app.repositories.tenders import FAILURE_THRESHOLD, repeated_failures
 from app.services.gem_documents import enqueue, observed_reference, supported
 
 MAX_CAPTURE_BYTES = 4_000_000
@@ -324,6 +326,17 @@ async def ingest(
         await engine.dispose()
 
 
+async def check_source_alert(session: AsyncSession, job: IngestionJob) -> None:
+    if job.status == "failed" or job.records_failed:
+        await session.flush()
+        if await session.scalar(select(repeated_failures(job.source_key))):
+            logging.getLogger(__name__).warning(
+                "ingestion.repeated_failures source=%s threshold=%d",
+                job.source_key,
+                FAILURE_THRESHOLD,
+            )
+
+
 async def finish(
     sessions: async_sessionmaker[AsyncSession],
     job_id: UUID,
@@ -344,6 +357,7 @@ async def finish(
         if checkpoint is not None and retry_at is not None:
             checkpoint.retry_not_before = retry_at
             job.connector_checkpoint = checkpoint.model_dump(mode="json")
+        await check_source_alert(session, job)
         return RunResult(
             job_id,
             job.status,

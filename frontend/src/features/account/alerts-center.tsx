@@ -151,8 +151,10 @@ export function SavedSearches() {
     event.preventDefault();
     const formElement = event.currentTarget;
     const form = new FormData(formElement);
-    if (!form.get('q') && !form.get('state') && !form.get('category')) {
-      setError('Add a keyword, state, or category.');
+    if (
+      !['q', 'state', 'category', 'organization'].some((key) => String(form.get(key) ?? '').trim())
+    ) {
+      setError('Add a keyword, state, category or buyer organization.');
       return;
     }
     setError('');
@@ -164,6 +166,7 @@ export function SavedSearches() {
           q: form.get('q') || null,
           state: form.get('state') || null,
           category: form.get('category') || null,
+          organization: form.get('organization') || null,
         },
       });
       formElement.reset();
@@ -200,6 +203,10 @@ export function SavedSearches() {
           <input className="control block w-full" name="category" maxLength={180} />
         </label>
         <label>
+          Buyer organization
+          <input className="control block w-full" name="organization" maxLength={240} />
+        </label>
+        <label>
           <input name="notify" type="checkbox" defaultChecked /> Notify me in the app
         </label>
         <Button type="submit">Save search</Button>
@@ -208,7 +215,8 @@ export function SavedSearches() {
       {!rows && !error && <LoadingState label="Loading saved searches…" />}
       {rows && !rows.length && (
         <p className="text-sm text-muted-foreground">
-          A saved search watches the public catalog. Add a keyword, state, or category.
+          A saved search watches the public catalog. Add a keyword, state, category or buyer
+          organization.
         </p>
       )}
       <ul className="space-y-2">

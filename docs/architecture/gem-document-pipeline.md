@@ -168,3 +168,9 @@ resumption, backfill completion, and the protected pause and resume controls.
 Run the regression suite with `make test-integration`. The new migration
 passed a fresh upgrade, a populated upgrade, a downgrade and re-upgrade, and
 `alembic check`. The hosted check remained read-only.
+
+## Source health and scan review · 22 December 2026
+
+Codex on `9494fd0` plus local changes. The overview reports the last completed clean job separately from source observation and public row sync. GeM observations expire after 36 hours, other feeds after 24 hours. More than five minutes in the future also counts as stale. Three consecutive failed or rejected-row terminal jobs set a public warning and emit `ingestion.repeated_failures`. A log alert destination is an operator choice. Counts cover visible notices with completed linked versions. The public catalog survives a failed fetch, with no freshness reset.
+
+The coordinator returns partial when rows were rejected. Repeated transient listing failures set a shared cooldown starting at 30 seconds, doubling up to 15 minutes. A longer provider pause wins. Never force a retry through restrictions. Check the last successful checkpoint and request budget before resuming the existing scheduler. Confirm a new clean job and a recent public observation separately. [Recovery runbook](production-deployment.md#diagnosing-gem-connectivity) · [Private scan review](../competition/evaluation/README.md#scan-review).

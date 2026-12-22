@@ -10,6 +10,7 @@ import { chromium, firefox, webkit } from 'playwright';
 import { measure } from './measure.mjs';
 import { record } from './record.mjs';
 import { verifyArchive } from './archive.mjs';
+import { verifyTerminal } from './terminal.mjs';
 import { verifyBidder } from './bidder.mjs';
 
 const extended = process.argv.includes('--extended');
@@ -205,6 +206,7 @@ try {
       browser = await engine.launch();
       console.log(engine.name(), browser.version());
       await verifyArchive(browser, base, audit);
+      await verifyTerminal(browser, base, audit);
       await verifyBidder(browser, base, audit);
       for (const [i, width] of [390, 1440, 768].entries())
         await walk(browser, width, i === 1 ? 'dark' : 'light', i);

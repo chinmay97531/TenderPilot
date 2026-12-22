@@ -1,3 +1,7 @@
+'use client';
+
+import { usePathname } from 'next/navigation';
+import { TerminalHeader } from '@/features/terminal/header';
 import Link from 'next/link';
 import { Menu, Search } from 'lucide-react';
 import { ThemeToggle } from '@/components/layout/theme-toggle';
@@ -15,6 +19,8 @@ const links = [
 ];
 
 export function SiteHeader({ demo = false }: { demo?: boolean }) {
+  const path = usePathname();
+  if (!demo && path === '/') return <TerminalHeader />;
   const home = demo ? '/development' : '/';
   const catalog = demo ? '/development/tenders' : '/tenders';
   const navigation = demo

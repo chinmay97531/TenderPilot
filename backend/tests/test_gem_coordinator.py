@@ -266,3 +266,74 @@ async def test_listing_timeout_keeps_cursor_for_the_next_run(isolated_settings):
             )
             await db.execute(delete(DocumentAcquisitionState))
         await engine.dispose()
+
+
+async def test_invalid_rows_are_partial_without_replaying_the_slot(isolated_settings):
+    cfg = configured(isolated_settings)
+    engine = create_database_engine(cfg)
+    calls = []
+
+    async def malformed(page):
+        calls.append(page)
+        return listing(page, [{"b_id": "malformed"}], total=1)
+
+    try:
+        result = await coordinate(cfg, connector_factory=lambda: mock_connector(malformed))
+        assert result["status"] == "partial"
+        assert result["error"] == "invalid_records" and result["invalid_records"] == 1
+        assert (await coordinate(cfg, connector_factory=lambda: mock_connector(malformed)))[
+            "status"
+        ] == "already_coordinated"
+        assert calls == [1]
+    finally:
+        async with AsyncSession(engine) as db, db.begin():
+            await db.execute(
+                delete(IngestionJob).where(
+                    IngestionJob.connector_checkpoint["stream"].astext.startswith("scheduled-head:")
+                )
+            )
+            await db.execute(delete(DocumentAcquisitionState))
+        await engine.dispose()
+
+
+async def test_repeated_transient_failures_pause_new_requests_and_alert(isolated_settings, caplog):
+    import httpx
+
+    from app.services.gem_ingestion import GemRunOptions, run_gem
+
+    cfg = configured(isolated_settings)
+    engine = create_database_engine(cfg)
+    calls = []
+    jobs = []
+
+    async def success(page):
+        return listing(page, [], total=0)
+
+    async def offline(page):
+        calls.append(page)
+        raise httpx.ReadTimeout("private response data")
+
+    try:
+        result = await run_gem(cfg, mock_connector(success), GemRunOptions())
+        jobs.append(result.run_id)
+        assert result.status == "succeeded"
+        for attempt, delay in enumerate([0, 30, 60], 1):
+            start = datetime.now(UTC)
+            report = await run_gem(cfg, mock_connector(offline), GemRunOptions())
+            jobs.append(report.run_id)
+            assert report.error == "read_timeout"
+            assert ("ingestion.repeated_failures source=gem" in caplog.text) == (attempt == 3)
+            if delay:
+                assert report.retry_not_before >= start + timedelta(seconds=delay)
+                retry = await run_gem(cfg, mock_connector(offline), GemRunOptions())
+                assert retry.error == "retry_not_before" and retry.requests == 0
+                async with AsyncSession(engine) as db, db.begin():
+                    (await locked_state(db)).next_request_at = datetime.now(UTC) - timedelta(
+                        seconds=1
+                    )
+        assert calls == [1, 1, 1] and "private response data" not in caplog.text
+    finally:
+        async with AsyncSession(engine) as db, db.begin():
+            await db.execute(delete(IngestionJob).where(IngestionJob.id.in_(jobs)))
+            await db.execute(delete(DocumentAcquisitionState))
+        await engine.dispose()

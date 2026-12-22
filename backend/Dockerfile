@@ -19,3 +19,12 @@ COPY alembic.ini ./
 USER 10001:10001
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers", "--no-access-log"]
+
+# Optional, offline scan review. Never install OCR into the default service image.
+FROM runtime AS scan-review
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng && apt-get clean
+USER 10001:10001
+ENTRYPOINT ["python", "-m", "app.modules.review_scan"]
+
+FROM runtime AS service

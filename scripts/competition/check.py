@@ -127,6 +127,9 @@ def check() -> list[str]:
         for run in runs:
             table(run)
         check_budgets(study["candidate"])
+        terminal = json.loads((PACK / "benchmarks/terminal.json").read_text())
+        table(terminal)
+        check_budgets(terminal)
         for size, *scales in zip(SIZES, *runs, strict=True):
             cells = []
             for scale in scales:

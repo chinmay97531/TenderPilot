@@ -1,10 +1,11 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/jetbrains-mono';
 
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-mono: 'JetBrains Mono Variable', var(--font-geist-mono), ui-monospace, monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -22,6 +23,9 @@
 
 :root {
   color-scheme: light;
+  --terminal-surface: #0b1220;
+  --terminal-card: #111d30;
+  --terminal-cyan: #22d3ee;
   --brand-navy: #070b14;
   --brand-indigo: #6366f1;
   --brand-blue: #0284c7;
@@ -58,8 +62,8 @@
   --accent: var(--brand-indigo);
   --brand-blue: #38bdf8;
   --background: var(--brand-navy);
-  --foreground: #f1f5f9;
-  --card: #131d30;
+  --foreground: #f8fafc;
+  --card: var(--terminal-card);
   --muted: #1b2840;
   --muted-foreground: #94a3b8;
   --primary: #b6baff;

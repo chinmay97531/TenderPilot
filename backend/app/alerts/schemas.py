@@ -55,6 +55,7 @@ class SavedSearchWrite(Input):
                 filters.reference,
                 filters.state,
                 filters.city,
+                filters.organization,
                 filters.ministry,
                 filters.tender_type,
                 filters.department,

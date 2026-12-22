@@ -9,6 +9,7 @@ import {
   CalendarClock,
   ClipboardCheck,
   History,
+  FileDiff,
   Search,
   ShieldCheck,
   Sparkles,
@@ -129,7 +130,9 @@ export function WorkspaceHome({ data, demo = false }: { data: DashboardData; dem
   const [recommendOrder, setRecommendOrder] = useState('relevance');
   const saved = data.saved.filter((item) => !removed.includes(item.tender.id));
   const byDeadline = (left: Tender, right: Tender) =>
-    (left.closes_at || '9999').localeCompare(right.closes_at || '9999');
+    (left.closes_at ? Date.parse(left.closes_at) : Infinity) -
+    (right.closes_at ? Date.parse(right.closes_at) : Infinity);
+  const amendments = data.notices.filter((item) => item.type === 'corrigendum');
   const upcoming = data.upcoming.filter((item) => !removed.includes(item.id));
   if (ordering === 'deadline') saved.sort((a, b) => byDeadline(a.tender, b.tender));
   const ordered =
@@ -158,7 +161,7 @@ export function WorkspaceHome({ data, demo = false }: { data: DashboardData; dem
       {pulse && (
         <Suspense
           fallback={
-            <div role="status" className="skeleton min-h-96">
+            <div role="status" className="skeleton min-h-44">
               <span className="sr-only">Loading market overview</span>
             </div>
           }
@@ -169,12 +172,38 @@ export function WorkspaceHome({ data, demo = false }: { data: DashboardData; dem
           />
         </Suspense>
       )}
+      <nav className="grid grid-cols-2 gap-2 xl:grid-cols-4" aria-label="Bid overview">
+        {(
+          [
+            ['Recommended', ordered.length, '#recommended', Sparkles],
+            ['Upcoming deadlines', upcoming.length, '#deadlines', CalendarClock],
+            ['Recent amendments', amendments.length, '#amendments', FileDiff],
+            [
+              'Needs reconciliation',
+              data.preparations.filter((row) => row.status === 'needs_reconciliation').length,
+              '#bid-preparation',
+              ClipboardCheck,
+            ],
+          ] as const
+        ).map(([label, value, href, Icon]) => (
+          <a
+            key={href}
+            aria-label={label + ' ' + value}
+            href={href}
+            className="glass interactive flex flex-wrap items-center justify-between gap-2 p-3 text-sm"
+          >
+            <Icon size={17} className="text-primary" aria-hidden />
+            <span className="flex-1">{label}</span>
+            <span className="font-mono text-lg font-semibold">{value}</span>
+          </a>
+        ))}
+      </nav>
       <div className="dashboard-grid">
         <div className="dashboard-lane">
           <section id="recommended" className="glass workspace-panel dashboard-recommended">
             <PanelHeading title="Recommended tenders" icon={Sparkles} />
             <p className="text-sm text-muted-foreground">
-              Matches based on your business profile and tender preferences.
+              Relevance reflects your profile and preferences. Review eligibility separately.
             </p>
             {(signals.size > 0 || reviewFilter) && (
               <>
@@ -224,10 +253,28 @@ export function WorkspaceHome({ data, demo = false }: { data: DashboardData; dem
                 </select>
               </label>
             )}
-            <ul className="workspace-rows">
+            <ul className="mt-3 grid gap-3">
               {recommendations.map((item) => (
-                <li key={item.tender.id}>
+                <li
+                  key={item.tender.id}
+                  className="space-y-2 rounded-xl border border-border bg-card/60 p-4 wrap-anywhere"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-mono text-muted-foreground">
+                      {item.tender.reference_number}
+                    </span>
+                    {Number.isFinite(Number(item.relevance)) && (
+                      <span className="rounded-md bg-primary/10 px-2 py-1 font-semibold text-primary">
+                        {Math.round(Number(item.relevance) * 100)}% relevance
+                      </span>
+                    )}
+                  </div>
                   <TenderLink tender={item.tender} base={tenderBase} />
+                  {item.tender.closes_at && (
+                    <p className="text-sm text-muted-foreground">
+                      Closes {closingDate(item.tender.closes_at)}
+                    </p>
+                  )}
                   <ul>
                     {item.reasons.map((reason) => (
                       <li className="text-sm" key={reason}>
@@ -259,24 +306,6 @@ export function WorkspaceHome({ data, demo = false }: { data: DashboardData; dem
                   >
                     Review eligibility
                   </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-          <section id="deadlines" className="glass workspace-panel dashboard-deadlines">
-            <PanelHeading title="Upcoming deadlines" icon={CalendarClock} />
-            {!upcoming.length && (
-              <p className="text-sm text-muted-foreground">
-                No upcoming deadlines from your saved tenders.
-              </p>
-            )}
-            <ul className="workspace-rows">
-              {upcoming.map((tender) => (
-                <li key={tender.id}>
-                  <TenderLink tender={tender} base={tenderBase} />
-                  {tender.closes_at && (
-                    <p className="text-sm text-muted-foreground">{closingDate(tender.closes_at)}</p>
-                  )}
                 </li>
               ))}
             </ul>
@@ -386,6 +415,48 @@ export function WorkspaceHome({ data, demo = false }: { data: DashboardData; dem
           </section>
         </div>
         <div className="dashboard-lane">
+          <section id="deadlines" className="glass workspace-panel dashboard-deadlines">
+            <PanelHeading title="Upcoming deadlines" icon={CalendarClock} />
+            {!upcoming.length && (
+              <p className="text-sm text-muted-foreground">
+                No upcoming deadlines from your saved tenders.
+              </p>
+            )}
+            <ul className="workspace-rows">
+              {upcoming.map((tender) => (
+                <li key={tender.id}>
+                  <TenderLink tender={tender} base={tenderBase} />
+                  {tender.closes_at && (
+                    <p className="text-sm text-muted-foreground">{closingDate(tender.closes_at)}</p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section id="amendments" className="glass workspace-panel">
+            <PanelHeading title="Recent amendments" icon={FileDiff} />
+            {!amendments.length && (
+              <p className="text-sm text-muted-foreground">
+                No corrigenda in recent alerts. Confirm with the issuer.
+              </p>
+            )}
+            <ul className="workspace-rows">
+              {amendments.map(({ id, href, message, created_at }) => (
+                <li key={id} className="text-sm wrap-anywhere">
+                  <p>{message}</p>
+                  <p className="text-muted-foreground">{closingDate(created_at)}</p>
+                  {href && /^\/tenders\/[a-f0-9-]{36}$/i.test(href) && (
+                    <Link
+                      className="inline-flex items-center min-h-10 text-primary underline"
+                      href={(demo ? '/development' : '') + href + '#corrigenda'}
+                    >
+                      Review amendment
+                    </Link>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
           <section id="profile" className="glass workspace-panel dashboard-profile">
             <PanelHeading title="Business profile" icon={UserRound} />
             <p>
@@ -406,18 +477,25 @@ export function WorkspaceHome({ data, demo = false }: { data: DashboardData; dem
           <section id="notifications" className="glass workspace-panel dashboard-notifications">
             <PanelHeading title="Notifications" icon={Bell} />
             <p className="status-pill mb-2">{data.unread} unread</p>
+            {amendments.length > 0 && (
+              <a className="block text-sm text-primary underline" href="#amendments">
+                See amendment alerts
+              </a>
+            )}
             {!data.notices.length && (
               <p className="text-sm text-muted-foreground">
                 No alerts yet. Save a search or a tender.
               </p>
             )}
             <ul className="workspace-rows">
-              {data.notices.map((notice) => (
-                <li key={notice.id}>
-                  <p className="font-medium">{notice.title}</p>
-                  <p className="text-sm">{notice.message}</p>
-                </li>
-              ))}
+              {data.notices
+                .filter((item) => item.type !== 'corrigendum')
+                .map((notice) => (
+                  <li key={notice.id}>
+                    <p className="font-medium">{notice.title}</p>
+                    <p className="text-sm">{notice.message}</p>
+                  </li>
+                ))}
             </ul>
             <Link className="text-primary underline" href="/account/notifications">
               Open notification center

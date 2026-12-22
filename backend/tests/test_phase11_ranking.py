@@ -139,3 +139,10 @@ def test_reminder_windows_are_disjoint() -> None:
     assert reminder_day(NOW + timedelta(hours=12), NOW, [7, 3, 1]) == 1
     assert reminder_day(NOW + timedelta(days=8), NOW, [7, 3, 1]) is None
     assert reminder_day(NOW - timedelta(hours=1), NOW, [7, 3, 1]) is None
+
+
+def test_organization_match_uses_the_buyer_name() -> None:
+    buyer = summary(organization="Synthetic Laboratory")
+    search = [TenderFilters(organization="LAB")]
+    assert rank_tenders(profile(), [buyer], search, now=NOW)[0].tender == buyer
+    assert not rank_tenders(profile(), [summary(title="Lab")], search, now=NOW)

@@ -239,3 +239,64 @@ async def test_freshness_excludes_private_observations_and_partial_jobs(isolated
         assert (await summary()).stale is False
         public.source_observed_at = now + timedelta(days=1)
         assert (await summary()).stale is True
+        assert not row.repeated_failures and row.documented_notices == 0
+        assert row.stale_after_hours == 24
+        public.source_observed_at = now - timedelta(hours=25)
+        assert (await summary()).stale
+        for hours in [3, 1]:
+            session.add(
+                IngestionJob(
+                    source_key=key,
+                    status="failed",
+                    created_at=now - timedelta(hours=hours),
+                    finished_at=now - timedelta(minutes=10),
+                )
+            )
+        assert (await summary()).repeated_failures
+        running.status = "succeeded"
+        running.finished_at = now
+        assert not (await summary()).repeated_failures
+        from app.db.models.document import DocumentVersion
+        from app.db.models.tender import TenderDocument
+
+        for tender in (public, private):
+            document = TenderDocument(tender_id=tender.id, title="bid", url=url)
+            session.add(document)
+            await session.flush()
+            for n in (1, 2):
+                session.add(
+                    DocumentVersion(
+                        document_id=document.id,
+                        version_number=n,
+                        sha256=str(n) * 64,
+                        storage_key="test",
+                        original_filename="test.pdf",
+                        mime_type="application/pdf",
+                        size_bytes=42,
+                        max_attempts=3,
+                        status="completed",
+                        finished_at=now,
+                    )
+                )
+        assert (await summary()).documented_notices == 1
+
+
+async def test_catalog_filters_organizations_without_matching_hidden_buyers(isolated_settings):
+    from phase8_fixtures import synthetic
+
+    from app.db.models.tender import Tender
+    from app.repositories.tenders import search_tenders
+    from app.schemas.tenders import TenderFilters
+
+    app = create_app(isolated_settings)
+    async with app.router.lifespan_context(app), app.state.sessions() as session:
+        public = await synthetic(session)
+        hidden = await synthetic(session)
+        for tender_id in (public, hidden):
+            tender = await session.get(Tender, tender_id)
+            tender.organization = "Water board 21%"
+            tender.catalog_visible = tender_id == public
+        await session.flush()
+        result = await search_tenders(session, TenderFilters(organization="BOARD 21%"))
+        assert [item.id for item in result.items] == [public]
+        assert not (await search_tenders(session, TenderFilters(organization="board%"))).items

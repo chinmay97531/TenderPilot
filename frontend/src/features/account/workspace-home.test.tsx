@@ -163,3 +163,54 @@ it('limits waiver filters to explicit reviewed signals in this shortlist', async
   await user.click(screen.getByText('Documents to check'));
   expect(screen.getByText('Udyam proof')).toBeVisible();
 });
+
+it('surfaces recent corrigenda with only internal tender links', () => {
+  const notice = {
+    id: '1',
+    type: 'corrigendum',
+    title: 'Updated notice',
+    message: 'New deadline',
+    href: '/tenders/243e9398-74d2-4f12-8951-668ee8dd3eb9',
+    created_at: '2026-06-01T00:00:00Z',
+    read_at: null,
+  };
+  render(
+    <WorkspaceHome
+      data={data({
+        notices: [
+          notice,
+          { ...notice, id: '2', href: 'https://example.test', message: 'Other update' },
+        ],
+      })}
+    />,
+  );
+  expect(screen.getByRole('link', { name: 'Review amendment' })).toHaveAttribute(
+    'href',
+    notice.href + '#corrigenda',
+  );
+  expect(screen.getByRole('link', { name: /Recent amendments 2/ })).toHaveAttribute(
+    'href',
+    '#amendments',
+  );
+  expect(screen.getByText('Other update')).toBeVisible();
+});
+
+it('can watch a buyer organization without a keyword', async () => {
+  const { SavedSearches } = await import('./alerts-center');
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json([]))
+    .mockResolvedValueOnce(Response.json({}))
+    .mockResolvedValueOnce(Response.json([{ id: 'one', name: 'Pump buyer', enabled: true }]));
+  vi.stubGlobal('fetch', fetch);
+  render(<SavedSearches />);
+  const user = userEvent.setup();
+  await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Pump buyer');
+  await user.type(screen.getByRole('textbox', { name: 'Buyer organization' }), 'Water board');
+  await user.click(screen.getByRole('button', { name: 'Save search' }));
+  expect(await screen.findByText('Pump buyer')).toBeVisible();
+  expect(JSON.parse(fetch.mock.calls[1][1].body).filters).toMatchObject({
+    q: null,
+    organization: 'Water board',
+  });
+});

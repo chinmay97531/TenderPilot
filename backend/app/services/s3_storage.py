@@ -146,14 +146,15 @@ class S3DocumentStorage(S3Storage):
             raise DocumentError("storage_unavailable", retryable=True) from None
         return target
 
-    def download_url(self, key: str) -> str:
+    def download_url(self, key: str, *, inline: bool = False) -> str:
+        disposition = "inline" if inline else "attachment"
         try:
             url: str = self.client.generate_presigned_url(
                 "get_object",
                 Params={
                     "Bucket": self.bucket,
                     "Key": self.object_key(key),
-                    "ResponseContentDisposition": 'attachment; filename="tender-document.pdf"',
+                    "ResponseContentDisposition": f'{disposition}; filename="tender-document.pdf"',
                     "ResponseContentType": PDF_MIME,
                     "ResponseCacheControl": "private, no-store",
                 },

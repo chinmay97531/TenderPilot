@@ -93,6 +93,7 @@ def _search_match(filters: TenderFilters, tender: TenderSummary) -> bool:
         (filters.tender_type, tender.tender_type),
         (filters.status, tender.status),
         (filters.department, tender.department),
+        (filters.organization, tender.organization),
         (filters.ministry, tender.ministry),
         (filters.reference, tender.reference_number),
     )
@@ -128,6 +129,7 @@ def _search_match(filters: TenderFilters, tender: TenderSummary) -> bool:
             filters.tender_type,
             filters.status,
             filters.department,
+            filters.organization,
             filters.ministry,
             filters.reference,
             filters.msme_exemption is not None,

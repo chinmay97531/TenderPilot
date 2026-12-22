@@ -18,6 +18,8 @@ from sqlalchemy import (
     true,
 )
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql import ColumnElement
+from sqlalchemy.sql.selectable import ScalarSelect
 
 from app.db.models.document import DocumentVersion
 from app.db.models.tender import (
@@ -111,6 +113,8 @@ def _search(filters: TenderFilters, include_private: bool) -> tuple[Select[Any],
                 Tender.reference_number == filters.q.upper(),
             )
         )
+    if filters.organization:
+        query = query.where(Tender.organization.icontains(filters.organization, autoescape=True))
     if filters.reference:
         query = query.where(Tender.reference_number.icontains(filters.reference, autoescape=True))
     for value, column in (
@@ -313,6 +317,26 @@ async def get_tender(
     )
 
 
+FAILURE_THRESHOLD = 3
+
+
+def repeated_failures(source: ColumnElement[str] | str) -> ScalarSelect[bool]:
+    """Only consider the latest three terminal jobs, including rejected rows."""
+    recent = (
+        select(IngestionJob.status, IngestionJob.records_failed)
+        .where(IngestionJob.source_key == source, IngestionJob.status != "running")
+        .order_by(IngestionJob.created_at.desc(), IngestionJob.id.desc())
+        .limit(FAILURE_THRESHOLD)
+        .correlate_except(IngestionJob)
+        .subquery()
+    )
+    return (
+        select(func.count() == FAILURE_THRESHOLD)
+        .where(or_(recent.c.status == "failed", recent.c.records_failed > 0))
+        .scalar_subquery()
+    )
+
+
 async def public_freshness(session: AsyncSession) -> list[SourceFreshness]:
     """Bounded aggregate. Job outcomes are source-wide, observations are public only."""
     rows = tender_rows().add_columns(Tender.last_synced_at).subquery()
@@ -356,7 +380,10 @@ async def public_freshness(session: AsyncSession) -> list[SourceFreshness]:
         .scalar_subquery()
     )
     processed = (
-        select(func.max(DocumentVersion.finished_at))
+        select(
+            func.max(DocumentVersion.finished_at).label("last_document_processed"),
+            func.count(Tender.id.distinct()).label("documented_notices"),
+        )
         .select_from(DocumentVersion)
         .join(TenderDocument, TenderDocument.id == DocumentVersion.document_id)
         .join(Tender, Tender.id == TenderDocument.tender_id)
@@ -366,8 +393,10 @@ async def public_freshness(session: AsyncSession) -> list[SourceFreshness]:
             TenderDocument.processing_status == "linked",
             DocumentVersion.status == "completed",
         )
-        .scalar_subquery()
+        .lateral()
     )
+    # Daily GeM cron with a half-day grace period. Other feeds default to one day.
+    age = case((coverage.c.source == "gem", 36), else_=24)
     statement = (
         select(
             coverage,
@@ -381,16 +410,19 @@ async def public_freshness(session: AsyncSession) -> list[SourceFreshness]:
                 ),
                 False,
             ).label("attempt_overdue"),
-            processed.label("last_document_processed"),
+            processed.c.last_document_processed,
+            processed.c.documented_notices,
+            repeated_failures(coverage.c.source).label("repeated_failures"),
+            age.label("stale_after_hours"),
             func.coalesce(
                 or_(
-                    coverage.c.latest_observation < func.now() - timedelta(hours=36),
+                    coverage.c.latest_observation < func.now() - age * timedelta(hours=1),
                     coverage.c.latest_observation > func.now() + timedelta(minutes=5),
                 ),
                 True,
             ).label("stale"),
         )
-        .select_from(coverage.outerjoin(latest, true()))
+        .select_from(coverage.outerjoin(latest, true()).join(processed, true()))
         .order_by(coverage.c.total.desc(), coverage.c.source)
     )
     return [

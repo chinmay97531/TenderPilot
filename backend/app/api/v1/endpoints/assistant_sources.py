@@ -155,9 +155,10 @@ async def preview(
     user: CurrentUser,
     session: Session,
     page: Annotated[int, Query(ge=1, le=1000)] = 1,
+    q: Annotated[str, Query(max_length=120)] = "",
 ) -> PublishedPages:
     version = await published_version(session, tender_id, document_id, version_id)
-    pages = await list_pages(session, version_id, page, 1, None)
+    pages = await list_pages(session, version_id, page, 1, q.strip() or None)
     return PublishedPages(
         **pages.model_dump(), download_available=version.storage_key.startswith(S3_PREFIX)
     )
@@ -171,6 +172,7 @@ async def download(
     version_id: UUID,
     user: CurrentUser,
     session: Session,
+    inline: bool = False,
 ) -> DownloadURL:
     version = await published_version(session, tender_id, document_id, version_id)
     key = version.storage_key
@@ -179,7 +181,7 @@ async def download(
     settings = request.app.state.settings
     try:
         url = await asyncio.to_thread(
-            lambda: S3DocumentStorage(settings, key=key).download_url(key)
+            lambda: S3DocumentStorage(settings, key=key).download_url(key, inline=inline)
         )
     except DocumentError:
         raise HTTPException(503, "Document download is temporarily unavailable") from None

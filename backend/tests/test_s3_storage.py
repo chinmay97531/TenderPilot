@@ -157,7 +157,7 @@ async def test_s3_worker_and_published_signed_link(isolated_settings, monkeypatc
 
     sdk = client()
     monkeypatch.setattr(s3_storage.boto3, "client", lambda *_args, **_kwargs: sdk)
-    data = pdf(text_page("Published synthetic S3 notice"))
+    data = pdf(text_page("Published synthetic S3 notice"), text_page("Second page deposit clause"))
     key, checksum = metadata(data)
     cfg = settings(
         isolated_settings,
@@ -198,11 +198,23 @@ async def test_s3_worker_and_published_signed_link(isolated_settings, monkeypatc
         preview = await owner.get(path)
         assert preview.json()["download_available"]
         assert "Published synthetic S3 notice" in preview.json()["items"][0]["normalized_text"]
+        assert preview.json()["total"] == 2
+        matches = await owner.get(path, params={"q": "DEPOSIT"})
+        assert matches.json()["total"] == 1 and matches.json()["items"][0]["page_number"] == 2
+        assert (await owner.get(path, params={"q": "%"})).json()["total"] == 0
+        assert (await owner.get(path, params={"q": "x" * 121})).status_code == 422
         signed = await owner.get(path + "/download")
         assert signed.status_code == 200
         assert signed.headers["Cache-Control"] == "private, no-store"
         query = parse_qs(urlsplit(signed.json()["url"]).query)
+        assert query["response-content-disposition"][0].startswith("attachment;")
+        inline = await owner.get(path + "/download?inline=true")
+        options = parse_qs(urlsplit(inline.json()["url"]).query)
+        assert options["response-content-disposition"][0].startswith("inline;")
+        assert options["response-cache-control"] == ["private, no-store"]
         assert query["X-Amz-Expires"] == [str(cfg.s3_presigned_url_expiry)]
         async with app.state.sessions.begin() as session:
             (await session.get(TenderDocument, document.id)).assistant_searchable = False
         assert (await owner.get(path + "/download")).status_code == 404
+        assert (await owner.get(path + "/download?inline=true")).status_code == 404
+        assert (await owner.get(path + "?q=deposit")).status_code == 404

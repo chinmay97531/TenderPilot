@@ -5,6 +5,7 @@ import json
 
 from evidence import ROOT, safe_path
 from performance import table
+from transfer import PROMPT, START, TASKS, digest
 
 
 def read(name: str):
@@ -29,8 +30,36 @@ def snapshot() -> dict:
     before, after = dispatch("before"), dispatch("after")
     trials = read("evaluation/model-trials")
     study = read("evaluation/field-study")
+    ledger = read("execution")
+    experiment = read("evaluation/replay")
+    followup = read("evaluation/terminal-trials")
+    for batch in (experiment, followup):
+        if len(batch["trials"]) != 4:
+            raise ValueError("Incomplete transfer experiment")
+        for trial in batch["trials"]:
+            if (
+                trial["baseline"] != digest(PROMPT + START)
+                or list(trial["tasks"]) != TASKS
+                or trial["started"] >= trial["ended"]
+                or trial["iterations"] != 1
+            ):
+                raise ValueError("Invalid transfer evidence")
     real = study["overall"]
     return {
+        "ledger": ledger["entries"],
+        "trials": [
+            {
+                "batch": batch["revision"],
+                "model": trial["model"],
+                "effort": trial["effort"],
+                "seconds": trial["ended"] - trial["started"],
+                "passed": list(trial["tasks"].values()).count("pass"),
+                "total": len(trial["tasks"]),
+                "citation": trial["tasks"]["citation"],
+            }
+            for batch in (experiment, followup)
+            for trial in batch["trials"]
+        ],
         "dispatch": [{"size": n, "before": before[n], "after": after[n]} for n in before],
         "date": trials["date"],
         "revision": trials["revision"],

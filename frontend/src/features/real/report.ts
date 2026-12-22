@@ -109,7 +109,9 @@ export async function report(tender: Tender, profile: Profile, result: Assessmen
   );
   for (const item of result.checklist) {
     block(
-      (done.includes(item.text) ? '[x]    ' : '[  ]    ') + item.text + '    /    p. ' + item.page,
+      (done.includes(item.text) ? '[x]    ' : '[  ]    ') +
+        item.text +
+        (item.page ? '    /    p. ' + item.page : '    /    Issuer schedule'),
       regular,
       11,
       navy,

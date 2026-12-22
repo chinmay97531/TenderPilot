@@ -48,7 +48,7 @@ function Clauses({ entry, root, label }: { entry?: Entry; root: string; label: s
 
 const columns = ['Requirement', 'Previous', 'Updated', 'Impact', 'Evidence'];
 const cell =
-  'block p-2 before:block before:font-medium before:content-[attr(data-label)] xl:table-cell xl:align-top xl:before:hidden';
+  'block p-2 before:block before:font-medium before:content-[attr(data-label)] lg:table-cell lg:align-top lg:before:hidden';
 export function RevisionComparison({
   previous,
   current,
@@ -63,7 +63,11 @@ export function RevisionComparison({
   const changes = [...new Set([...before.keys(), ...after.keys()])].filter(
     (id) => before.get(id)?.material !== after.get(id)?.material,
   );
-  const deadlineChanged = previous.plan.deadline !== current.plan.deadline;
+  const was = previous.plan.deadline;
+  const now = current.plan.deadline;
+  const deadlineChanged = was && now ? Date.parse(was) !== Date.parse(now) : was !== now;
+  const added = changes.filter((id) => !before.has(id)).length;
+  const removed = changes.filter((id) => !after.has(id)).length;
   return (
     <section className="my-4 space-y-3 text-sm" aria-label="Revision comparison">
       <h3 className="font-semibold">
@@ -73,15 +77,43 @@ export function RevisionComparison({
         Eligibility at each assessment · {display(previous.plan.assessment_status)} →{' '}
         {display(current.plan.assessment_status)}
       </p>
+      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {[
+          ['Added', added],
+          ['Superseded', removed],
+          ['Recheck', changes.length - added - removed],
+          [
+            'Deadline',
+            !was || !now
+              ? 'Verify'
+              : !deadlineChanged
+                ? 'Unchanged'
+                : Date.parse(was) < Date.parse(now)
+                  ? 'Extended'
+                  : 'Earlier',
+          ],
+        ].map(([label, value]) => (
+          <div key={label} className="rounded-lg border border-border bg-card/60 p-3">
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dd className="mt-1 text-base font-semibold">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {(!current.plan.coverage_complete || current.plan.conflicts > 0) && (
+        <p className="border-l-2 border-warning pl-3">
+          Coverage is incomplete or conflicting. Verify unreviewed clauses against the original and
+          all amendments.
+        </p>
+      )}
       {current.stale && (
         <p>Current evidence needs reassessment before you rely on this comparison.</p>
       )}
       {!changes.length && !deadlineChanged ? (
         <p>No recorded requirement or deadline differences. Check for unreviewed amendments.</p>
       ) : (
-        <table className="block w-full table-fixed text-left wrap-anywhere xl:table">
+        <table className="block w-full table-fixed text-left wrap-anywhere lg:table">
           <caption className="sr-only">Changes between reconciled preparation versions</caption>
-          <thead className="sr-only xl:not-sr-only xl:table-header-group">
+          <thead className="sr-only lg:not-sr-only lg:table-header-group">
             <tr>
               {columns.map((name) => (
                 <th className="p-2" key={name} scope="col">
@@ -90,16 +122,16 @@ export function RevisionComparison({
               ))}
             </tr>
           </thead>
-          <tbody className="block xl:table-row-group">
+          <tbody className="block lg:table-row-group">
             {deadlineChanged && (
-              <tr className="block border-t border-border xl:table-row">
+              <tr className="block border-t border-border lg:table-row">
                 <th scope="row" className={cell}>
                   Submission deadline
                 </th>
-                <td className={cell} data-label="Previous">
+                <td className={cell + ' bg-muted/40'} data-label="Previous">
                   {previous.plan.deadline ? dateTime(previous.plan.deadline) : 'Unknown'}
                 </td>
-                <td className={cell} data-label="Updated">
+                <td className={cell + ' bg-primary/5'} data-label="Updated">
                   {current.plan.deadline ? dateTime(current.plan.deadline) : 'Unknown'}
                 </td>
                 <td className={cell} data-label="Impact">
@@ -114,14 +146,14 @@ export function RevisionComparison({
               const old = before.get(id);
               const next = after.get(id);
               return (
-                <tr className="block border-t border-border xl:table-row" key={id}>
+                <tr className="block border-t border-border lg:table-row" key={id}>
                   <th scope="row" className={cell}>
                     {next?.title ?? old?.title}
                   </th>
-                  <td className={cell} data-label="Previous">
+                  <td className={cell + ' bg-muted/40'} data-label="Previous">
                     {terms(old, previous.plan)}
                   </td>
-                  <td className={cell} data-label="Updated">
+                  <td className={cell + ' bg-primary/5'} data-label="Updated">
                     {terms(next, {
                       documents: current.plan.documents,
                       obligations: current.finance.obligations,

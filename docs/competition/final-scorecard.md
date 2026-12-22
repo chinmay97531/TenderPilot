@@ -59,3 +59,15 @@ The largest evidence gap is longitudinal model choice. Capture settings and resu
 |Craft|14|14/15|[50-PDF sample](evaluation/field-study.json), new browser flows and cache regression. No reviewed real-answer accuracy or reliable tail improvement at every scale.|
 |Originality|8|8/10|Actual amendment, illustrative bidder comparisons and local report. No independent time savings or adoption measurement.|
 |Total|83|86/100|No basis for 95 or a ranking prediction.|
+
+## Local terminal estimate · 22 December 2026 · Codex · 9494fd0 plus edits
+
+Independent engineering estimate only. The [working record](implementation-progress.md#terminal-upgrade) and [published rubric](https://www.geeksforgeeks.org/build-with-codex-access-code) support a central estimate of 85/100. A plausible range is 78–90 depending on the reviewer's emphasis on provenance and current source behavior.
+
+|Criterion|Estimate|Evidence and remaining uncertainty|
+|---|---:|---|
+|Lifecycle|27/30|Eight recorded stages, local package, CI gates. Hosted release of this change pending.|
+|Capability|23/25|Parallel specialists, image-guided UI, repeatable tests and pre-release checks. Limited hosted validation.|
+|Model discipline|14/20|Two controlled eight-task batches. Single observations, incomplete historical configuration records and no human-scored runtime study.|
+|Working result|13/15|Clean archive and cross-browser evidence. Published GeM state is stale, manual accessibility review pending.|
+|Originality|8/10|Archived public contracts, profile comparison, source navigation and amendment tasks. No new independent user study.|

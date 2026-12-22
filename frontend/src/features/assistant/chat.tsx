@@ -23,6 +23,7 @@ import { accountRequest } from '@/features/account/client';
 import { signInPath } from '@/features/account/routes';
 import type { UserAccount } from '@/features/account/types';
 import { useAssistantSession } from './session';
+import { PublishedPage } from './published-page';
 import { ScopePicker, type Scope } from './scope-picker';
 import { z } from 'zod';
 import {
@@ -85,11 +86,46 @@ function citationHref(tender: string, citation: Answer['citations'][number]) {
   );
 }
 
+type Citation = Answer['citations'][number];
+type OpenSource = (source: Citation, sources: Citation[]) => void;
+
+function CitationLink({
+  href,
+  source,
+  sources,
+  open,
+  children,
+}: {
+  href: string;
+  source: Citation;
+  sources: Citation[];
+  open?: OpenSource;
+  children: string;
+}) {
+  return (
+    <Link
+      className="text-primary underline"
+      href={href}
+      prefetch={false}
+      onNavigate={(event) => {
+        if (open && source.tender_id) {
+          event.preventDefault();
+          open(source, sources);
+        }
+      }}
+    >
+      {children}
+    </Link>
+  );
+}
+
 function EvidencePanel({
   sources,
   tender,
   close,
+  open,
 }: {
+  open?: OpenSource;
   sources: Answer['citations'];
   tender: string;
   close: () => void;
@@ -117,9 +153,9 @@ function EvidencePanel({
             <li key={citation.id} className="assistant-source">
               <p className="font-medium">{citation.tender_reference ?? citation.tender_title}</p>
               {href ? (
-                <Link className="text-primary underline" href={href}>
+                <CitationLink href={href} source={citation} sources={sources} open={open}>
                   {citation.document_name}
-                </Link>
+                </CitationLink>
               ) : (
                 <p>{citation.document_name}</p>
               )}
@@ -141,7 +177,15 @@ function EvidencePanel({
   );
 }
 
-export function AnswerView({ answer, tender }: { answer: Answer; tender: string }) {
+export function AnswerView({
+  answer,
+  tender,
+  open,
+}: {
+  answer: Answer;
+  tender: string;
+  open?: OpenSource;
+}) {
   const [copied, setCopied] = useState('');
   const comparison =
     new Set(answer.citations.map((citation) => citation.tender_id).filter(Boolean)).size > 1;
@@ -289,9 +333,14 @@ export function AnswerView({ answer, tender }: { answer: Answer; tender: string 
                   .filter(Boolean)
                   .join(' · ');
                 return href ? (
-                  <Link className="text-primary underline" href={href}>
+                  <CitationLink
+                    href={href}
+                    source={citation}
+                    sources={answer.citations}
+                    open={open}
+                  >
                     {title}
-                  </Link>
+                  </CitationLink>
                 ) : (
                   <p>{title}</p>
                 );
@@ -415,6 +464,23 @@ export function TenderChat({
   const wide = useSyncExternalStore(subscribeToWideScreen, wideScreen, narrowServerScreen);
   const historyOpen = historyOverride ?? (variant !== 'panel' && wide);
   const [evidenceOpen, setEvidenceOpen] = useState(false);
+  const [reading, setReading] = useState<{ source: Citation; sources: Citation[] }>();
+  const returnTarget = useRef<HTMLElement | null>(null);
+  const open: OpenSource | undefined =
+    catalog && variant === 'page'
+      ? (source, sources) => {
+          returnTarget.current =
+            document.activeElement instanceof HTMLElement ? document.activeElement : null;
+          setHistoryOpen(false);
+          setEvidenceOpen(false);
+          setReading({ source, sources: sources.filter((item) => item.tender_id) });
+        }
+      : undefined;
+  const closeReader = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (reading && document.activeElement?.tagName !== 'SELECT')
+      closeReader.current?.focus({ preventScroll: true });
+  }, [reading]);
   const [historySearch, setHistorySearch] = useState('');
   const [historyOffset, setHistoryOffset] = useState(0);
   const [historyHasMore, setHistoryHasMore] = useState(false);
@@ -525,6 +591,7 @@ export function TenderChat({
   }, [active, base, page]);
 
   function select(id: string) {
+    setReading(undefined);
     setActive(id);
     if (catalog) shared?.setActive(id);
     setError('');
@@ -698,6 +765,7 @@ export function TenderChat({
                 aria-expanded={historyOpen}
                 disabled={busy}
                 onClick={() => {
+                  setReading(undefined);
                   if (!wide) setEvidenceOpen(false);
                   setHistoryOpen(!historyOpen);
                 }}
@@ -714,6 +782,7 @@ export function TenderChat({
               aria-label="Supporting evidence"
               aria-expanded={evidenceOpen}
               onClick={() => {
+                setReading(undefined);
                 if (!wide) setHistoryOpen(false);
                 setEvidenceOpen(!evidenceOpen);
               }}
@@ -767,6 +836,7 @@ export function TenderChat({
         <div
           className={
             'assistant-body' +
+            (reading && wide ? ' grid-cols-2!' : '') +
             (historyOpen ? ' assistant-history-visible' : '') +
             (evidenceOpen ? ' assistant-evidence-visible' : '')
           }
@@ -861,7 +931,87 @@ export function TenderChat({
               )}
             </aside>
           )}
-          <section className="assistant-conversation" aria-label="Conversation">
+          {reading && (
+            <aside
+              aria-label="Source reader"
+              className="min-w-0 overflow-y-auto overscroll-contain border-r border-border bg-card/60 p-3 text-sm"
+            >
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-semibold">Evidence reader</h3>
+                <button
+                  type="button"
+                  className="control"
+                  ref={closeReader}
+                  onClick={() => {
+                    setReading(undefined);
+                    requestAnimationFrame(() => {
+                      (returnTarget.current?.isConnected
+                        ? returnTarget.current
+                        : composer.current
+                      )?.focus();
+                    });
+                  }}
+                >
+                  Back to answer
+                </button>
+              </div>
+              <label className="block">
+                Cited document and version
+                <select
+                  className="control my-2 w-full"
+                  value={reading.sources.indexOf(reading.source)}
+                  onChange={(event) =>
+                    setReading({ ...reading, source: reading.sources[Number(event.target.value)] })
+                  }
+                >
+                  {reading.sources.map((source, index) => (
+                    <option key={source.id} value={index}>
+                      [{source.id}] {source.document_name} ·{' '}
+                      {source.version_number
+                        ? 'v' + source.version_number
+                        : source.version_id.slice(0, 8)}{' '}
+                      · p. {source.page_start}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {reading.source.outdated && (
+                <p className="mb-2 text-warning">Superseded version · verify the latest notice.</p>
+              )}
+              <PublishedPage
+                key={reading.source.version_id + reading.source.id + reading.source.page_start}
+                path={[
+                  'assistant/sources',
+                  reading.source.tender_id,
+                  reading.source.document_id,
+                  reading.source.version_id,
+                ].join('/')}
+                page={reading.source.page_start}
+                passage={reading.source.passage}
+              />
+              <Link
+                href={citationHref('', reading.source)!}
+                className="mt-2 block py-2 text-primary underline"
+              >
+                Open separate reader
+              </Link>
+              <nav aria-label="Bid decisions" className="flex flex-wrap gap-4">
+                {['eligibility', 'preparation', '#corrigenda'].map((segment, i) => (
+                  <Link
+                    key={segment}
+                    className="py-2 text-primary underline"
+                    href={'/tenders/' + reading.source.tender_id + (i === 2 ? '' : '/') + segment}
+                  >
+                    {['Eligibility', 'Checklist & finance', 'Amendments'][i]}
+                  </Link>
+                ))}
+              </nav>
+            </aside>
+          )}
+          <section
+            className={'assistant-conversation' + (reading && !wide ? ' hidden!' : '')}
+            aria-label="Conversation"
+          >
             <div
               className="assistant-transcript"
               ref={transcript}
@@ -889,6 +1039,7 @@ export function TenderChat({
                       disabled={busy || page === 0}
                       className="control"
                       onClick={() => {
+                        setReading(undefined);
                         setPage(page - 1);
                       }}
                     >
@@ -900,6 +1051,7 @@ export function TenderChat({
                       className="control"
                       onClick={() => {
                         nearEnd.current = false;
+                        setReading(undefined);
                         setPage(page + 1);
                       }}
                     >
@@ -947,7 +1099,7 @@ export function TenderChat({
                         {account && <UserAvatar userId={account.id} name={account.full_name} />}
                       </div>
                       {message.answer ? (
-                        <AnswerView answer={message.answer} tender={tender} />
+                        <AnswerView open={open} answer={message.answer} tender={tender} />
                       ) : (
                         <p className="text-sm text-muted-foreground">Request {message.status}</p>
                       )}
@@ -960,7 +1112,7 @@ export function TenderChat({
                         {account && <UserAvatar userId={account.id} name={account.full_name} />}
                       </div>
                       {answer ? (
-                        <AnswerView answer={answer} tender={tender} />
+                        <AnswerView open={open} answer={answer} tender={tender} />
                       ) : (
                         busy && (
                           <p className="assistant-progress" role="status">
@@ -1045,6 +1197,7 @@ export function TenderChat({
           {evidenceOpen && variant === 'page' && (
             <EvidencePanel
               sources={citations}
+              open={open}
               tender={tender}
               close={() => setEvidenceOpen(false)}
             />

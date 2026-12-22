@@ -64,6 +64,33 @@ export async function TenderCatalog({
         key={href(filters, view, { q: null, page: null })}
       />
 
+      <nav className="flex flex-wrap gap-2" aria-label="Quick filters">
+        {[
+          ['status', 'active', 'Open by deadline'],
+          ['status', 'expired', 'Closed'],
+          ['msme_exemption', 'true', 'MSME exemption published'],
+          ['sort', 'imported', 'Latest imports'],
+        ].map(([key, value, label]) => {
+          const selected = filters.get(key) === value;
+          return (
+            <Link
+              key={value}
+              prefetch={false}
+              aria-current={selected ? 'true' : undefined}
+              className={
+                'inline-flex items-center min-h-10 gap-2 rounded-full border px-4 text-sm ' +
+                (selected
+                  ? 'border-primary bg-primary/10 text-primary'
+                  : 'border-border bg-card/60 hover:border-primary')
+              }
+              href={href(filters, view, { [key]: selected ? null : value, page: null })}
+            >
+              {label}
+              {selected && <X size={14} aria-hidden />}
+            </Link>
+          );
+        })}
+      </nav>
       <div className="catalog-layout grid gap-4 xl:grid-cols-[14.5rem_minmax(0,1fr)]">
         <TenderFilters key={filters.toString()} values={filters} view={view} base={base} />
         <section id="catalog-results" aria-label="Search results" className="min-w-0 space-y-4">

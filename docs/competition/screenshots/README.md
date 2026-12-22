@@ -25,3 +25,15 @@ These were captured against local production builds with **synthetic** account, 
 - Live Google OAuth button and consent screen (requires configured client and interactive login).
 - Authenticated dashboard, eligibility, bid preparation, notifications, and admin ingestion on production.
 - Mobile capture of the live Explore page.
+
+## Local terminal
+
+22 December 2026 · Codex · `9494fd0` before and clean judge archive after. Chromium, dark theme, local production builds, backend intentionally offline. Dashes show unavailable source statistics. The two new routes had no baseline.
+
+|Width|Before|After|Judge|Engineering|
+|---|---|---|---|---|
+|1440|[Home](terminal/before-home-1440.png)|[Home](terminal/after-home-1440.png)|[Tour](terminal/after-judge-1440.png)|[Ledger](terminal/after-engineering-1440.png)|
+|768|[Home](terminal/before-home-768.png)|[Home](terminal/after-home-768.png)|[Tour](terminal/after-judge-768.png)|[Ledger](terminal/after-engineering-768.png)|
+|390|[Home](terminal/before-home-390.png)|[Home](terminal/after-home-390.png)|[Tour](terminal/after-judge-390.png)|[Ledger](terminal/after-engineering-390.png)|
+
+The landing illustration is schematic. Its dots have no statistical meaning. Sector photographs are stored as local WebP assets under the [Unsplash license](https://unsplash.com/license). Original IDs are the filenames in [sectors](../../../frontend/public/sectors/). Their source URL is `https://images.unsplash.com/photo-` followed by the ID without its extension. Imagery illustrates categories and does not depict the linked contracts.

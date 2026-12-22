@@ -120,6 +120,7 @@ async function bridge(request: NextRequest, context: Context) {
       ? ['next']
       : ['state', 'code', 'error']
     : ['offset', 'assessment_id', 'sort', 'status', 'limit', 'q', 'page', 'version'];
+  if (path.startsWith('assistant/sources/') && path.endsWith('/download')) fields.push('inline');
   for (const key of fields) {
     const value = request.nextUrl.searchParams.get(key);
     if (value && value.length <= (googleFlow ? 2048 : 120)) target.searchParams.set(key, value);

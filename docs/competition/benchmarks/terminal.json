@@ -1,0 +1,812 @@
+[
+  {
+    "environment": {
+      "tenders": 1000,
+      "visible_tenders": 924,
+      "users": 12,
+      "owner_saved": 120,
+      "owner_initial_notices": 200,
+      "target_chunks": 100,
+      "concurrency": 1,
+      "postgres": "17.12 (Debian 17.12-1.pgdg12+1)",
+      "seeded_db_bytes": 12116495,
+      "migration": "0020_gem_coordination",
+      "python": "3.12.16",
+      "system": "Linux",
+      "architecture": "aarch64"
+    },
+    "workloads": {
+      "catalog_listing": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 6.09,
+          "p95": 13.11,
+          "p99": 136.12
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        },
+        "runner_cpu_ms": 298.16,
+        "serial_ops_per_second": 89.517
+      },
+      "catalog_filtered": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 6.5,
+          "p95": 7.92,
+          "p99": 9.13
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        },
+        "runner_cpu_ms": 152.93,
+        "serial_ops_per_second": 148.117
+      },
+      "catalog_search": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 6.86,
+          "p95": 11.71,
+          "p99": 12.26
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        },
+        "runner_cpu_ms": 166.94,
+        "serial_ops_per_second": 131.533
+      },
+      "catalog_detail": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 3.95,
+          "p95": 5.27,
+          "p99": 5.29
+        },
+        "sql_calls": {
+          "min": 3,
+          "max": 3
+        },
+        "runner_cpu_ms": 108.39,
+        "serial_ops_per_second": 245.094
+      },
+      "catalog_overview": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 13.37,
+          "p95": 17.05,
+          "p99": 17.79
+        },
+        "sql_calls": {
+          "min": 4,
+          "max": 4
+        },
+        "runner_cpu_ms": 306.1,
+        "serial_ops_per_second": 69.878
+      },
+      "catalog_imported": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 6.69,
+          "p95": 8.93,
+          "p99": 9.52
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        },
+        "runner_cpu_ms": 148.68,
+        "serial_ops_per_second": 144.211
+      },
+      "recommendations_cold": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 29.79,
+          "p95": 42.25,
+          "p99": 114.82
+        },
+        "sql_calls": {
+          "min": 13,
+          "max": 13
+        },
+        "runner_cpu_ms": 912.55,
+        "serial_ops_per_second": 28.78
+      },
+      "recommendations_warm": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 8.05,
+          "p95": 10.44,
+          "p99": 10.99
+        },
+        "sql_calls": {
+          "min": 5,
+          "max": 5
+        },
+        "runner_cpu_ms": 235.91,
+        "serial_ops_per_second": 118.651
+      },
+      "saved_listing": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 13.94,
+          "p95": 21.75,
+          "p99": 117.35
+        },
+        "sql_calls": {
+          "min": 12,
+          "max": 12
+        },
+        "runner_cpu_ms": 497.32,
+        "serial_ops_per_second": 54.788
+      },
+      "saved_relevance": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 18.84,
+          "p95": 20.99,
+          "p99": 23.46
+        },
+        "sql_calls": {
+          "min": 12,
+          "max": 12
+        },
+        "runner_cpu_ms": 520.14,
+        "serial_ops_per_second": 52.184
+      },
+      "inbox_listing": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 3.66,
+          "p95": 5.45,
+          "p99": 8.08
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        },
+        "runner_cpu_ms": 103.22,
+        "serial_ops_per_second": 247.726
+      },
+      "inbox_unread": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 3.13,
+          "p95": 3.96,
+          "p99": 4.81
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        },
+        "runner_cpu_ms": 85.51,
+        "serial_ops_per_second": 305.692
+      },
+      "eligibility_public": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 6.84,
+          "p95": 7.82,
+          "p99": 7.9
+        },
+        "sql_calls": {
+          "min": 9,
+          "max": 9
+        },
+        "runner_cpu_ms": 180.93,
+        "serial_ops_per_second": 144.664
+      },
+      "eligibility_preview": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 7.27,
+          "p95": 17.05,
+          "p99": 19.22
+        },
+        "sql_calls": {
+          "min": 8,
+          "max": 8
+        },
+        "runner_cpu_ms": 219.49,
+        "serial_ops_per_second": 120.984
+      },
+      "preparation_preview": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 7.1,
+          "p95": 7.54,
+          "p99": 7.57
+        },
+        "sql_calls": {
+          "min": 9,
+          "max": 9
+        },
+        "runner_cpu_ms": 188.03,
+        "serial_ops_per_second": 139.618
+      },
+      "hybrid_preview": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 5.35,
+          "p95": 6.35,
+          "p99": 6.43
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        },
+        "runner_cpu_ms": 105.32,
+        "serial_ops_per_second": 183.544
+      },
+      "alerts_first_dispatch": {
+        "samples": 1,
+        "request_ms": {
+          "single_sample": 346.51
+        },
+        "sql_calls": {
+          "min": 50,
+          "max": 50
+        },
+        "runner_cpu_ms": 269.47,
+        "serial_ops_per_second": 2.886
+      },
+      "alerts_next_dispatches": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 269.93,
+          "p95": 323.58,
+          "p99": 326.94
+        },
+        "sql_calls": {
+          "min": 50,
+          "max": 51
+        },
+        "runner_cpu_ms": 6783.69,
+        "serial_ops_per_second": 3.923
+      }
+    },
+    "python_peak_rss_bytes": 166383616
+  },
+  {
+    "environment": {
+      "tenders": 10000,
+      "visible_tenders": 9231,
+      "users": 12,
+      "owner_saved": 120,
+      "owner_initial_notices": 200,
+      "target_chunks": 100,
+      "concurrency": 1,
+      "postgres": "17.12 (Debian 17.12-1.pgdg12+1)",
+      "seeded_db_bytes": 24683023,
+      "migration": "0020_gem_coordination",
+      "python": "3.12.16",
+      "system": "Linux",
+      "architecture": "aarch64"
+    },
+    "workloads": {
+      "catalog_listing": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 10.16,
+          "p95": 41.6,
+          "p99": 77.94
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        },
+        "runner_cpu_ms": 268.02,
+        "serial_ops_per_second": 72.363
+      },
+      "catalog_filtered": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 18.37,
+          "p95": 21.71,
+          "p99": 36.58
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        },
+        "runner_cpu_ms": 181.85,
+        "serial_ops_per_second": 51.296
+      },
+      "catalog_search": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 14.93,
+          "p95": 27.16,
+          "p99": 60.41
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        },
+        "runner_cpu_ms": 213.54,
+        "serial_ops_per_second": 58.492
+      },
+      "catalog_detail": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 3.8,
+          "p95": 4.39,
+          "p99": 4.43
+        },
+        "sql_calls": {
+          "min": 3,
+          "max": 3
+        },
+        "runner_cpu_ms": 102.22,
+        "serial_ops_per_second": 257.464
+      },
+      "catalog_overview": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 42.49,
+          "p95": 68.99,
+          "p99": 76.62
+        },
+        "sql_calls": {
+          "min": 4,
+          "max": 4
+        },
+        "runner_cpu_ms": 382.03,
+        "serial_ops_per_second": 22.439
+      },
+      "catalog_imported": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 22.32,
+          "p95": 28.0,
+          "p99": 35.57
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        },
+        "runner_cpu_ms": 184.76,
+        "serial_ops_per_second": 43.005
+      },
+      "recommendations_cold": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 30.42,
+          "p95": 103.8,
+          "p99": 139.98
+        },
+        "sql_calls": {
+          "min": 12,
+          "max": 12
+        },
+        "runner_cpu_ms": 973.65,
+        "serial_ops_per_second": 26.584
+      },
+      "recommendations_warm": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 6.97,
+          "p95": 9.78,
+          "p99": 10.06
+        },
+        "sql_calls": {
+          "min": 5,
+          "max": 5
+        },
+        "runner_cpu_ms": 197.78,
+        "serial_ops_per_second": 135.577
+      },
+      "saved_listing": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 12.63,
+          "p95": 14.14,
+          "p99": 14.36
+        },
+        "sql_calls": {
+          "min": 12,
+          "max": 12
+        },
+        "runner_cpu_ms": 334.82,
+        "serial_ops_per_second": 77.612
+      },
+      "saved_relevance": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 19.06,
+          "p95": 20.62,
+          "p99": 20.85
+        },
+        "sql_calls": {
+          "min": 12,
+          "max": 12
+        },
+        "runner_cpu_ms": 517.98,
+        "serial_ops_per_second": 51.973
+      },
+      "inbox_listing": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 3.68,
+          "p95": 3.89,
+          "p99": 4.1
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        },
+        "runner_cpu_ms": 95.78,
+        "serial_ops_per_second": 269.11
+      },
+      "inbox_unread": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 3.13,
+          "p95": 3.5,
+          "p99": 3.71
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        },
+        "runner_cpu_ms": 83.16,
+        "serial_ops_per_second": 313.627
+      },
+      "eligibility_public": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 7.16,
+          "p95": 9.94,
+          "p99": 10.23
+        },
+        "sql_calls": {
+          "min": 9,
+          "max": 9
+        },
+        "runner_cpu_ms": 195.48,
+        "serial_ops_per_second": 133.931
+      },
+      "eligibility_preview": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 6.76,
+          "p95": 7.39,
+          "p99": 7.56
+        },
+        "sql_calls": {
+          "min": 8,
+          "max": 8
+        },
+        "runner_cpu_ms": 179.68,
+        "serial_ops_per_second": 146.302
+      },
+      "preparation_preview": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 7.3,
+          "p95": 8.92,
+          "p99": 78.77
+        },
+        "sql_calls": {
+          "min": 9,
+          "max": 9
+        },
+        "runner_cpu_ms": 265.85,
+        "serial_ops_per_second": 102.143
+      },
+      "hybrid_preview": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 5.37,
+          "p95": 6.08,
+          "p99": 6.54
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        },
+        "runner_cpu_ms": 105.89,
+        "serial_ops_per_second": 183.07
+      },
+      "alerts_first_dispatch": {
+        "samples": 1,
+        "request_ms": {
+          "single_sample": 308.43
+        },
+        "sql_calls": {
+          "min": 49,
+          "max": 49
+        },
+        "runner_cpu_ms": 202.14,
+        "serial_ops_per_second": 3.242
+      },
+      "alerts_next_dispatches": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 301.36,
+          "p95": 356.28,
+          "p99": 418.76
+        },
+        "sql_calls": {
+          "min": 49,
+          "max": 50
+        },
+        "runner_cpu_ms": 7183.65,
+        "serial_ops_per_second": 3.418
+      }
+    },
+    "python_peak_rss_bytes": 166563840
+  },
+  {
+    "environment": {
+      "tenders": 50000,
+      "visible_tenders": 46154,
+      "users": 12,
+      "owner_saved": 120,
+      "owner_initial_notices": 200,
+      "target_chunks": 100,
+      "concurrency": 1,
+      "postgres": "17.12 (Debian 17.12-1.pgdg12+1)",
+      "seeded_db_bytes": 72786447,
+      "migration": "0020_gem_coordination",
+      "python": "3.12.16",
+      "system": "Linux",
+      "architecture": "aarch64"
+    },
+    "workloads": {
+      "catalog_listing": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 25.37,
+          "p95": 39.61,
+          "p99": 129.77
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        },
+        "runner_cpu_ms": 301.49,
+        "serial_ops_per_second": 32.741
+      },
+      "catalog_filtered": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 39.11,
+          "p95": 48.55,
+          "p99": 94.8
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        },
+        "runner_cpu_ms": 236.88,
+        "serial_ops_per_second": 23.837
+      },
+      "catalog_search": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 105.26,
+          "p95": 114.6,
+          "p99": 122.81
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        },
+        "runner_cpu_ms": 206.34,
+        "serial_ops_per_second": 10.22
+      },
+      "catalog_detail": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 4.63,
+          "p95": 5.58,
+          "p99": 6.23
+        },
+        "sql_calls": {
+          "min": 3,
+          "max": 3
+        },
+        "runner_cpu_ms": 123.53,
+        "serial_ops_per_second": 213.012
+      },
+      "catalog_overview": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 107.71,
+          "p95": 144.33,
+          "p99": 161.92
+        },
+        "sql_calls": {
+          "min": 4,
+          "max": 4
+        },
+        "runner_cpu_ms": 433.82,
+        "serial_ops_per_second": 8.924
+      },
+      "catalog_imported": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 64.76,
+          "p95": 94.28,
+          "p99": 130.42
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        },
+        "runner_cpu_ms": 258.27,
+        "serial_ops_per_second": 14.601
+      },
+      "recommendations_cold": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 71.07,
+          "p95": 179.17,
+          "p99": 661.59
+        },
+        "sql_calls": {
+          "min": 9,
+          "max": 9
+        },
+        "runner_cpu_ms": 2303.73,
+        "serial_ops_per_second": 9.815
+      },
+      "recommendations_warm": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 10.2,
+          "p95": 17.28,
+          "p99": 24.54
+        },
+        "sql_calls": {
+          "min": 5,
+          "max": 5
+        },
+        "runner_cpu_ms": 284.0,
+        "serial_ops_per_second": 94.848
+      },
+      "saved_listing": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 14.99,
+          "p95": 46.16,
+          "p99": 50.06
+        },
+        "sql_calls": {
+          "min": 12,
+          "max": 12
+        },
+        "runner_cpu_ms": 441.72,
+        "serial_ops_per_second": 56.949
+      },
+      "saved_relevance": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 28.24,
+          "p95": 98.71,
+          "p99": 130.12
+        },
+        "sql_calls": {
+          "min": 12,
+          "max": 12
+        },
+        "runner_cpu_ms": 1098.12,
+        "serial_ops_per_second": 23.949
+      },
+      "inbox_listing": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 11.52,
+          "p95": 257.53,
+          "p99": 283.0
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        },
+        "runner_cpu_ms": 1315.69,
+        "serial_ops_per_second": 19.457
+      },
+      "inbox_unread": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 6.67,
+          "p95": 24.08,
+          "p99": 25.69
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        },
+        "runner_cpu_ms": 222.01,
+        "serial_ops_per_second": 120.671
+      },
+      "eligibility_public": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 20.35,
+          "p95": 81.55,
+          "p99": 103.39
+        },
+        "sql_calls": {
+          "min": 9,
+          "max": 9
+        },
+        "runner_cpu_ms": 768.15,
+        "serial_ops_per_second": 34.099
+      },
+      "eligibility_preview": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 20.49,
+          "p95": 46.65,
+          "p99": 164.22
+        },
+        "sql_calls": {
+          "min": 8,
+          "max": 8
+        },
+        "runner_cpu_ms": 773.54,
+        "serial_ops_per_second": 33.22
+      },
+      "preparation_preview": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 26.6,
+          "p95": 154.25,
+          "p99": 719.33
+        },
+        "sql_calls": {
+          "min": 9,
+          "max": 9
+        },
+        "runner_cpu_ms": 1470.71,
+        "serial_ops_per_second": 18.094
+      },
+      "hybrid_preview": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 14.6,
+          "p95": 30.86,
+          "p99": 39.66
+        },
+        "sql_calls": {
+          "min": 2,
+          "max": 2
+        },
+        "runner_cpu_ms": 342.8,
+        "serial_ops_per_second": 58.861
+      },
+      "alerts_first_dispatch": {
+        "samples": 1,
+        "request_ms": {
+          "single_sample": 988.72
+        },
+        "sql_calls": {
+          "min": 46,
+          "max": 46
+        },
+        "runner_cpu_ms": 353.14,
+        "serial_ops_per_second": 1.011
+      },
+      "alerts_next_dispatches": {
+        "samples": 30,
+        "request_ms": {
+          "p50": 705.96,
+          "p95": 1867.98,
+          "p99": 2304.83
+        },
+        "sql_calls": {
+          "min": 46,
+          "max": 47
+        },
+        "runner_cpu_ms": 12247.37,
+        "serial_ops_per_second": 1.104
+      }
+    },
+    "python_peak_rss_bytes": 166842368
+  }
+]

@@ -5,12 +5,13 @@ it('keeps supported URL filters and omits blanks and unknown values', () => {
   expect(
     catalogParams({
       q: ' maintenance ',
+      organization: 'Power & Water',
       status: 'active',
       page: ['2', '3'],
       state: ' ',
       internal: 'private',
     }).toString(),
-  ).toBe('q=maintenance&status=active&page=2');
+  ).toBe('q=maintenance&organization=Power+%26+Water&status=active&page=2');
 });
 
 it('displays missing amounts and deadlines separately from zero and real deadlines', () => {

@@ -141,3 +141,15 @@ field-evaluate:
 	cd backend && uv run --locked python -m scripts.review_corpus compile --field
 	sh scripts/test-integration.sh -q tests/competition_evaluation.py::test_field_sample
 	python3 scripts/competition/field.py summarize
+
+.PHONY: review-scan
+review-scan: export DOCUMENT := $(DOCUMENT)
+review-scan: export PAGE := $(PAGE)
+review-scan:
+	docker build --target scan-review -t tenderpilot-scan:local backend
+	python3 scripts/competition/scan.py "$$DOCUMENT" "$$PAGE"
+
+.PHONY: source-check
+source-check:
+	sh scripts/test-integration.sh -q tests/test_gem_coordinator.py tests/test_integration.py::test_freshness_excludes_private_observations_and_partial_jobs
+	cd frontend && npm test -- src/features/tenders/freshness.test.tsx src/features/terminal/health.test.tsx

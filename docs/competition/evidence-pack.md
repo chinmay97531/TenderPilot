@@ -1,5 +1,7 @@
 # TenderPilot — Codex Evidence Pack
 
+**22 December 2026 · Codex · 9494fd0 plus local edits** · [Start here](JUDGE_START_HERE.md) · [Implementation and limits](implementation-progress.md#terminal-upgrade) · [Before and after](screenshots/README.md#local-terminal) · [Four additional trials](model-selection.md#terminal-transfer-study) · [Local measurements](performance.md#terminal-measurements) · [Reproduction](automation.md#terminal-workflows). This Markdown pack supersedes the frozen HTML and PDF for this candidate. The release and submission remain with the owner.
+
 [OpenAI Model Evaluation & Reasoning-Effort Study](model-evaluation.md) · [PDF](model-evaluation.pdf)
 
 **22 December 2026 · Codex · 8107186 plus local changes** · [Execution ledger](execution.md) · [Catalog benchmark](performance.md#catalog-and-cache-follow-up) · [Field study](evaluation/README.md#expanded-field-sample--22-december-2026--codex--8107186-plus-changes) · [Trial protocol](model-exercises.md#transfer-exercise--22-december-2026--codex--8107186-plus-changes). This is a follow-up to the published baseline. There is no submission receipt or workshop date in the repository.

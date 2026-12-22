@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
   Bell,
   Bookmark,
@@ -31,6 +31,7 @@ const destinations = [
   { href: dashboard, label: 'Dashboard', icon: LayoutDashboard },
   { href: '/tenders', label: 'Discover tenders', icon: Compass },
   { href: dashboard + '#recommended', label: 'Recommendations', icon: Sparkles },
+  { href: dashboard + '#deadlines', label: 'Upcoming deadlines', icon: ClipboardCheck },
   { href: dashboard + '#saved-tenders', label: 'Saved tenders', icon: Bookmark },
   { href: '/assistant', label: 'AI assistant', icon: Sparkles },
   { href: dashboard + '#eligibility-assessments', label: 'Eligibility', icon: ShieldCheck },
@@ -40,6 +41,49 @@ const destinations = [
   { href: '/account/onboarding', label: 'Business profile', icon: UserRound },
   { href: '/account/settings', label: 'Settings', icon: Settings },
 ];
+
+function CommandPalette({ onNavigate }: { onNavigate: (hash: string) => void }) {
+  const [term, setTerm] = useState('');
+  const matches = destinations.filter(({ label }) =>
+    label.toLowerCase().includes(term.toLowerCase().trim()),
+  );
+  return (
+    <>
+      <form action="/tenders" className="flex flex-wrap gap-2" onReset={() => setTerm('')}>
+        <input
+          aria-label="Tender title or reference"
+          placeholder="Find a tender or jump to a view"
+          name="q"
+          type="search"
+          className="control min-w-0 flex-1"
+          maxLength={180}
+          value={term}
+          onChange={(e) => setTerm(e.target.value)}
+          required
+        />
+        <button className="control">Search catalog</button>
+      </form>
+      <p className="mt-4 mb-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+        Workspace shortcuts
+      </p>
+      <nav aria-label="Workspace shortcuts" className="grid max-h-[45dvh] gap-1 overflow-auto">
+        {matches.map(({ label, href, icon: Icon }) => (
+          <Link
+            key={href}
+            href={href}
+            className="workspace-nav-link"
+            data-dialog-close
+            onNavigate={() => onNavigate(href.includes('#') ? '#' + href.split('#')[1] : '')}
+          >
+            <Icon size={16} aria-hidden />
+            {label}
+          </Link>
+        ))}
+      </nav>
+      {!matches.length && <p role="status">No shortcuts match. Press Enter to search tenders.</p>}
+    </>
+  );
+}
 
 function activeDestination(path: string, hash: string) {
   if (path.endsWith('/eligibility')) return dashboard + '#eligibility-assessments';
@@ -69,7 +113,7 @@ function Navigation({
           aria-current={active === href ? (href.includes('#') ? 'location' : 'page') : undefined}
           data-dialog-close
           onNavigate={() => onNavigate(href.includes('#') ? '#' + href.split('#')[1] : '')}
-          className={'workspace-nav-link' + (index === 8 ? ' workspace-nav-group' : '')}
+          className={'workspace-nav-link' + (index === 9 ? ' workspace-nav-group' : '')}
           title={collapsed ? label : undefined}
         >
           <Icon size={17} aria-hidden="true" />
@@ -85,6 +129,15 @@ function Navigation({
   );
 }
 
+function subscribeOnline(change: () => void) {
+  window.addEventListener('online', change);
+  window.addEventListener('offline', change);
+  return () => {
+    window.removeEventListener('online', change);
+    window.removeEventListener('offline', change);
+  };
+}
+
 export function WorkspaceChrome({
   children,
   publicHeader,
@@ -95,6 +148,11 @@ export function WorkspaceChrome({
   mayHaveSession: boolean;
 }) {
   const path = usePathname();
+  const online = useSyncExternalStore(
+    subscribeOnline,
+    () => navigator.onLine,
+    () => true,
+  );
   const eligible =
     path.startsWith('/account') || path.startsWith('/tenders') || path === '/assistant';
   const shouldVerify = eligible && (mayHaveSession || protectedPath(path));
@@ -202,17 +260,7 @@ export function WorkspaceChrome({
                   </>
                 }
               >
-                <form action="/tenders" className="flex flex-wrap gap-2">
-                  <input
-                    aria-label="Tender title or reference"
-                    name="q"
-                    type="search"
-                    className="control min-w-0 flex-1"
-                    maxLength={180}
-                    required
-                  />
-                  <button className="control">Search catalog</button>
-                </form>
+                <CommandPalette onNavigate={setHash} />
               </Dialog>
               <div className="hidden md:flex">
                 <ThemeToggle />
@@ -257,6 +305,11 @@ export function WorkspaceChrome({
           <div className="workspace-topbar glass-navigation" aria-hidden="true" />
         ) : (
           publicHeader
+        )}
+        {!online && (
+          <p role="status" className="shell my-3 rounded-lg border border-warning p-3 text-sm">
+            You’re offline. Displayed deadlines may be out of date. Reconnect before saving changes.
+          </p>
         )}
         <WorkspaceUser.Provider value={user}>{children}</WorkspaceUser.Provider>
       </div>

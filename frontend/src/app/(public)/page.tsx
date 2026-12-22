@@ -2,137 +2,158 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { Suspense } from 'react';
-import { ArrowRight, Play, ChartNoAxesCombined } from 'lucide-react';
+import {
+  ArrowUpRight,
+  Search,
+  FileText,
+  ScanText,
+  ShieldCheck,
+  Quote,
+  ListChecks,
+  Activity,
+} from 'lucide-react';
 import { demoDisabled } from '@/lib/development-auth';
-import { buttonClass } from '@/components/ui/button';
 import Image from 'next/image';
-import { MarketPanel } from '@/features/tenders/market-panel';
-import { readPulse } from '@/features/tenders/pulse';
+import { readOverview } from '@/features/tenders/catalog-api';
+import { Health } from '@/features/terminal/health';
+import { Magnetic, Waves } from '@/features/terminal/motion';
+import { Portrait } from '@/features/terminal/portrait';
+import { snapshot } from '@/features/judges/snapshot';
+import s from '@/features/terminal/terminal.module.css';
 
+const sectors = [
+  ['Infrastructure', 'construction', '1504307651254-35680f356dfd'],
+  ['Healthcare', 'medical', '1519494026892-80bbd2d6fd0d'],
+  ['Technology', 'computer', '1558494949-ef010cbdcc31'],
+  ['Agriculture', 'agriculture', '1500382017468-9049fed747ef'],
+  ['Manufacturing', 'machinery', '1581091226825-a6a2a5aee158'],
+  ['Defence', 'defence', '1508614589041-895b88991e3e'],
+  ['Energy', 'solar', '1509391366360-2e959784a276'],
+  ['Education', 'school', '1481627834876-b7833e8f5570'],
+];
 const steps = [
-  ['Discover', 'Search by buyer, location or deadline. Save a tender to track it.', '/tenders'],
-  [
-    'Understand',
-    'Ask AI about eligibility and required documents. Check citations against the original notice.',
-    '/assistant',
-  ],
-  [
-    'Apply',
-    'Prepare your checklist here. Submit your bid on the official procurement portal.',
-    '/about#resources',
-  ],
-];
-const questions = [
-  [
-    'Which sources are supported?',
-    'The public catalog includes Government e Marketplace (GeM) notices. Check the issuer’s listing for the latest changes and deadlines.',
-  ],
-  [
-    'Can I bid for the first time?',
-    'Each buyer sets its own rules. Check the experience, turnover and exemption clauses before you decide.',
-  ],
-  [
-    'Can AI confirm eligibility?',
-    'AI can explain clauses and highlight gaps. The buyer makes the final eligibility decision.',
-  ],
-  [
-    'Where do I submit my bid?',
-    'Open the official source from the tender page. TenderPilot is independent and does not submit bids or represent a government agency.',
-  ],
-];
-async function Preview() {
-  return <MarketPanel pulse={await readPulse()} />;
-}
-function Explore() {
-  return (
-    <Link className={buttonClass('primary', 'min-h-12 px-6')} href="/tenders">
-      Explore Tenders <ArrowRight size={17} aria-hidden />
-    </Link>
-  );
+  [FileText, 'Read the notice', 'Open a tender and inspect its original terms.'],
+  [ScanText, 'Extract terms', 'Find deposits, deadlines and mandatory proof.'],
+  [ShieldCheck, 'Check fit', 'Compare your profile and flag unknowns.'],
+  [Quote, 'Verify clauses', 'Follow each citation to its source page.'],
+  [ListChecks, 'Prepare a bid', 'Track documents and revised conditions.'],
+] as const;
+async function Overview() {
+  return <Health data={await readOverview().catch(() => undefined)} />;
 }
 export default async function Home() {
   if (!demoDisabled()) redirect('/development');
   const jar = await cookies();
   if (jar.has('tp_access') || jar.has('tp_refresh')) redirect('/account/continue');
+  const run = snapshot.dispatch[2];
   return (
-    <>
-      <main id="main-content" className="landing mesh">
-        <div className="shell">
-          <section className="hero">
-            <h1 className="mx-auto max-w-[24ch]! max-sm:text-[min(9vw,2.6rem)]!">
-              Find tenders. Check eligibility. <span>Prepare your bid.</span>
+    <main id="main-content" className={s.main}>
+      <section id="product" className={s.hero}>
+        <Waves />
+        <div className={s.wrap}>
+          <div className={s.copy}>
+            <div className={s.kicker}>
+              <Activity size={17} aria-hidden />
+              Procurement intelligence · India
+            </div>
+            <h1>
+              From Opportunity <span>to Bid Readiness.</span>
             </h1>
-            <p>Check the clauses that matter before you bid on Indian government tenders.</p>
-            <div className="flex flex-wrap justify-center gap-3">
-              <Explore />
-              <Link className={buttonClass('glass', 'min-h-12')} href="/demo">
-                <Play size={16} aria-hidden /> Try Live Demo
+            <p>
+              Discover government tenders, understand complex requirements and prepare your next bid
+              with evidence-grounded AI.
+            </p>
+            <div className={s.actions}>
+              <Magnetic>Experience TenderPilot</Magnetic>
+              <Link href="/tenders" className={s.secondary} prefetch={false}>
+                <Search size={17} aria-hidden />
+                Explore Tenders
               </Link>
             </div>
-          </section>
-          <section className="preview-frame">
-            <header>
-              <h2>
-                <ChartNoAxesCombined size={19} aria-hidden /> Procurement overview
-              </h2>
-              <Link className="text-sm text-primary" href="/account/dashboard">
-                My workspace <ArrowRight size={15} aria-hidden />
-              </Link>
-            </header>
-            <Suspense
-              fallback={
-                <div className="skeleton min-h-96" role="status">
-                  <span className="sr-only">Loading catalog</span>
-                </div>
-              }
-            >
-              <Preview />
-            </Suspense>
-          </section>
-          <section id="how-it-works" className="landing-section">
-            <h2>How it works</h2>
-            <ol className="grid gap-4 md:grid-cols-3">
-              {steps.map(([title, copy, href], i) => (
-                <li key={title} className="glass interactive p-6">
-                  <Link href={href}>
-                    <span className="text-sm text-primary">0{i + 1}</span>
-                    <h3 className="my-3 flex items-center justify-between text-xl font-semibold">
-                      {title}
-                      <ArrowRight size={18} />
-                    </h3>
-                    <p>{copy}</p>
-                  </Link>
-                </li>
-              ))}
-            </ol>
-          </section>
-          <section className="landing-section max-w-3xl">
-            <h2>Common questions</h2>
-            {questions.map(([title, copy]) => (
-              <details className="border-b border-border py-4" key={title}>
-                <summary className="cursor-pointer font-medium">{title}</summary>
-                <p className="pt-3">{copy}</p>
-              </details>
-            ))}
-          </section>
-          <section className="landing-section text-center">
-            <h2>Find your next tender</h2>
-            <Explore />
-          </section>
+            <small>90-second walkthrough · No sign-in required</small>
+          </div>
+          <Portrait />
         </div>
-      </main>
-      <footer className="shell flex flex-wrap items-center justify-between gap-4 py-10 text-sm">
-        <Image
-          src="/brand/tenderpilot-india.png"
-          alt="TenderPilot India"
-          width={144}
-          height={144}
-          className="rounded-xl"
-        />
-        <p className="text-muted-foreground">Independent platform · No government affiliation</p>
-        <Link href="/about">About TenderPilot</Link>
-        <Link href="/sign-in">Sign in</Link>
-      </footer>
-    </>
+      </section>
+      <div className={s.wrap}>
+        <Suspense fallback={<Health pending />}>
+          <Overview />
+        </Suspense>
+        <section id="how-it-works" className={s.block}>
+          <div className={s.sectionTitle}>
+            <h2>How it works</h2>
+            <Link href="/demo">
+              Try Live Demo <ArrowUpRight size={16} aria-hidden />
+            </Link>
+          </div>
+          <ol className={s.steps}>
+            {steps.map(([Icon, title, copy], i) => (
+              <li key={title}>
+                <Icon aria-hidden />
+                <small>0{i + 1}</small>
+                <h3>{title}</h3>
+                <p>{copy}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+        <section className={s.block}>
+          <div className={s.sectionTitle}>
+            <h2>Explore by sector</h2>
+            <Link href="/tenders" prefetch={false}>
+              All notices <ArrowUpRight size={16} aria-hidden />
+            </Link>
+          </div>
+          <div className={s.gallery}>
+            {sectors.map(([sector, q, image]) => (
+              <Link
+                href={'/tenders?q=' + q}
+                prefetch={false}
+                title={'Search for ' + q}
+                key={sector}
+              >
+                <Image alt="" src={'/sectors/' + image + '.webp'} fill unoptimized />
+                <span>{sector}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+        <section className={s.block}>
+          <div className={s.sectionTitle}>
+            <h2>Engineering evidence</h2>
+            <Link href="/engineering">
+              View ledger <ArrowUpRight size={16} aria-hidden />
+            </Link>
+          </div>
+          <div className={s.proof}>
+            <p>
+              <strong>
+                {run.before.p95} → {run.after.p95} ms
+              </strong>
+              Dispatch P95 · 50,000 test notices
+            </p>
+            <p>
+              <strong>{snapshot.pilot.documents} PDFs</strong>
+              {snapshot.pilot.scans} need OCR · Labels pending review
+            </p>
+            <p>
+              <strong>{snapshot.runs.length} Codex runs</strong>13 checks passed per run ·{' '}
+              {snapshot.date}
+            </p>
+          </div>
+        </section>
+        <section className={s.end}>
+          <h2>Review an IIT Kanpur tender</h2>
+          <p>Check a sample bidder against a real, closed notice.</p>
+          <Magnetic>Launch interactive demo</Magnetic>
+        </section>
+        <footer className={s.footer}>
+          <span>Independent platform · No government affiliation</span>
+          <Link href="/about">About TenderPilot</Link>
+          <Link href="/about#resources">Resources</Link>
+          <Link href="/account/dashboard">My workspace</Link>
+        </footer>
+      </div>
+    </main>
   );
 }

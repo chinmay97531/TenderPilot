@@ -154,3 +154,66 @@ it('distinguishes an exhausted provider quota from an application request limit'
   });
   await expect(streamAnswer(response, vi.fn())).rejects.toThrow('AI provider quota');
 });
+
+it('searches a published version, keeps real page numbers and restores the cited text', async () => {
+  const { PublishedPage } = await import('./published-page');
+  const path = 'assistant/sources/' + tender + '/' + document + '/' + version;
+  const fetch = vi.fn(async (url: string) => {
+    const search = url.includes('&q=');
+    return Response.json({
+      total: search ? 1 : 4,
+      download_available: false,
+      items: [
+        {
+          page_number: search ? 4 : 2,
+          method: 'native',
+          normalized_text: search ? 'Clause 4 (GST)' : 'INR 1200 deposit',
+        },
+      ],
+    });
+  });
+  vi.stubGlobal('fetch', fetch);
+  render(<PublishedPage path={path} page={2} passage="INR 1200" />);
+  const user = userEvent.setup();
+  expect((await screen.findByText('INR 1200')).tagName).toBe('MARK');
+  await user.type(screen.getByRole('searchbox'), '(GST)');
+  await user.click(screen.getByText('Find'));
+  expect(await screen.findByText('Page 4 · Match 1 of 1')).toBeVisible();
+  expect(screen.getByText('(GST)').tagName).toBe('MARK');
+  expect(screen.getByRole('button', { name: 'Next match' })).toBeDisabled();
+  expect(fetch.mock.calls[1][0]).toBe('/api/workspace/' + path + '?page=1&q=(GST)');
+  await user.click(screen.getByText('Return to page 2'));
+  expect(await screen.findByText('Page 2 of 4')).toBeVisible();
+});
+
+it('requires an explicit PDF preview and rejects untrusted destinations', async () => {
+  const { PublishedPage } = await import('./published-page');
+  const path = 'assistant/sources/' + tender + '/' + document + '/' + version;
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(
+      Response.json({
+        total: 2,
+        download_available: true,
+        items: [{ page_number: 2, method: 'native', normalized_text: 'Clause 2' }],
+      }),
+    )
+    .mockResolvedValueOnce(Response.json({ url: 'https://example.test/source.pdf' }))
+    .mockResolvedValueOnce(
+      Response.json({
+        url: 'https://example.s3.us-east-2.amazonaws.com/file.pdf?response-content-disposition=inline%3B',
+      }),
+    );
+  vi.stubGlobal('fetch', fetch);
+  render(<PublishedPage path={path} page={2} passage="Missing phrase" />);
+  const user = userEvent.setup();
+  expect(await screen.findByText(/Exact highlight unavailable/)).toBeVisible();
+  expect(fetch).toHaveBeenCalledTimes(1);
+  await user.click(screen.getByText('View PDF'));
+  expect(await screen.findByRole('alert')).toHaveTextContent('temporarily unavailable');
+  expect(screen.queryByTitle('Original tender PDF')).toBeNull();
+  await user.click(screen.getByText('View PDF'));
+  const frame = await screen.findByTitle('Original tender PDF');
+  expect(frame).toHaveAttribute('referrerPolicy', 'no-referrer');
+  expect(frame.getAttribute('src')).toMatch(/#page=2$/);
+});

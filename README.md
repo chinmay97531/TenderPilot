@@ -12,13 +12,13 @@ TenderPilot helps Indian suppliers search public tenders, check requirements aga
 
 [OpenAI Model Evaluation & Reasoning-Effort Study](docs/competition/model-evaluation.md) · [PDF](docs/competition/model-evaluation.pdf)
 
-[Local judge dashboard](http://127.0.0.1:3000/judges) · [Real tender review](http://127.0.0.1:3000/real) · [Execution ledger](docs/competition/execution.md) · [50-PDF evaluation](docs/competition/evaluation/README.md#expanded-field-sample--22-december-2026--codex--8107186-plus-changes)
+[90-second local judge tour](http://127.0.0.1:3000/judge) · [Engineering explorer](http://127.0.0.1:3000/engineering) · [Local judge dashboard](http://127.0.0.1:3000/judges) · [Real tender review](http://127.0.0.1:3000/real) · [Execution ledger](docs/competition/execution.md) · [50-PDF evaluation](docs/competition/evaluation/README.md#expanded-field-sample--22-december-2026--codex--8107186-plus-changes)
 
 ## For competition judges
 
 1. Install Node.js 24, then run `cd frontend && npm ci` from this checkout.
 2. Start the frontend with `npm run dev -- --hostname 127.0.0.1`.
-3. Open [the dashboard](http://127.0.0.1:3000/judges). Compare the first-time bidder with an MSME, trace the July deadline extension and download a PDF. These local routes need no backend, login or API key.
+3. Open [the guided tour](http://127.0.0.1:3000/judge). Compare the first-time bidder with an MSME, trace the July deadline extension and download a PDF. These local routes need no backend, login or API key.
 
 The two archived IIT Kanpur tenders use selected conditions and illustrative profiles. The separate [sample demo](http://127.0.0.1:3000/demo) uses fictional data, scripted questions and [precomputed assessments](backend/scripts/export_demo.py). Hosted and local versions may differ.
 
@@ -32,6 +32,10 @@ In the sample demo, choose **First-time bidder**, open **Water pump kits**, ask 
 - Track saved searches, alerts and preparation tasks. Review changes after an amendment while keeping completed work.
 
 ## Product screenshots
+
+[New terminal and walkthrough](docs/competition/screenshots/README.md#local-terminal) · [Local release checks](docs/competition/implementation-progress.md#terminal-upgrade)
+
+![Local home with the backend intentionally disconnected](docs/competition/screenshots/terminal/after-home-1440.png)
 
 Fictional bidder walkthrough
 
@@ -50,6 +54,8 @@ The Next.js and TypeScript frontend calls a FastAPI modular monolith. PostgreSQL
 [Architecture diagrams](docs/competition/architecture.md) · [Design decisions](docs/decisions/) · [Deployment](docs/architecture/production-deployment.md)
 
 ## Engineering results
+
+**22 December 2026 · Codex · local candidate based on 9494fd0.** The new `/judge` and `/engineering` pages run without an account or API. The catalog requires a backend. The [source check](docs/competition/automation.md#terminal-workflows) exercises delayed and failed imports. A working tour does not establish live GeM freshness. [Model experiments](docs/competition/model-selection.md#terminal-transfer-study) · [Performance](docs/competition/performance.md#terminal-measurements) · [Optional local OCR](docs/competition/evaluation/README.md#scan-review)
 
 **22 December 2026 · Codex · 8107186 plus local changes.** [Field study](docs/competition/evaluation/field-study.json) inspected 50 PDFs. The offline assistant ran 203 provisional questions on 26 text-bearing files. It reproduced 448 cited passages, but only 59 draft excerpts appeared in the top five. All answers still need independent review. Twenty-four files need OCR. The [catalog benchmark](docs/competition/performance.md#catalog-and-cache-follow-up) found 42.9% fewer SQL calls per overview and mixed P95 latency.
 

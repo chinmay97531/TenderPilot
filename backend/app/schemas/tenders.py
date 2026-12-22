@@ -21,6 +21,7 @@ class TenderFilters(BaseModel):
     reference: str | None = Field(default=None, max_length=180)
     state: str | None = Field(default=None, max_length=120)
     city: str | None = Field(default=None, max_length=120)
+    organization: str | None = Field(default=None, max_length=240)
     ministry: str | None = Field(default=None, max_length=240)
     tender_type: TenderType | None = None
     is_boq: bool | None = None
@@ -137,6 +138,9 @@ class SourceFreshness(BaseModel):
     source: str
     total: int
     active: int
+    documented_notices: int
+    stale_after_hours: int
+    repeated_failures: bool
     oldest_observation: datetime | None
     latest_observation: datetime | None
     latest_public_sync: datetime | None

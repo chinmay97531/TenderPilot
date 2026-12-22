@@ -29,6 +29,7 @@ from app.integrations.tenders.gem import (
     parse_snapshot,
 )
 from app.services.gem_documents import enqueue, supported
+from app.services.source_ingestion import check_source_alert
 
 
 @dataclass(frozen=True)
@@ -188,6 +189,7 @@ async def ingest_gem_snapshot(settings: Settings, path: Path) -> IngestionResult
                     failed_job.status = "failed"
                     failed_job.finished_at = datetime.now(UTC)
                     failed_job.error_code = type(exc).__name__
+                    await check_source_alert(session, failed_job)
             raise
         return IngestionResult(job_id, job.records_seen, job.records_changed)
     finally:

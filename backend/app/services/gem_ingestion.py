@@ -23,6 +23,17 @@ from app.services.gem_budget import locked_state, reserve
 from app.services.source_ingestion import ConnectorCheckpoint, connector_pages, ingest
 
 LOCK = "hashtext('tenderpilot:gem-bounded-ingestion')"
+TRANSIENT = {
+    "connect_timeout",
+    "read_timeout",
+    "write_timeout",
+    "pool_timeout",
+    "timeout",
+    "network",
+    "dns_error",
+    "unavailable",
+    "rate_limited",
+}
 
 
 class GemRunOptions(BaseModel):
@@ -166,13 +177,36 @@ async def record_pause(engine: AsyncEngine, report: GemReport) -> None:
     deadline = report.retry_not_before
     if report.error == "rate_limited" and deadline is None:
         deadline = datetime.now(UTC) + timedelta(seconds=60)
-    if restricted or deadline:
+    transient = report.error in TRANSIENT and report.run_id is not None
+    if restricted or deadline or transient:
         async with AsyncSession(engine) as session, session.begin():
+            if transient:
+                # One normal retry on a later invocation, then shared exponential
+                # cooldown. Do not sleep inside a serverless request or replay a POST.
+                previous = await session.scalars(
+                    select(IngestionJob.error_code)
+                    .where(
+                        IngestionJob.source_key == GEM.code,
+                        IngestionJob.id != report.run_id,
+                        IngestionJob.status != "running",
+                        IngestionJob.connector_checkpoint.is_not(None),
+                    )
+                    .order_by(IngestionJob.created_at.desc(), IngestionJob.id.desc())
+                    .limit(6)
+                )
+                for index, code in enumerate(previous):
+                    if code not in TRANSIENT:
+                        break
+                    cooldown = datetime.now(UTC) + timedelta(seconds=min(900, 30 * 2**index))
+                    deadline = max(deadline or cooldown, cooldown)
+            if not restricted and not deadline:
+                return
             state = await locked_state(session)
             if restricted:
                 state.pause_code = report.error
             if deadline:
                 state.next_request_at = max(state.next_request_at or deadline, deadline)
+                report.retry_not_before = state.next_request_at
 
 
 async def run_gem(

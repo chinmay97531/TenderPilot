@@ -1,0 +1,44 @@
+[
+  {
+    "path": "/",
+    "engine": "160.0.8195.19",
+    "version": "13.9.1",
+    "time": "2026-12-22T14:48:30.806Z",
+    "form": "mobile",
+    "throttling": "simulate",
+    "perf": 0.99,
+    "accessibility": 1,
+    "lcpMs": 1369,
+    "cls": 0,
+    "blockingMs": 66.5,
+    "review": []
+  },
+  {
+    "path": "/judge",
+    "engine": "160.0.8195.19",
+    "version": "13.9.1",
+    "time": "2026-12-22T14:48:37.724Z",
+    "form": "mobile",
+    "throttling": "simulate",
+    "perf": 1,
+    "accessibility": 1,
+    "lcpMs": 1221.1131,
+    "cls": 0.0003780861943487416,
+    "blockingMs": 47.5,
+    "review": []
+  },
+  {
+    "path": "/engineering",
+    "engine": "160.0.8195.19",
+    "version": "13.9.1",
+    "time": "2026-12-22T14:48:42.812Z",
+    "form": "mobile",
+    "throttling": "simulate",
+    "perf": 1,
+    "accessibility": 1,
+    "lcpMs": 1209.0706,
+    "cls": 0,
+    "blockingMs": 12.5,
+    "review": []
+  }
+]

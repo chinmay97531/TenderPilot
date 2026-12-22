@@ -66,6 +66,7 @@ async def coordinate(
                 head = await latest(session, head_stream)
                 previous = await latest(session, "active-backfill")
 
+            invalid_records = 0
             if head is None or head.status != "succeeded":
                 scan = await run_gem(
                     settings,
@@ -80,8 +81,10 @@ async def coordinate(
                 if scan.status != "succeeded":
                     return {"status": scan.status, "error": scan.error}
                 head_next = scan.next_page
+                invalid_records = scan.invalid_records
             else:
                 head_next = ConnectorCheckpoint.model_validate(head.connector_checkpoint).next_page
+                invalid_records = head.records_failed
 
             cursor = (
                 ConnectorCheckpoint.model_validate(previous.connector_checkpoint).next_page
@@ -103,6 +106,7 @@ async def coordinate(
                 if scan.status != "succeeded":
                     return {"status": scan.status, "error": scan.error}
                 cursor = scan.next_page
+                invalid_records += scan.invalid_records
 
             cap = min(
                 settings.gem_document_limit,
@@ -125,6 +129,14 @@ async def coordinate(
                 progress = GeMProgress.model_validate(state.coordination)
                 progress.last_coordinated = now
                 state.coordination = progress.model_dump(mode="json")
+            if invalid_records:
+                return {
+                    "status": "partial",
+                    "error": "invalid_records",
+                    "invalid_records": invalid_records,
+                    "backfill_next_page": cursor,
+                    **plan,
+                }
             return {"status": "succeeded", "backfill_next_page": cursor, **plan}
     finally:
         await engine.dispose()

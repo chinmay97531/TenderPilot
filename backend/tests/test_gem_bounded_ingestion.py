@@ -363,3 +363,53 @@ async def test_database_failure_rolls_back_page_and_checkpoint(gem_settings, mon
     resumed = await run_gem(gem_settings, mock_connector(api), GemRunOptions(resume=failed.run_id))
     assert resumed.inserted == 2 and resumed.duplicates == 0
     assert resumed.last_successful_page == 2 and resumed.next_page is None
+
+
+@pytest.mark.parametrize(
+    "failure,code",
+    [
+        (httpx.ConnectTimeout, "connect_timeout"),
+        (httpx.ReadTimeout, "read_timeout"),
+        (httpx.PoolTimeout, "pool_timeout"),
+        (httpx.WriteTimeout, "write_timeout"),
+        (httpx.ConnectError, "network"),
+    ],
+)
+async def test_listing_session_timeout_is_specific_and_sanitized(failure, code):
+    from app.core.config import Settings
+    from app.integrations.tenders.gem_http import ProbeError
+
+    calls = []
+
+    def fail(request):
+        calls.append(request.url.path)
+        assert request.extensions["timeout"]["connect"] == 15
+        raise failure("sensitive upstream response", request=request)
+
+    connector = GemConnector(transport=httpx.MockTransport(fail))
+    with pytest.raises(ProbeError) as caught:
+        async with connector:
+            pytest.fail("Session initialization should have failed")
+    assert caught.value.code == code
+    assert "sensitive" not in str(caught.value)
+    assert calls == ["/all-bids"]
+    cfg = Settings(_env_file=None, gem_connect_timeout_seconds=20)
+    assert GemConnector(settings=cfg).timeout.connect == 20
+    assert GemConnector(settings=cfg, connect_timeout=3).timeout.connect == 3
+
+
+def test_tls_and_dns_errors_survive_http_wrapping():
+    import socket
+    import ssl
+
+    from app.integrations.tenders.gem_http import transport_error_code
+
+    for cause, code in [
+        (ssl.SSLCertVerificationError(), "tls_certificate_error"),
+        (ssl.SSLError(), "tls_error"),
+        (socket.gaierror(), "dns_error"),
+    ]:
+        outer = httpx.ConnectError("network")
+        outer.__cause__ = OSError()
+        outer.__cause__.__cause__ = cause
+        assert transport_error_code(outer) == code

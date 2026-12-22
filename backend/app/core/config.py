@@ -149,6 +149,7 @@ class Settings(BaseSettings):
     fetch_data: bool = False
     gem_live_authorized: bool = False
     gem_snapshot_path: Path | None = None
+    gem_connect_timeout_seconds: int = Field(15, ge=1, le=30)
     gem_sync_interval_seconds: int = Field(0, ge=0)
     gem_max_documents_per_batch: int = Field(1000, ge=1, le=1000)
     gem_max_batch_bytes: int = Field(200 * 1024 * 1024, gt=0)

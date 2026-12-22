@@ -80,3 +80,45 @@ it('does not request listing diagnostics for ordinary accounts', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('Administrator access is required');
   expect(request).not.toHaveBeenCalled();
 });
+
+it('stops automatic batches and reports listing and indexing failures separately', async () => {
+  vi.mocked(accountRequest).mockResolvedValue({ role: 'admin' });
+  const partial = {
+    status: 'partial',
+    stop_reason: 'listing_failed',
+    listing_error: 'connect_timeout',
+    index_error: 'embedding_rate_limit',
+    acquired: 1,
+  };
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ pending_downloads: 3 }))
+    .mockResolvedValueOnce(Response.json(partial))
+    .mockResolvedValueOnce(
+      Response.json({
+        pending_downloads: 2,
+        last_run: partial,
+        listing_history: [
+          {
+            created_at: date,
+            finished_at: date,
+            status: 'failed',
+            records_seen: 0,
+            records_failed: 0,
+            error_code: 'connect_timeout',
+          },
+        ],
+      }),
+    );
+  vi.stubGlobal('fetch', request);
+  render(<IngestionAdmin />);
+  await screen.findByText('Pending downloads');
+  await userEvent.click(screen.getByRole('button', { name: /Run until drained/ }));
+  const notice = await screen.findByRole('status');
+  expect(notice).toHaveTextContent(/GeM connection timed out/);
+  expect(notice).toHaveTextContent(/Gemini embedding quota/);
+  expect(screen.queryByText(/cycle completed/)).not.toBeInTheDocument();
+  expect(request).toHaveBeenCalledTimes(3);
+  await userEvent.click(screen.getByText('Recent GeM listing jobs'));
+  expect(screen.getByText(/connect_timeout/)).toBeVisible();
+});

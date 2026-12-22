@@ -588,3 +588,46 @@ async def test_lease_blocks_duplicate_invocations(isolated_settings):
         async with AsyncSession(engine) as session, session.begin():
             await session.execute(delete(DocumentAcquisitionState))
         await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_partial_listing_and_quota_do_not_hide_each_other_or_skip_alerts():
+    from app.retrieval.provider import EmbeddingError
+
+    settings = serverless_settings(
+        fetch_data=True,
+        gem_live_authorized=True,
+        gem_approved_requests_per_day=50,
+        gem_approved_documents_per_batch=8,
+        gem_approved_request_delay_seconds=5,
+        rag_enabled=True,
+        rag_provider="mock",
+    )
+    index = AsyncMock(side_effect=[True, EmbeddingError("embedding_rate_limit", retryable=True)])
+    with (
+        patch(
+            "app.services.serverless_ingestion.async_sessionmaker",
+            return_value=_sessionmaker_stub(),
+        ),
+        patch(
+            "app.services.serverless_ingestion.acquire_lease",
+            new=AsyncMock(return_value=GeMProgress()),
+        ),
+        patch("app.services.serverless_ingestion.release_lease", new=AsyncMock()) as release,
+        patch("app.services.serverless_ingestion.queue_counts", new=AsyncMock(return_value={})),
+        patch(
+            "app.services.serverless_ingestion.coordinate",
+            new=AsyncMock(return_value={"status": "failed", "error": "connect_timeout"}),
+        ),
+        patch("app.services.serverless_ingestion.process_one", new=AsyncMock(return_value=False)),
+        patch("app.services.serverless_ingestion.process_index", new=index),
+        patch("app.alerts.service.dispatch_alerts", new=AsyncMock(return_value={})) as alerts,
+        patch("app.accounts.avatars.available", return_value=False),
+    ):
+        result = await run_cycle(settings, engine=MagicMock())
+    assert result["status"] == "partial" and result["stop_reason"] == "listing_failed"
+    assert result["listing_error"] == "connect_timeout"
+    assert result["index_error"] == "embedding_rate_limit" and result["indexed"] == 1
+    assert index.await_count == 2
+    assert release.await_args.kwargs["summary"] == result
+    alerts.assert_awaited_once()

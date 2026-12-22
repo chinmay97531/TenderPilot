@@ -35,6 +35,8 @@ process environment taking precedence. Keep the examples credential-free.
 | `CRON_SECRET` | `openssl rand -hex 32` (or longer). Required for serverless production; Vercel Cron sends `Authorization: Bearer …` |
 | `DATABASE_POOL_MODE` | `null` on Vercel Functions; `queue` for long-lived API containers |
 | `SERVERLESS_INGESTION_DOCUMENT_LIMIT`, `SERVERLESS_INGESTION_TIME_BUDGET_SECONDS` | Defaults 8 and 240. Cap documents per invocation and stop before the platform duration limit |
+| `GEM_CONNECT_TIMEOUT_SECONDS` | Connection deadline in seconds, default 15, range 1–30. PDF transfers also respect the overall document deadline |
+| `GEMINI_REQUESTS_PER_MINUTE`, `GEMINI_QUOTA_PAUSE_SECONDS` | Shared per-key ceiling (default 15) and fallback pause (default 86400 seconds) when Google provides no usable retry hint |
 | `GEM_SYNC_INTERVAL_SECONDS` | Zero disables Celery listing scheduling. Serverless coordination still runs when live GeM is approved and the cron/admin cycle executes |
 | `GEMINI_API_KEY` | Server-only key for Gemini generation and embeddings |
 | `ASSISTANT_ENABLED`, `RAG_ENABLED` | Both true for Gemini-backed assistant and indexing |
@@ -97,6 +99,16 @@ When the API project root is `backend/` and `INGESTION_EXECUTION_MODE=serverless
 3. Do **not** run Celery worker or Beat. The cron (and admin `POST /api/v1/admin/ingestion/run`) execute a bounded cycle: coordinate/snapshot → acquire ≤8 documents → extract/index/analyze while time remains → alerts/avatars if ≥20 s remain. Internal budget defaults to 240 s under the 300 s function ceiling.
 4. Keep `FETCH_DATA=false` and `GEM_LIVE_AUTHORIZED=false` until live GeM is approved. Stored-document extract/index still runs when queued work exists.
 5. Limitations on Hobby: cron is daily only (no 15–30 s polling), alerts/avatar cleanup share that cadence, `/tmp` is the only writable workspace, and large PDFs may exhaust memory/time and resume via existing leases on the next run.
+
+## Diagnosing GeM connectivity
+
+Read the authenticated `/admin/ingestion` page. Expand **Recent GeM listing jobs**. A failed listing with zero records seen and no pending downloads points to discovery. Empty queues alone do not establish a successful download. The public catalog can lag a successful private import. An HTTP 200 for a batch acknowledges the request. Check the result body for `status: partial`, `listing_error` and `index_error` before retrying. Existing records with `timeout` cannot be classified retrospectively.
+
+1. Release the same reviewed backend and frontend revision. Keep the backend's existing region for the first comparison. The 15-second default requires no new secret, database migration, change to the 300-second function limit or cron edit. The frontend only needs the new admin UI build. Check the next authorized cycle before changing regions.
+2. For repeated `connect_timeout`, compare the same build on an approved India-based runner using isolated staging PostgreSQL and Valkey, no production credentials, no AI and no overlapping schedules. With source permission and remaining shared allowance, run `uv run --locked python -m app.modules.ingest_gem --live-approved --dry-run --max-pages 1 --max-records 10` from `backend`. The command reserves real requests and can persist cooldowns in staging. Account for those requests across all environments. Never run a second scheduler against the same source. Stop on an access restriction or provider-directed pause.
+3. For an isolated Vercel backend project, select **Settings → Functions → Function Regions → Mumbai** (`bom1`) before a new deployment. See [Vercel region configuration](https://vercel.com/docs/functions/configuring-functions/region) and [region identifiers](https://vercel.com/docs/regions). Use a staging admin cycle with isolated data, approved budgets and no downstream paid work. Compare listing records seen, timings and API/database latency with the previous region. A regional move affects the entire FastAPI function. If there is no improvement, retain the original region and ask the source operator about supported access. Do not change TLS verification or bypass access controls.
+4. A `read_timeout` is a stalled response. For `dns_error` check name resolution. For `tls_certificate_error` or `tls_error` inspect the certificate chain or TLS negotiation. A `connect_timeout` alone cannot distinguish a slow handshake from a network routing problem.
+5. Check Gemini separately. The worker checks the shared Valkey budget before claiming another job. A quota refusal leaves the job queued without spending its retry allowance. The batch stops indexing and retains the retry deadline. A later eligible cycle resumes. The provider pause uses the longer valid retry signal from the header and body within the 60-second to 24-hour bounds. Set the per-minute ceiling according to the approved quota. A historical rate-limit count can remain after the shared pause expires. Avoid repeatedly starting batches to clear it.
 
 ## S3 storage and publication
 

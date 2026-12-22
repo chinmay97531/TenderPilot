@@ -83,6 +83,8 @@ Run `make lint typecheck test` for local checks. Run `make test-integration` aga
 
 Eligibility is advisory. Verify each requirement against the issuing authority’s documents. AI suggestions require review. Synthetic evaluations do not establish real-tender accuracy or live provider performance.
 
+GeM connections default to 15 seconds (`GEM_CONNECT_TIMEOUT_SECONDS`, range 1–30). The admin page distinguishes listing failures from downloads and Gemini quota pauses. See [regional checks and retry handling](docs/architecture/production-deployment.md#diagnosing-gem-connectivity).
+
 Keep `FETCH_DATA` and `GEM_LIVE_AUTHORIZED` disabled without permission. Check [ingestion status](docs/competition/freshness.md) before claiming daily coverage. Live GeM access, production email and commercial rights require owner review. No repository-wide license has been established.
 
 ## Author

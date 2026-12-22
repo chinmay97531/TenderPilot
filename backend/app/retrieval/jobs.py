@@ -8,6 +8,7 @@ from sqlalchemy import delete, exists, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.ai.gemini_quota import embedding_block
 from app.core.config import Settings
 from app.db.models.document import DocumentPage, DocumentVersion
 from app.db.models.retrieval import ChunkEmbedding, DocumentChunk, IndexJob
@@ -225,8 +226,14 @@ async def process_index(
     sessions: async_sessionmaker[AsyncSession],
     settings: Settings,
     provider: Embeddings | None = None,
+    *,
+    report_errors: bool = False,
 ) -> bool:
     if not settings.rag_enabled or (provider is None and not settings.embedding_available):
+        return False
+    if provider is None and (blocked := await embedding_block(settings)):
+        if report_errors:
+            raise EmbeddingError(blocked, retryable=True)
         return False
     async with sessions.begin() as session:
         claim = await claim_one(session, settings)
@@ -259,4 +266,7 @@ async def process_index(
                         seconds=settings.gemini_quota_pause_seconds
                     )
                 job.available_at = max(backoff, resume or backoff)
+        # Surface the failure only after the retry and claim release have committed.
+        if report_errors:
+            raise
     return True

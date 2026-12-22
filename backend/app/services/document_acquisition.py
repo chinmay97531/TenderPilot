@@ -15,7 +15,12 @@ from app.core.config import Settings
 from app.db.models.document import DocumentAcquisitionState, DocumentVersion
 from app.db.models.tender import Tender, TenderDocument, TenderSource
 from app.db.session import create_database_engine
-from app.integrations.tenders.gem_http import ProbeError, check_status, mime_type
+from app.integrations.tenders.gem_http import (
+    ProbeError,
+    check_status,
+    mime_type,
+    transport_error_code,
+)
 from app.services.document_storage import (
     PDF_MIME,
     S3_PREFIX,
@@ -83,7 +88,13 @@ async def download_verified(
                     httpx.AsyncClient(
                         trust_env=False,
                         follow_redirects=False,
-                        timeout=settings.document_timeout_seconds,
+                        timeout=httpx.Timeout(
+                            settings.document_timeout_seconds,
+                            connect=min(
+                                settings.gem_connect_timeout_seconds,
+                                settings.document_timeout_seconds,
+                            ),
+                        ),
                         transport=transport,
                     ) as client,
                     asyncio.timeout(settings.document_timeout_seconds),
@@ -122,9 +133,12 @@ async def download_verified(
                     or not retry_transport
                 ):
                     raise
-            except (httpx.NetworkError, httpx.TimeoutException, TimeoutError):
+            except (httpx.TransportError, TimeoutError) as exc:
+                code = transport_error_code(exc)
+                if code.startswith("tls_"):
+                    raise DocumentError(code) from None
                 if attempt or not retry_transport:
-                    raise DocumentError("document_transport_failed", retryable=True) from None
+                    raise DocumentError(code, retryable=True) from None
             staged.seek(0)
             staged.truncate()
             await asyncio.sleep(2)

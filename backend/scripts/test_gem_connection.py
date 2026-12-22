@@ -46,7 +46,6 @@ from app.integrations.tenders.gem_http import (
 )
 
 PDF_LIMIT = 10 * 1024 * 1024
-TIMEOUT = httpx.Timeout(15, connect=5)
 
 
 def scalar(value: object) -> str | int | None:
@@ -258,7 +257,10 @@ async def run_live() -> int:
             )
 
     async with httpx.AsyncClient(
-        base_url=ORIGIN, timeout=TIMEOUT, trust_env=False, event_hooks={"request": [authorize]}
+        base_url=ORIGIN,
+        timeout=httpx.Timeout(15, connect=settings.gem_connect_timeout_seconds),
+        trust_env=False,
+        event_hooks={"request": [authorize]},
     ) as client:
         _, issues = await run_listing(GemSession(client))
         return int(bool(issues))

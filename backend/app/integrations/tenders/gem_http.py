@@ -3,6 +3,8 @@
 import asyncio
 import json
 import re
+import socket
+import ssl
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -81,6 +83,33 @@ SESSION_ERRORS = {
     "session expired",
     "your session has expired",
 }
+
+
+def transport_error_code(error: BaseException) -> str:
+    """Classify network failures without exposing request data or exception text."""
+    if isinstance(error, httpx.ConnectTimeout):
+        return "connect_timeout"
+    if isinstance(error, httpx.ReadTimeout):
+        return "read_timeout"
+    if isinstance(error, httpx.WriteTimeout):
+        return "write_timeout"
+    if isinstance(error, httpx.PoolTimeout):
+        return "pool_timeout"
+    if isinstance(error, (httpx.TimeoutException, TimeoutError)):
+        return "timeout"
+    cause: BaseException | None = error
+    # HTTPX and httpcore wrap the underlying socket/SSL exception.
+    for _ in range(8):
+        if cause is None:
+            break
+        if isinstance(cause, ssl.SSLCertVerificationError):
+            return "tls_certificate_error"
+        if isinstance(cause, ssl.SSLError):
+            return "tls_error"
+        if isinstance(cause, socket.gaierror):
+            return "dns_error"
+        cause = cause.__cause__ or cause.__context__
+    return "network"
 
 
 class ProbeError(Exception):

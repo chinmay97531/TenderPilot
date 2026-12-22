@@ -344,7 +344,7 @@ async def test_download_and_s3_failures_keep_a_retryable_job(isolated_settings, 
             )
             == 1
         )
-        await check_retry("document_transport_failed", 1)
+        await check_retry("read_timeout", 1)
         with Stubber(sdk) as stub:
             stub.add_client_error("put_object", "ServiceUnavailable", http_status_code=503)
             assert await gem_documents.run_batch(engine, settings, transport=pdf_response) == 1

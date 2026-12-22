@@ -5,7 +5,10 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Awaitable, Mapping
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from hashlib import sha256
+from math import ceil
 from time import time
 from typing import Any, cast
 
@@ -80,15 +83,58 @@ def parse_gemini_retry_seconds(payload: Mapping[str, Any] | None, fallback: int)
             raw = str(item.get("retryDelay", "")).strip()
             matched = _RETRY_DELAY.match(raw)
             if matched:
-                return max(60, min(86400, int(float(matched.group(1)))))
+                return max(60, min(86400, ceil(float(matched.group(1)))))
     message = str(error.get("message", ""))
     matched = _RETRY_IN.search(message)
     if matched:
         hours = int(matched.group(1) or 0)
         minutes = int(matched.group(2) or 0)
         seconds = float(matched.group(3) or 0)
-        return max(60, min(86400, int(hours * 3600 + minutes * 60 + seconds)))
+        return max(60, min(86400, ceil(hours * 3600 + minutes * 60 + seconds)))
     return max(60, min(fallback, 86400))
+
+
+def retry_seconds(header: str, payload: Mapping[str, Any] | None, fallback: int) -> int:
+    """Honor the longer provider signal. Use the configured pause only without a hint."""
+    delay = fallback
+    if header:
+        try:
+            if header.isdecimal():
+                delay = int(header)
+            else:
+                until = parsedate_to_datetime(header).astimezone(UTC)
+                delay = ceil((until - datetime.now(UTC)).total_seconds())
+        except (TypeError, ValueError, OverflowError):
+            pass
+        else:
+            return max(min(delay, 86400), parse_gemini_retry_seconds(payload, 60))
+    return parse_gemini_retry_seconds(payload, fallback)
+
+
+async def embedding_block(settings: Settings) -> str | None:
+    """Avoid claiming work during a known pause. The transport still reserves atomically."""
+    key = settings.gemini_api_key
+    if settings.rag_provider != "gemini" or key is None:
+        return None
+    prefix = quota_key_prefix(key)
+    cache = create_cache(settings)
+    try:
+        operator, quota, used = await cache.mget(
+            [
+                operator_embed_pause_key(key),
+                prefix + ":quota",
+                f"{prefix}:minute:{int(time()) // 60}",
+            ]
+        )
+        if operator:
+            return "operator_paused"
+        if quota or int(used or 0) >= settings.gemini_requests_per_minute:
+            return "embedding_rate_limit"
+    except (RedisError, ValueError):
+        return "embedding_budget_unavailable"
+    finally:
+        await cache.aclose()
+    return None
 
 
 class GeminiQuotaTransport(AsyncBaseTransport):
@@ -172,9 +218,20 @@ class GeminiQuotaTransport(AsyncBaseTransport):
                 payload = loaded if isinstance(loaded, Mapping) else None
             except Exception:  # noqa: BLE001 - keep pause behavior if body is unreadable
                 payload = None
-            delay = parse_gemini_retry_seconds(payload, delay)
+            delay = retry_seconds(response.headers.get("Retry-After", ""), payload, delay)
             try:
-                await self.cache.set(pause, "1", ex=delay)
+                # Overlapping workers must never shorten an existing provider pause.
+                await cast(
+                    Awaitable[int],
+                    self.cache.eval(
+                        "if redis.call('TTL',KEYS[1]) < tonumber(ARGV[1]) then "
+                        "redis.call('SET',KEYS[1],'1','EX',ARGV[1]) end "
+                        "return redis.call('TTL',KEYS[1])",
+                        1,
+                        pause,
+                        delay,
+                    ),
+                )
             except RedisError:
                 await response.aclose()
                 raise TransportError("Gemini request budget unavailable") from None

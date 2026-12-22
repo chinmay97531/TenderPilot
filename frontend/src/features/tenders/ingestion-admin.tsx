@@ -36,6 +36,7 @@ export type IngestionStatus = {
     status: string;
     records_seen: number;
     records_failed: number;
+    error_code?: string | null;
   }>;
   last_run: Record<string, unknown> | null;
   last_coordinated: string | null;
@@ -70,6 +71,28 @@ export const MAX_SEQUENTIAL_RUNS = 5;
 
 export function guidanceForError(code: string): string {
   switch (code) {
+    case 'connect_timeout':
+      return 'GeM connection timed out. Check connectivity from the backend region.';
+    case 'read_timeout':
+      return 'GeM did not return data before the read deadline.';
+    case 'pool_timeout':
+      return 'Timed out waiting for a free HTTP connection.';
+    case 'write_timeout':
+      return 'Timed out sending the request to GeM.';
+    case 'timeout':
+      return 'GeM request timed out. The exact phase was not recorded.';
+    case 'dns_error':
+      return 'The backend could not resolve the GeM hostname.';
+    case 'tls_error':
+    case 'tls_certificate_error':
+      return 'GeM TLS negotiation or certificate verification failed. Check trust settings.';
+    case 'embedding_budget_unavailable':
+      return 'Unable to verify the Gemini budget. Check Valkey connectivity.';
+    case 'source_paused':
+      return 'GeM access is paused. Check the pause reason before retrying.';
+    case 'network':
+    case 'network_error':
+      return 'Check network access from the backend to GeM.';
     case 'rate_limited':
     case 'daily_request_budget':
     case 'batch_document_budget':
@@ -83,7 +106,6 @@ export function guidanceForError(code: string): string {
     case 'access_restricted':
       return 'Source blocked or redirected the download. Retry after authorization checks.';
     case 'unavailable':
-    case 'network_error':
     case 'document_transport_failed':
       return 'Transient transport failure. Retry after the next budget window.';
     case 'embedding_rate_limit':
@@ -156,6 +178,22 @@ async function loadStatus() {
   return (await response.json()) as IngestionStatus;
 }
 
+function runWarning(run: Record<string, unknown> | null | undefined): string | null {
+  if (!run) return null;
+  const issues: string[] = [];
+  if (typeof run.listing_error === 'string') {
+    issues.push('GeM listing failed. ' + guidanceForError(run.listing_error));
+  }
+  if (typeof run.index_error === 'string') {
+    issues.push(guidanceForError(run.index_error));
+  }
+  if (issues.length) return issues.join(' ');
+  if (run.status === 'partial' || run.status === 'failed' || run.status === 'time_budget') {
+    return 'Ingestion stopped early. Check the last run status and queues.';
+  }
+  return null;
+}
+
 function acquiredFromRun(payload: Record<string, unknown> | null): number {
   if (!payload) return 0;
   const value = payload.acquired;
@@ -196,12 +234,13 @@ export function IngestionAdmin() {
   async function executeRun(previous: IngestionStatus): Promise<{
     status: IngestionStatus;
     leaseConflict: boolean;
+    warning: string | null;
     acquired: number;
   }> {
     const response = await ingestionFetch('run', 'POST');
     if (response.status === 409) {
       const next = await loadStatus();
-      return { status: next, leaseConflict: true, acquired: 0 };
+      return { status: next, leaseConflict: true, warning: null, acquired: 0 };
     }
     if (!response.ok) throw new AccountError(response.status);
     const body = (await response.json()) as Record<string, unknown>;
@@ -214,7 +253,7 @@ export function IngestionAdmin() {
       failedAfter: next.failed_downloads,
       acquired,
     });
-    return { status: next, leaseConflict: false, acquired };
+    return { status: next, leaseConflict: false, warning: runWarning(body), acquired };
   }
 
   async function runBatch() {
@@ -227,6 +266,8 @@ export function IngestionAdmin() {
       setStatus(result.status);
       if (result.leaseConflict) {
         setMessage('Another ingestion cycle still holds the lease.');
+      } else if (result.warning) {
+        setMessage(result.warning);
       } else {
         setMessage(`Bounded ingestion cycle completed. Acquired ${result.acquired} document(s).`);
       }
@@ -332,6 +373,10 @@ export function IngestionAdmin() {
         current = result.status;
         setStatus(current);
         runsCompleted += 1;
+        if (result.warning) {
+          setMessage(result.warning);
+          break;
+        }
         const pendingReduced = current.pending_downloads < pendingBefore;
         const afterStop = shouldStopSequentialRuns({
           runsCompleted,
@@ -377,6 +422,7 @@ export function IngestionAdmin() {
   }
 
   const lastRun = status?.last_run;
+  const warning = runWarning(lastRun);
   const recentErrors = status?.recent_errors ?? {};
   const failedSamples = status?.failed_samples ?? [];
   const recentIndexErrors = status?.recent_index_errors ?? {};
@@ -434,7 +480,7 @@ export function IngestionAdmin() {
         description="Run a bounded serverless ingestion cycle without a permanent Celery worker."
       />
       {error && <p role="alert">{error}</p>}
-      {message && <p>{message}</p>}
+      {(message || warning) && <p role="status">{message || warning}</p>}
       <section className="glass space-y-3 p-5">
         <h2 className="text-xl font-semibold">Execution status</h2>
         {status ? (
@@ -459,6 +505,12 @@ export function IngestionAdmin() {
                   {closingDate(job.created_at)} ·{' '}
                   {job.status === 'succeeded' && job.records_failed > 0 ? 'partial' : job.status} ·{' '}
                   {job.records_seen} seen · {job.records_failed} failed
+                  {job.error_code && (
+                    <>
+                      {' '}
+                      · {job.error_code} · {guidanceForError(job.error_code)}
+                    </>
+                  )}
                   {job.finished_at && <> · finished {closingDate(job.finished_at)}</>}
                 </li>
               ))}

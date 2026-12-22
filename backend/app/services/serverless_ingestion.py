@@ -118,6 +118,33 @@ async def queue_counts(session: AsyncSession) -> dict[str, int]:
     }
 
 
+async def index_until_blocked(
+    sessions: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    deadline: float,
+    stages: list[dict[str, Any]],
+) -> tuple[int, str | None]:
+    indexed = 0
+    try:
+        while remaining(deadline) > RESERVE_SECONDS + 10:
+            if not await process_index(sessions, settings, report_errors=True):
+                break
+            indexed += 1
+    except EmbeddingError as exc:
+        stages.append(
+            {
+                "stage": "index",
+                "documents": indexed,
+                "status": "deferred" if exc.retryable else "error",
+                "error_code": exc.code,
+                "retry_at": exc.not_before.isoformat() if exc.not_before else None,
+            }
+        )
+        return indexed, exc.code
+    stages.append({"stage": "index", "documents": indexed, "status": "ok" if indexed else "idle"})
+    return indexed, None
+
+
 async def run_cycle(
     settings: Settings,
     *,
@@ -143,11 +170,16 @@ async def run_cycle(
             if progress is None:
                 raise LeaseConflict("serverless_lease_held")
 
-        # Coordinate listings or snapshot ingest.
+        # Finish independent queued work even when the listing source is unavailable.
+        listing_error = None
+        index_error = None
         if remaining(deadline) > RESERVE_SECONDS + 30:
             if settings.gem_remote_enabled and settings.gem_budget_ready:
                 result = await coordinate(settings)
                 stages.append({"stage": "coordinate", "result": result})
+                if result["status"] in {"failed", "partial", "source_paused"}:
+                    listing_error = result.get("error") or result["status"]
+                    logger.warning("gem.listing_failed code=%s", listing_error)
             elif settings.fetch_data and settings.gem_snapshot_path is not None:
                 snapshot = await ingest_gem_snapshot(settings, settings.gem_snapshot_path)
                 stages.append(
@@ -200,21 +232,18 @@ async def run_cycle(
         if extracted:
             stages.append({"stage": "extract", "documents": extracted})
 
-        while (
-            stop_reason == "completed"
-            and settings.rag_enabled
-            and settings.embedding_available
-            and remaining(deadline) > RESERVE_SECONDS + 10
-        ):
-            if not await process_index(sessions, settings):
-                break
-            indexed += 1
-        if indexed:
-            stages.append({"stage": "index", "documents": indexed})
+        if stop_reason == "completed" and settings.rag_enabled and settings.embedding_available:
+            indexed, index_error = await index_until_blocked(sessions, settings, deadline, stages)
 
         while (
             stop_reason == "completed"
             and settings.ai_enabled
+            and not (
+                settings.ai_provider == "gemini"
+                and settings.rag_provider == "gemini"
+                and index_error
+                in {"embedding_rate_limit", "operator_paused", "embedding_budget_unavailable"}
+            )
             and remaining(deadline) > RESERVE_SECONDS + 15
         ):
             if not await process_analysis(sessions, settings):
@@ -245,8 +274,15 @@ async def run_cycle(
             remaining_queues = await queue_counts(session)
 
         finished = datetime.now(UTC)
+        partial = bool(listing_error or index_error)
+        if stop_reason == "completed" and partial:
+            stop_reason = "listing_failed" if listing_error else str(index_error)
         summary: dict[str, Any] = {
-            "status": "ok" if stop_reason == "completed" else stop_reason,
+            "status": "partial"
+            if partial
+            else ("ok" if stop_reason == "completed" else stop_reason),
+            "listing_error": listing_error,
+            "index_error": index_error,
             "trigger": trigger,
             "owner": owner,
             "started_at": started.isoformat(),
@@ -485,26 +521,9 @@ async def run_embed_cycle(
             stop_reason = "embeddings_disabled"
             stages.append({"stage": "index", "documents": 0, "status": "disabled"})
         else:
-            try:
-                while stop_reason == "completed" and remaining(deadline) > RESERVE_SECONDS + 10:
-                    if not await process_index(sessions, settings):
-                        break
-                    indexed += 1
-            except EmbeddingError as exc:
-                stop_reason = exc.code
-                stages.append(
-                    {
-                        "stage": "index",
-                        "documents": indexed,
-                        "status": "error",
-                        "error_code": exc.code,
-                    }
-                )
-            else:
-                if indexed:
-                    stages.append({"stage": "index", "documents": indexed})
-                else:
-                    stages.append({"stage": "index", "documents": 0, "status": "idle"})
+            indexed, index_error = await index_until_blocked(sessions, settings, deadline, stages)
+            if index_error:
+                stop_reason = index_error
 
             cache = create_cache(settings)
             try:
@@ -597,6 +616,7 @@ async def read_status(
             IngestionJob.status,
             IngestionJob.records_seen,
             IngestionJob.records_failed,
+            IngestionJob.error_code,
         )
         .where(IngestionJob.source_key == SOURCE_KEY)
         .order_by(IngestionJob.created_at.desc(), IngestionJob.id.desc())

@@ -494,3 +494,83 @@ async def test_phase95_gemini_smoke(isolated_settings):
             )
         if failure:
             pytest.fail(f"Gemini smoke stopped at {failure}", pytrace=False)
+
+
+def test_retry_window_respects_header_body_and_fallback():
+    from app.ai.gemini_quota import retry_seconds
+
+    payload = {"error": {"details": [{"@type": "google.rpc.RetryInfo", "retryDelay": "123.5s"}]}}
+    assert retry_seconds("90", payload, 3600) == 124
+    assert retry_seconds("300", payload, 3600) == 300
+    assert retry_seconds("invalid", None, 3600) == 3600
+    assert retry_seconds("200", None, 3600) == 200
+
+
+@pytest.mark.integration
+async def test_quota_stops_before_second_claim_and_preserves_attempts(
+    isolated_settings, monkeypatch
+):
+    from app.db.models.retrieval import IndexJob
+    from app.services.serverless_ingestion import index_until_blocked
+
+    cfg = isolated_settings.model_copy(
+        update=dict(
+            gemini_api_key=SecretStr(uuid4().hex),
+            rag_provider="gemini",
+            rag_enabled=True,
+            rag_allow_external_private=True,
+        )
+    )
+    engine = create_database_engine(cfg)
+    # Keep both synthetic tenders out of subsequent catalog and recommendation tests.
+    connection = await engine.connect()
+    transaction = await connection.begin()
+    sessions = async_sessionmaker(
+        connection, expire_on_commit=False, join_transaction_mode="create_savepoint"
+    )
+    calls = []
+
+    def limit(request):
+        calls.append(request.method)
+        return httpx.Response(429, headers={"Retry-After": "180"})
+
+    monkeypatch.setattr(
+        "app.ai.gemini_quota.AsyncHTTPTransport", lambda **_: httpx.MockTransport(limit)
+    )
+    keys = []
+    try:
+        async with sessions.begin() as session:
+            for i in range(2):
+                tender = await synthetic(session)
+                document = await session.scalar(
+                    select(TenderDocument.id).where(TenderDocument.tender_id == tender)
+                )
+                version = await version_for(session, document, [page(1, EMD + str(i))])
+                keys.append(await enqueue(session, version, cfg, force=True))
+        start = datetime.now(UTC)
+        for _ in range(2):
+            stages = []
+            assert await index_until_blocked(sessions, cfg, monotonic() + 90, stages) == (
+                0,
+                "embedding_rate_limit",
+            )
+            assert stages[0]["status"] == "deferred"
+        assert calls == ["POST"]
+        async with sessions.begin() as session:
+            jobs = list(
+                (await session.scalars(select(IndexJob).where(IndexJob.id.in_(keys)))).all()
+            )
+            assert len(jobs) == 2
+            assert all(
+                j.status == "queued"
+                and j.attempts == 0
+                and j.claim is None
+                and j.lease_until is None
+                for j in jobs
+            )
+            assert sum(j.error_code == "embedding_rate_limit" for j in jobs) == 1
+            assert sum(j.available_at >= start + timedelta(seconds=180) for j in jobs) == 1
+    finally:
+        await transaction.rollback()
+        await connection.close()
+        await engine.dispose()

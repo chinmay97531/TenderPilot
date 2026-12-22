@@ -25,6 +25,7 @@ from app.integrations.tenders.gem_http import (
     read_listing,
     read_object,
     read_pdf,
+    transport_error_code,
 )
 from app.integrations.tenders.source import (
     CorrigendumFlags,
@@ -273,10 +274,8 @@ def normalize_gem(record: object) -> NormalizedTender:
 async def request[T](operation: Awaitable[T]) -> T:
     try:
         return await operation
-    except httpx.TimeoutException:
-        raise ProbeError("GeM request timed out.", code="timeout") from None
-    except httpx.RequestError:
-        raise ProbeError("GeM transport failed.", code="network") from None
+    except httpx.RequestError as exc:
+        raise ProbeError("GeM transport failed.", code=transport_error_code(exc)) from None
 
 
 class GemConnector:
@@ -290,7 +289,7 @@ class GemConnector:
         settings: Settings | None = None,
         transport: httpx.MockTransport | None = None,
         timeout: float = 15,
-        connect_timeout: float = 5,
+        connect_timeout: float | None = None,
         request_delay: float = 0,
         filters: GemListingFilters = DEFAULT_FILTERS,
     ) -> None:
@@ -301,6 +300,8 @@ class GemConnector:
         self.request_metrics = RequestMetrics()
         self.transport = transport
         self.reserve_request: Callable[[], Awaitable[None]] | None = None
+        if connect_timeout is None:
+            connect_timeout = settings.gem_connect_timeout_seconds if settings else 15
         self.timeout = httpx.Timeout(timeout, connect=connect_timeout)
         self.stack = AsyncExitStack()
         self.session: GemSession | None = None

@@ -197,6 +197,7 @@ async def test_retry_after_pauses_every_live_request_path(isolated_settings):
     async def rejected(_page):
         return httpx.Response(429, headers={"Retry-After": "120"})
 
+    first = None
     try:
         first = await run_gem(cfg, mock_connector(rejected), GemRunOptions())
         assert first.error == "rate_limited"
@@ -211,5 +212,57 @@ async def test_retry_after_pauses_every_live_request_path(isolated_settings):
             assert state.next_request_at > datetime.now(UTC) + timedelta(seconds=100)
     finally:
         async with AsyncSession(engine) as db, db.begin():
+            # The checkpoint also carries Retry-After and blocks later listing tests.
+            if first and first.run_id:
+                await db.execute(delete(IngestionJob).where(IngestionJob.id == first.run_id))
+            await db.execute(delete(DocumentAcquisitionState))
+        await engine.dispose()
+
+
+async def test_listing_timeout_keeps_cursor_for_the_next_run(isolated_settings):
+    import httpx
+    from sqlalchemy import select
+
+    from app.integrations.tenders.gem_connector import GemConnector
+
+    cfg = configured(isolated_settings)
+    engine = create_database_engine(cfg)
+
+    def fail(request):
+        raise httpx.ConnectTimeout("synthetic", request=request)
+
+    try:
+        result = await coordinate(
+            cfg,
+            connector_factory=lambda: GemConnector(
+                transport=httpx.MockTransport(fail), settings=cfg
+            ),
+        )
+        assert result == {"status": "failed", "error": "connect_timeout"}
+        async with AsyncSession(engine) as db:
+            job = await db.scalar(
+                select(IngestionJob).where(
+                    IngestionJob.connector_checkpoint["stream"].astext.startswith("scheduled-head:")
+                )
+            )
+            assert job.error_code == "connect_timeout" and job.records_seen == 0
+            assert job.connector_checkpoint["next_page"] == 1
+            state = await db.get(DocumentAcquisitionState, "gem")
+            assert state.pause_code is None and not state.coordination["last_coordinated"]
+            assert state.coordination["daily_requests"] == 1
+
+        async def recovered(page):
+            assert page == 1
+            return listing(1, [], total=0)
+
+        retry = await coordinate(cfg, connector_factory=lambda: mock_connector(recovered))
+        assert retry["status"] == "succeeded"
+    finally:
+        async with AsyncSession(engine) as db, db.begin():
+            await db.execute(
+                delete(IngestionJob).where(
+                    IngestionJob.connector_checkpoint["stream"].astext.startswith("scheduled-head:")
+                )
+            )
             await db.execute(delete(DocumentAcquisitionState))
         await engine.dispose()

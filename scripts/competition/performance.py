@@ -34,7 +34,16 @@ def collect(folder: Path) -> list[dict]:
             name = row["workload"]
             if name in workloads or not name.replace("_", "").isalpha():
                 raise ValueError("Unexpected workload")
-            workloads[name] = {k: row[k] for k in ("samples", "request_ms", "sql_calls")}
+            workloads[name] = {
+                k: row[k]
+                for k in (
+                    "samples",
+                    "request_ms",
+                    "sql_calls",
+                    "runner_cpu_ms",
+                    "serial_ops_per_second",
+                )
+            }
         results.append({"environment": meta, "workloads": workloads, **end})
     return results
 
@@ -59,8 +68,31 @@ def table(data: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def check_budgets(data: list[dict]) -> None:
+    """Reject additional database round trips, independent of shared runner speed."""
+    limits = {
+        "catalog_listing": 2,
+        "catalog_overview": 4,
+        "catalog_detail": 3,
+        "catalog_search": 2,
+        "recommendations_warm": 5,
+        "alerts_next_dispatches": 60,
+    }
+    for run in data:
+        loads = run["workloads"]
+        if sum(item["samples"] for item in loads.values()) != 511:
+            raise ValueError("Benchmark sample count changed")
+        for name, limit in limits.items():
+            item = loads[name]
+            if item["sql_calls"]["max"] > limit:
+                raise ValueError(f"SQL budget exceeded for {name}")
+            if item["request_ms"]["p99"] < item["request_ms"]["p95"]:
+                raise ValueError(f"Invalid latency percentiles for {name}")
+
+
 if __name__ == "__main__":
     folder = ROOT / ".verification/performance"
     results = collect(folder)
     print(table(results))
     (folder / "results.json").write_text(json.dumps(results, indent=2) + "\n")
+    check_budgets(results)

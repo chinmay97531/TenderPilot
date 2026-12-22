@@ -36,10 +36,22 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - run: npx playwright install --with-deps chromium --only-shell
-      - run: npm run test:e2e
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - name: Test judge journeys and accessibility
+        run: |
+          set -o pipefail
+          npm run test:e2e
+          npm run test:e2e -- --extended | tee browser-checks.log
       - name: Check judge source archive
         working-directory: .
         run: |
           make judge-kit
           python3 -m zipfile -t local-data/competition/tenderpilot-judge.zip
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: judge-verification
+          path: |
+            frontend/browser-checks.log
+            local-data/competition/tenderpilot-judge.zip
+          retention-days: 7

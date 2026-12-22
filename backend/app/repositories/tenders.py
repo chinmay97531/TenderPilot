@@ -426,16 +426,42 @@ async def catalog_overview(
         .one()
     )
 
-    async def distribution(column: Any) -> list[CatalogCount]:
-        count = func.count()
-        result = await session.execute(
-            select(column, count)
-            .where(column.is_not(None))
-            .group_by(column)
-            .order_by(count.desc(), column)
-            .limit(10)
+    # One grouped scan for the visible facets. Keep PostgreSQL collation for
+    # ties and bound the transfer to ten labels per dimension, even on imports.
+    dimensions = {
+        "sources": rows.c.source_name,
+        "departments": rows.c.department,
+        "categories": rows.c.category,
+    }
+    if include_private:
+        dimensions["ministries"] = rows.c.ministry
+    columns = list(dimensions.values())
+    groups = (
+        select(
+            func.grouping(*columns).label("mask"),
+            func.coalesce(*columns).label("label"),
+            func.count().label("total"),
         )
-        return [CatalogCount(label=label, count=total) for label, total in result]
+        .select_from(rows)
+        .group_by(func.grouping_sets(*columns))
+        .subquery()
+    )
+    position = func.row_number().over(
+        partition_by=groups.c.mask,
+        order_by=(groups.c.total.desc(), groups.c.label),
+    )
+    ranked = (
+        select(groups, position.label("position")).where(groups.c.label.is_not(None)).subquery()
+    )
+    facets = await session.execute(
+        select(ranked).where(ranked.c.position <= 10).order_by(ranked.c.mask, ranked.c.position)
+    )
+    # GROUPING sets bits for excluded dimensions, rightmost column first.
+    full = (1 << len(columns)) - 1
+    by_mask = {full ^ (1 << i): name for i, name in enumerate(reversed(dimensions))}
+    distribution: dict[str, list[CatalogCount]] = {name: [] for name in dimensions}
+    for facet in facets:
+        distribution[by_mask[facet.mask]].append(CatalogCount(label=facet.label, count=facet.total))
 
     recent = await session.execute(
         select(rows).order_by(rows.c.source_observed_at.desc(), rows.c.id).limit(3)
@@ -445,9 +471,9 @@ async def catalog_overview(
         freshness=await public_freshness(session)
         if not include_private and source_key is None
         else [],
-        sources=await distribution(rows.c.source_name),
-        ministries=await distribution(rows.c.ministry),
-        departments=await distribution(rows.c.department),
-        categories=await distribution(rows.c.category),
+        sources=distribution["sources"],
+        ministries=distribution.get("ministries", []),
+        departments=distribution["departments"],
+        categories=distribution["categories"],
         recent=[TenderSummary.model_validate(row) for row in recent.mappings()],
     )

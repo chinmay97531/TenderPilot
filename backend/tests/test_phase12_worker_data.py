@@ -321,6 +321,50 @@ async def test_warm_recommendations_and_account_projections_follow_lifecycle(iso
         assert await recommended_ids() == []
 
 
+async def test_cached_recommendations_detect_first_review_on_unchanged_listing(isolated_settings):
+    from app.eligibility.recommendations import cached_recommendations
+
+    cfg = settings(isolated_settings, cache_default_ttl=600)
+    app = create_app(cfg)
+    token = "initial" + uuid4().hex[:8]
+    async with app.router.lifespan_context(app), app.state.sessions() as session:
+        profile = await add_profile(session, token)
+        tender = (await add_tenders(session, token, datetime.now(UTC), 1))[0]
+        release = await session.scalar(
+            select(EligibilityRelease).where(EligibilityRelease.tender_id == tender.id)
+        )
+        evidence = release.evidence
+        await session.delete(release)
+        await session.flush()
+        cache = app.state.cache
+        [before] = await cached_recommendations(session, profile, cache, cfg)
+        assert before.review_revision is None and before.documents == []
+        [key] = [
+            key
+            async for key in cache.scan_iter(
+                match=f"recommendations:{profile.user_id}:{profile.id}:*"
+            )
+        ]
+        cached = await cache.get(key)
+        assert cached
+
+        session.add(
+            EligibilityRelease(
+                tender_id=tender.id,
+                revision=1,
+                source_fingerprint=await repository.source_fingerprint(session, tender),
+                evidence=evidence,
+            )
+        )
+        await session.flush()
+        [after] = await cached_recommendations(session, profile, cache, cfg)
+        assert before.tender == after.tender
+        assert after.review_revision == 1
+        assert "GST registration certificate" in after.documents
+        assert "emd_exemption" in after.review_signals
+        assert await cache.get(key) != cached
+
+
 async def test_shared_candidates_isolate_assessments_and_delivery(isolated_settings):
     from app.alerts.service import _Delivery
     from app.db.models.alerts import NotificationPreference

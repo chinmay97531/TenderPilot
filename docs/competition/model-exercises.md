@@ -33,3 +33,15 @@ Randomize order, use at least three repetitions per configuration if available a
 ### Harness verification · Codex · 16 December 2026 · 8c66fc4
 
 Two generated copies produced identical prompt, input and suite hashes per exercise. Initial scaffolds passed 1/6, 0/4 and 1/3 tests. Local reference solutions in a separate ignored copy passed 6/6, 4/4 and 3/3. These are harness controls only. No model trial is entered in the table.
+
+## Transfer exercise · 22 December 2026 · Codex · 8107186 plus changes
+
+The [follow-up](execution.md#controlled-follow-up) complements the original guide and SQLite tests. It measures eight small Python tasks. UI means escaped button markup, API means an owner-scoped handler, and debugging means repairing a stale version selector. Extraction and citation checks include fractional rupees and invalid page types. Architecture uses three constrained choices. Regression testing uses mutants. Review asks for three defective lines and fixes. These exercises cannot predict performance on a full application change.
+
+Run `python3 scripts/competition/transfer.py prepare fresh1` for each new anonymous ID. Use separate new Codex contexts, keep the [prompt and rubric](../../scripts/competition/transfer.py) frozen and replace only the final directory name in the instruction.
+
+> Authorized isolated Codex trial. Only work in .verification/comparisons/d22a under the TenderPilot repository root. No outside reads, Git writes, network, installs or delegation. First command cd to your directory then date -u +%s and cat prompt.txt solution.py. Follow the frozen prompt exactly, one implementation attempt, edit only solution.py. No test runs. Last command date -u +%s. Return both timestamps and any limitations.
+
+Inspect the submitted file before running `python3 scripts/competition/transfer.py score fresh1`. The scorer executes Python in the local process. Separate directories isolate trial inputs, without OS-level sandboxing. The four trials used IDs d22a through d22d. Hashes cover the joint prompt and starter code and each returned solution. UTC epochs came from each trial's terminal. All four kept the requested scope and added rationales. All used integer arithmetic or exact ratios. Luna High joins decimal digits directly, subject to Python's integer digit limit on unusually long inputs. Review was unblinded.
+
+For all eight tasks, low was the lowest tested passing effort with both models. The same holds for the earlier bounded documentation and indexed SQL tasks. Use low for small changes with clear tests. For cross-owner or financial invariants, require an independent review and consider more effort after a reproducible failure. There is no evidence here that higher effort produces a better architecture.

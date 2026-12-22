@@ -18,9 +18,13 @@ With Node 24 and npm installed, run these commands in the extracted folder.
     npm ci
     npm run dev -- --hostname 127.0.0.1
 
-Open http://127.0.0.1:3000/demo and stop the process with Ctrl+C after the tour.
-Package installation requires registry access. Only /demo is self-contained.
-No backend, real AI, credentials or database are provided. All scenarios are fictional.
+Open http://127.0.0.1:3000/judges and stop the process with Ctrl+C after the tour.
+Installation requires registry access. The three tour routes work without an API or database.
+The /real route applies selected archived IIT Kanpur requirements to illustrative profiles.
+Open the linked PDF pages online, compare the original and extended deadline and download
+your local report. The closed notices cannot accept bids. Other app routes need the backend.
+
+For a fictional guided example use http://127.0.0.1:3000/demo.
 Choose First-time bidder, open Water pump kits, ask about the EMD and inspect page 2.
 Check Can I bid, generate a checklist, check GST and simulate a corrigendum.
 Review the updated outcome and retained work. Reset to compare the other profiles.
@@ -31,6 +35,23 @@ def build():
     if OUT.resolve() != OUT or BASE.resolve() != BASE:
         raise ValueError("Linked input or output")
     public = set(git("ls-files", "--", "frontend").splitlines())
+    # Reviewed additions can be packaged before the owner stages this candidate.
+    # Keep rejecting arbitrary untracked or linked files.
+    public.update(
+        "frontend/" + path
+        for path in (
+            "scripts/archive.mjs",
+            "src/app/judges/page.tsx",
+            "src/app/judges/page.test.tsx",
+            "src/app/real/page.tsx",
+            "src/features/judges/comparisons.tsx",
+            "src/features/judges/snapshot.ts",
+            "src/features/real/archive-review.tsx",
+            "src/features/real/engine.ts",
+            "src/features/real/engine.test.ts",
+            "src/features/real/report.ts",
+        )
+    )
     files = [BASE / name for name in CONFIG]
     for name in ("public", "src", "scripts"):
         folder = BASE / name

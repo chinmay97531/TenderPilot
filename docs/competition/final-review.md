@@ -84,3 +84,30 @@ Estimated engineering completion is **89.4%** (1,610 points divided by 18 equal 
 |15 Video|100|[Timed take, storyboard and narration](demo/recording-guide.md), browser replay|—|—|Optional voiced edit|—|Review before release|
 |16 Review|100|[Seven review areas](final-review.md), score and owner actions|—|—|—|—|—|
 |17 Verification|95|[Verification ledger](final-review.md), disposable migrations, regressions and fresh build|Provider and real cases excluded|External result set|Live providers|Permissions and data|Authorize separate work if wanted|
+
+## Follow-up assessment
+
+Codex · 22 December 2026 IST · `8107186` plus local changes · [Execution ledger](execution.md) · [Score and deductions](final-scorecard.md#follow-up-score)
+
+**Priority order.** Close the gap between simulated and real decisions, prevent unsupported assurances, and make the strongest evidence directly inspectable. Then check query counts, cache validity, release packaging and reproducible model use. [Progress](implementation-progress.md#judge-follow-up--22-december-2026-ist--codex--8107186-plus-changes) tracks remaining work.
+
+### Public comparison
+
+These are public README observations on 22 December. They describe each project's own claims. No competitor code ran locally and no relative placing is inferred.
+
+|Project|Public evidence|TenderPilot response and remaining gap|
+|---|---|---|
+|[Mandi Pulse](https://github.com/deepakkmeena9414/mandi-pulse)|Offline comparisons, freshness workflow and per-session settings|[Ledger](execution.md) and first-review regression. Less historical effort evidence and no new hosted freshness check.|
+|[QA Pitstop](https://github.com/AyushmaanSingh21/QA-Pitstop)|Repeat confirmation of browser failures|[Archive checks](../../frontend/scripts/archive.mjs) exercise actual downloads and transitions. Manual screen-reader checks remain open.|
+|[SlipSplit](https://github.com/Techfrontiers/slipsplit)|Anonymous local OCR, deterministic arithmetic and export|[Archive](../../frontend/src/features/real/engine.ts) separates fees from deposits and exports local PDFs. Scanned document extraction remains limited.|
+|[RowRecall](https://github.com/KRISHNA-KHARAT/RowRecall)|No-install example with contrasting outcomes|Profile changes show why the result changes. The source kit still needs Node and npm.|
+|[IncidentForge](https://github.com/DeepakWagle/incidentforge-public)|Tracebacks linked to an approved source revision|[Hash-bound documents](evaluation/field-sources.json) and revision-pinned evidence links. External issuer files can still change.|
+
+### Reproduction and boundaries
+
+- `make verify` passed after limiting concurrent jsdom workers to three. A summary lookup timed out on the first run, then passed alone and in the full suite with identical assertions. Backend unit run 198 passed and 57 skipped. Docker integration run 252 passed and three skipped, plus a PydanticAI Google client deprecation warning. These runs overlap. Empty and populated migration checks, the service-backed judge flow, synthetic and import fixtures passed. Frontend tests passed 110/110.
+- `make test-browsers` exercises the anonymous routes at 390 and 1440 pixels across Chromium, Firefox and WebKit plus existing sample flows. A rerun caught 1.05:1 contrast on Reset demo in Firefox as the theme switched. Reduced motion now disables transitions, with a new browser assertion. The 90 automated scans still flag manual contrast checks. No screen reader was tested. The standard Chromium run separately covers 12 viewport/theme combinations and expiry.
+- `make field-evaluate` after [preparing the data](evaluation/README.md#reproduce-the-field-sample) measures actual file processing with offline providers. `make model-probe` exercises regression fixtures. Unreviewed references, related templates and OCR gaps preclude a real accuracy score.
+- `make benchmark` validates SQL budgets in disposable infrastructure. [Catalog measurements](performance.md#catalog-and-cache-follow-up) show seven to four queries per overview and mixed tail latency. Cached listing IDs recheck newly published reviews. New matching tenders outside the cached page can still wait for expiry. The load is serial, with no hosted concurrency claim.
+- `make judge-kit` packages the frontend. A local clean extraction passed `npm ci`, type checking and a production build. Other application routes require the backend. The public gateway and production services were unchanged.
+- [The official brief](https://www.geeksforgeeks.org/build-with-codex-access-code) sets a one-month workshop-relative window. The workshop date and whether the owner submitted an earlier SHA are unknown. Treat this as a local follow-up until the organizer confirms eligibility. The [deployment guide](../architecture/production-deployment.md) is conditional. The kit adds no hosting or inference costs. A production quote requires traffic, storage, database, cache, worker and provider choices. [Cost scenarios](model-evaluation.md#08--cost-at-scale) cover inference and indexing only.

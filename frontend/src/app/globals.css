@@ -186,7 +186,8 @@
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    /* Switch both theme colors in the same frame, even in Firefox. */
+    transition: none !important;
     scroll-behavior: auto !important;
   }
 }

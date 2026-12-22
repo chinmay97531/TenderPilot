@@ -9,7 +9,7 @@ import resource
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from secrets import token_hex
-from time import perf_counter
+from time import perf_counter, process_time
 from typing import Any
 from unittest.mock import patch
 
@@ -216,6 +216,7 @@ async def measure(
     meter = SQLMeter()
     sql_counts = []
     timings = []
+    cpu = 0.0
     outcomes = []
     for i in range(-1 if warmup else 0, samples):
         if before:
@@ -225,9 +226,11 @@ async def measure(
         event.listen(engine.sync_engine, "before_cursor_execute", meter.before)
         event.listen(engine.sync_engine, "after_cursor_execute", meter.after)
         try:
+            cpu_start = process_time()
             started = perf_counter()
             result = await operation()
             elapsed = (perf_counter() - started) * 1000
+            cpu_elapsed = process_time() - cpu_start
         finally:
             event.remove(engine.sync_engine, "before_cursor_execute", meter.before)
             event.remove(engine.sync_engine, "after_cursor_execute", meter.after)
@@ -237,6 +240,7 @@ async def measure(
             await after()
         if i >= 0:
             timings.append(elapsed)
+            cpu += cpu_elapsed
             sql_counts.append(meter.count)
             if name.startswith("alerts_"):
                 outcomes.append(sum(result.values()))
@@ -245,10 +249,12 @@ async def measure(
             "workload": name,
             "samples": samples,
             "request_ms": (
-                {f"p{p}": round(nearest_rank(timings, p), 2) for p in (50, 95)}
+                {f"p{p}": round(nearest_rank(timings, p), 2) for p in (50, 95, 99)}
                 if samples > 1
                 else {"single_sample": round(timings[0], 2)}
             ),
+            "runner_cpu_ms": round(cpu * 1000, 2),
+            "serial_ops_per_second": round(samples * 1000 / sum(timings), 3),
             "sql_calls": {"min": min(sql_counts), "max": max(sql_counts)},
             **(
                 {"notifications_created": {"min": min(outcomes), "max": max(outcomes)}}

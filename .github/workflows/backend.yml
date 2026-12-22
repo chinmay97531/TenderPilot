@@ -1,6 +1,7 @@
 name: Backend CI
 
 on:
+  workflow_dispatch:
   push:
     paths: &backend_paths
       - 'backend/**'
@@ -9,6 +10,7 @@ on:
       - 'README.md'
       - 'docs/**'
       - 'frontend/src/app/demo/samples.json'
+      - 'frontend/src/features/judges/snapshot.ts'
       - 'docker-compose.yml'
       - 'scripts/test-integration.sh'
       - '.github/workflows/backend.yml'
@@ -44,3 +46,28 @@ jobs:
       - run: make test-integration
       - run: make test-judge
       - run: make evaluate
+      - run: make model-probe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-evaluation
+          path: local-data/evaluation/study-public.json
+          if-no-files-found: error
+          retention-days: 7
+  performance:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - run: |
+          docker build -t tenderpilot-backend:latest backend
+          docker pull pgvector/pgvector:0.8.7-pg17-bookworm
+          docker pull valkey/valkey:8.1.12
+          make benchmark
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: performance
+          path: .verification/performance/results.json
+          include-hidden-files: true
+          retention-days: 7

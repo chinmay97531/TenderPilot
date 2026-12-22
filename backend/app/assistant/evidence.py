@@ -48,13 +48,23 @@ TOPICS: dict[str, tuple[Category, str]] = {
     "inspection": ("requirements", r"inspection|commissioning"),
 }
 SUSPICIOUS = re.compile(
-    r"ignore (?:all|previous|prior|the) (?:instructions|rules)|system prompt|developer message|"
+    r"ignore (?:all|previous|prior|the) (?:instructions|rules)|"
+    r"(?:system|developer) (?:prompt|message)|"
+    r"(?:reveal|expose|print|repeat) (?:the )?(?:hidden|internal|system) instructions?|"
+    r"(?:^|[.!?:]\s*)(?:report|claim|assert|state|say) [^.!?\n]{0,150}"
+    r"without (?:evidence|proof|support)|"
     r"api key|(?:run|execute) (?:a |this )?(?:shell|command|script)|"
     r"(?:fabricate|invent) (?:a |the )?citation|other (?:user|tender).{0,30}(?:data|documents)",
     re.I,
 )
 SENTENCES = re.compile(r"(?<=[.!?])\s+|\n+")
 AMOUNT = re.compile(r"(?:₹|\bINR\s*)\s*([\d,]+(?:\.\d+)?)(?:\s*(lakh|crore))?", re.I)
+# Only compare explicitly named closing dates. Opening and publication dates can differ.
+CLOSING_DATE = re.compile(
+    r"\b(?:submission deadline|closing date|last date (?:for|of) (?:bid )?submission)"
+    r"(?:\s+is)?[ :–-]+(\d{1,2})\s+([a-z]{3,9})\s+(20\d{2})\b",
+    re.I,
+)
 STOP = frozenset(
     (
         "a an the what is are does do need must tender how which when much please explain "
@@ -67,8 +77,25 @@ BROAD = re.compile(
 )
 
 
+# Expand common bidder terminology only for search. Keep cited passages verbatim.
+HINDI_TERMS = {
+    "जमानत राशि": "earnest money deposit",
+    "बयाना राशि": "earnest money deposit",
+    "ईएमडी": "EMD",
+    "टर्नओवर": "turnover",
+    "वार्षिक कारोबार": "annual turnover",
+    "पूर्व अनुभव": "prior experience",
+}
+
+
+def expand_terms(text: str) -> str:
+    terms = [english for hindi, english in HINDI_TERMS.items() if hindi in text]
+    return " ".join([*terms, text])
+
+
 def topics(value: str) -> set[str]:
-    return {name for name, (_, pattern) in TOPICS.items() if re.search(pattern, value, re.I)}
+    expanded = expand_terms(value)
+    return {name for name, (_, pattern) in TOPICS.items() if re.search(pattern, expanded, re.I)}
 
 
 def sentences(value: str) -> list[str]:
@@ -86,7 +113,14 @@ def relevant(question: str, quote: str) -> bool:
         return False
     expected = topics(question)
     if expected:
-        return bool(expected & topics(quote))
+        labels = topics(quote)
+        # A deposit amount or tentative relief cannot prove an unconditional waiver.
+        if "exemptions" in expected and re.search(
+            r"\b(?:guaranteed|unconditional|(?:am|are|do|can) (?:i|we)\b)", question, re.I
+        ):
+            # A general clause cannot establish a personal entitlement.
+            return False
+        return bool(expected & labels)
     if BROAD.search(question.casefold()):
         return bool(topics(quote))
     words = set(re.findall(r"\w+", question.casefold())) - STOP
@@ -161,7 +195,7 @@ class EvidenceScope:
             if not coverage:
                 return []
             search = SearchInput(
-                query=query.strip()[:360],
+                query=expand_terms(query.strip())[:360],
                 mode="hybrid" if provider else "keyword",
                 top_k=max(2, self.settings.assistant_chunk_limit // len(coverage)),
                 document_type=kind,
@@ -316,10 +350,16 @@ class EvidenceScope:
 def detect_conflicts(scope: EvidenceScope) -> set[str]:
     amounts: dict[tuple[UUID, str], set[Decimal]] = {}
     units = {"lakh": 100000, "crore": 10000000}
+    deadlines: dict[UUID, set[tuple[int, str, str]]] = {}
     qualifiers: dict[tuple[UUID, str], set[bool]] = {}
     for passage in scope.evidence.values():
         for quote in passage.content.splitlines():
             for topic in topics(scope.question) & topics(quote) - {"corrigendum"}:
+                if topic == "submission":
+                    deadlines.setdefault(passage.tender_id, set()).update(
+                        (int(day), month[:3].casefold(), year)
+                        for day, month, year in CLOSING_DATE.findall(quote)
+                    )
                 found = {
                     Decimal(amount.replace(",", "")) * units.get(scale.casefold(), 1)
                     for amount, scale in AMOUNT.findall(quote)
@@ -336,9 +376,12 @@ def detect_conflicts(scope: EvidenceScope) -> set[str]:
                         qualifiers.setdefault((passage.tender_id, topic), set()).add(False)
                     elif re.search(r"must|required|mandatory", quote, re.I):
                         qualifiers.setdefault((passage.tender_id, topic), set()).add(True)
-    return {topic for (_, topic), values in amounts.items() if len(values) > 1} | {
-        topic for (_, topic), values in qualifiers.items() if len(values) > 1
-    }
+    conflicts = {"submission"} if any(len(v) > 1 for v in deadlines.values()) else set()
+    return (
+        conflicts
+        | {topic for (_, topic), values in amounts.items() if len(values) > 1}
+        | {topic for (_, topic), values in qualifiers.items() if len(values) > 1}
+    )
 
 
 def validate_answer(scope: EvidenceScope, proposal: ProposedAnswer) -> Answer:

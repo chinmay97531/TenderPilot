@@ -82,6 +82,9 @@ demo:
 competition-check:
 	cd backend && uv run --locked ruff check ../scripts/competition && uv run --locked ruff format --check ../scripts/competition
 	python3 scripts/competition/check.py
+	python3 scripts/competition/dashboard.py --check
+	python3 scripts/competition/field.py check
+	python3 scripts/competition/execution.py --check
 	$(MAKE) model-eval-offline
 	cd backend && uv run --locked python -m scripts.export_demo --check
 	cd backend && uv run --locked pytest -q tests/test_evaluation_metrics.py
@@ -126,3 +129,15 @@ model-probe-private:
 model-report:
 	python3 scripts/competition/model_report.py
 	node scripts/competition/model_pdf.mjs
+
+.PHONY: field-fetch field-prepare field-evaluate
+field-fetch:
+	cd backend && uv run --locked python ../scripts/competition/field.py fetch
+
+field-prepare:
+	cd backend && uv run --locked python -m scripts.review_corpus prepare --field
+
+field-evaluate:
+	cd backend && uv run --locked python -m scripts.review_corpus compile --field
+	sh scripts/test-integration.sh -q tests/competition_evaluation.py::test_field_sample
+	python3 scripts/competition/field.py summarize

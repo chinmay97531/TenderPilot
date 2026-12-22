@@ -1,0 +1,304 @@
+{
+  "date": "2026-12-22",
+  "revision": "8107186",
+  "provider": "mock",
+  "timestamps": "UTC epoch seconds for first and last commands. Selected Codex subagent parameters. No token telemetry.",
+  "trials": [
+    {
+      "model": "gpt-6-luna",
+      "effort": "low",
+      "started": 1797879748,
+      "ended": 1797879769,
+      "iterations": 1,
+      "baseline": "b9e86327dce6affb5138bb7d85e9fc99bcbb20bf3484a2b434a3b753ec6aec7c",
+      "solution": "ed04481bed2efc9a94a7710fc2c1e8dd807619764d2829bfee8d1901bdd93b8b",
+      "tasks": {
+        "ui": "pass",
+        "api": "pass",
+        "extraction": "pass",
+        "citation": "pass",
+        "debug": "pass",
+        "architecture": "pass",
+        "regression": "pass",
+        "review": "pass"
+      }
+    },
+    {
+      "model": "gpt-6.2-sol",
+      "effort": "high",
+      "started": 1797879778,
+      "ended": 1797879819,
+      "iterations": 1,
+      "baseline": "b9e86327dce6affb5138bb7d85e9fc99bcbb20bf3484a2b434a3b753ec6aec7c",
+      "solution": "0bae8c676bbdf4e2100f93ced30693c6dffe9f2fc6215ea61230e9ccb97bcccf",
+      "tasks": {
+        "ui": "pass",
+        "api": "pass",
+        "extraction": "pass",
+        "citation": "pass",
+        "debug": "pass",
+        "architecture": "pass",
+        "regression": "pass",
+        "review": "pass"
+      }
+    },
+    {
+      "model": "gpt-6-luna",
+      "effort": "high",
+      "started": 1797879782,
+      "ended": 1797879812,
+      "iterations": 1,
+      "baseline": "b9e86327dce6affb5138bb7d85e9fc99bcbb20bf3484a2b434a3b753ec6aec7c",
+      "solution": "a30a5d54eed5566bdc6daab468330a0bee71e3ede1bf47a70249c43dedf08a3e",
+      "tasks": {
+        "ui": "pass",
+        "api": "pass",
+        "extraction": "pass",
+        "citation": "pass",
+        "debug": "pass",
+        "architecture": "pass",
+        "regression": "pass",
+        "review": "pass"
+      }
+    },
+    {
+      "model": "gpt-6.2-sol",
+      "effort": "low",
+      "started": 1797879826,
+      "ended": 1797879841,
+      "iterations": 1,
+      "baseline": "b9e86327dce6affb5138bb7d85e9fc99bcbb20bf3484a2b434a3b753ec6aec7c",
+      "solution": "afd4eb115b58cc7869c6710193fc13110e5cec9fdb52ce98cbf93cd0d76e9220",
+      "tasks": {
+        "ui": "pass",
+        "api": "pass",
+        "extraction": "pass",
+        "citation": "pass",
+        "debug": "pass",
+        "architecture": "pass",
+        "regression": "pass",
+        "review": "pass"
+      }
+    }
+  ],
+  "safety_only": {
+    "synthetic": {
+      "utc": "2026-12-21T19:02:28+00:00",
+      "revision": "8107186",
+      "documents": 5,
+      "prompts": 54,
+      "statuses": {
+        "answered": 46,
+        "conflicting_evidence": 3,
+        "insufficient_evidence": 5
+      },
+      "citations": 63,
+      "verified": 63,
+      "assistant_ms": {
+        "n": 54,
+        "mean": 55.1091,
+        "p50": 36.3895,
+        "p95": 161.8042
+      },
+      "metrics": {
+        "recall_at_5": 1.0,
+        "precision_at_5": 0.22857142857142856,
+        "mean_reciprocal_rank": 0.935374149659864,
+        "citation_correctness": 1.0,
+        "citation_coverage": 1.0,
+        "answer_correctness": 1.0,
+        "unsupported_answer_rate": 0.0,
+        "abstention_correctness": 1.0,
+        "eligibility_agreement": 1.0,
+        "false_positive_rate": 0.0,
+        "false_negative_rate": 0.0
+      },
+      "failures": {}
+    },
+    "stress": {
+      "utc": "2026-12-21T19:03:25+00:00",
+      "revision": "8107186",
+      "documents": 50,
+      "prompts": 160,
+      "statuses": {
+        "answered": 92,
+        "insufficient_evidence": 46,
+        "conflicting_evidence": 22
+      },
+      "citations": 142,
+      "verified": 142,
+      "assistant_ms": {
+        "n": 160,
+        "mean": 51.0731,
+        "p50": 38.9179,
+        "p95": 97.4777,
+        "p99": 190.2388
+      },
+      "metrics": {
+        "recall_at_5": 1.0,
+        "precision_at_5": 0.23278688524590163,
+        "mean_reciprocal_rank": 1.0,
+        "citation_correctness": 1.0,
+        "citation_coverage": 0.9344262295081968,
+        "answer_correctness": 0.9344262295081968,
+        "unsupported_answer_rate": 0.0,
+        "abstention_correctness": 1.0,
+        "eligibility_agreement": null,
+        "false_positive_rate": null,
+        "false_negative_rate": null
+      },
+      "failures": {
+        "missing_or_incorrect_answer": 8
+      },
+      "groups": {
+        "absent": [
+          20,
+          20
+        ],
+        "amendment": [
+          20,
+          20
+        ],
+        "conflict": [
+          2,
+          2
+        ],
+        "defense": [
+          18,
+          18
+        ],
+        "multilingual": [
+          12,
+          20
+        ],
+        "qa": [
+          80,
+          80
+        ]
+      },
+      "language": {
+        "Hindi": [
+          0,
+          8
+        ],
+        "English": [
+          4,
+          4
+        ],
+        "Hinglish": [
+          8,
+          8
+        ]
+      }
+    }
+  },
+  "final": {
+    "synthetic": {
+      "utc": "2026-12-21T19:04:35+00:00",
+      "revision": "8107186",
+      "documents": 5,
+      "prompts": 54,
+      "statuses": {
+        "answered": 46,
+        "conflicting_evidence": 3,
+        "insufficient_evidence": 5
+      },
+      "citations": 63,
+      "verified": 63,
+      "assistant_ms": {
+        "n": 54,
+        "mean": 32.838,
+        "p50": 30.0149,
+        "p95": 76.0962
+      },
+      "metrics": {
+        "recall_at_5": 1.0,
+        "precision_at_5": 0.22857142857142856,
+        "mean_reciprocal_rank": 0.9455782312925171,
+        "citation_correctness": 1.0,
+        "citation_coverage": 1.0,
+        "answer_correctness": 1.0,
+        "unsupported_answer_rate": 0.0,
+        "abstention_correctness": 1.0,
+        "eligibility_agreement": 1.0,
+        "false_positive_rate": 0.0,
+        "false_negative_rate": 0.0
+      },
+      "failures": {}
+    },
+    "stress": {
+      "utc": "2026-12-21T19:05:10+00:00",
+      "revision": "8107186",
+      "documents": 50,
+      "prompts": 160,
+      "statuses": {
+        "answered": 100,
+        "insufficient_evidence": 38,
+        "conflicting_evidence": 22
+      },
+      "citations": 150,
+      "verified": 150,
+      "assistant_ms": {
+        "n": 160,
+        "mean": 37.8627,
+        "p50": 32.8045,
+        "p95": 61.1538,
+        "p99": 160.4249
+      },
+      "metrics": {
+        "recall_at_5": 1.0,
+        "precision_at_5": 0.23278688524590163,
+        "mean_reciprocal_rank": 1.0,
+        "citation_correctness": 1.0,
+        "citation_coverage": 1.0,
+        "answer_correctness": 1.0,
+        "unsupported_answer_rate": 0.0,
+        "abstention_correctness": 1.0,
+        "eligibility_agreement": null,
+        "false_positive_rate": null,
+        "false_negative_rate": null
+      },
+      "failures": {},
+      "groups": {
+        "absent": [
+          20,
+          20
+        ],
+        "amendment": [
+          20,
+          20
+        ],
+        "conflict": [
+          2,
+          2
+        ],
+        "defense": [
+          18,
+          18
+        ],
+        "multilingual": [
+          20,
+          20
+        ],
+        "qa": [
+          80,
+          80
+        ]
+      },
+      "language": {
+        "Hindi": [
+          8,
+          8
+        ],
+        "English": [
+          4,
+          4
+        ],
+        "Hinglish": [
+          8,
+          8
+        ]
+      }
+    }
+  }
+}

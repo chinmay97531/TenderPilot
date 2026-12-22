@@ -1,5 +1,7 @@
 # Selecting a configuration
 
+[22 December follow-up](execution.md#controlled-follow-up) · [Eight additional task types](model-exercises.md#transfer-exercise--22-december-2026--codex--8107186-plus-changes). Low and high effort tied on bounded controls. No live application model was called.
+
 [OpenAI Model Evaluation & Reasoning-Effort Study](model-evaluation.md) · [PDF](model-evaluation.pdf)
 
 [16 December session](optimization-session.md) · [Reproducible A/B/C exercises and exact prompts](model-exercises.md). On 17 December, six independent Codex runs passed the same test suite. Low effort sufficed on the bounded exercises.

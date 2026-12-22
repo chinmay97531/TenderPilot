@@ -7,7 +7,7 @@ from statistics import median
 from urllib.parse import unquote, urlsplit
 
 from evidence import ROOT, SENSITIVE, safe_path
-from performance import table
+from performance import SIZES, check_budgets, table
 from retrieval import diagnose
 
 PACK = ROOT / "docs/competition"
@@ -34,6 +34,7 @@ def check() -> list[str]:
         "demo/narration.md",
         "benchmarks/navigation.json",
         "benchmarks/audit.json",
+        "benchmarks/catalog-study.json",
         "evidence-pack.md",
         "codex-sessions.md",
         "model-selection.md",
@@ -121,6 +122,19 @@ def check() -> list[str]:
         if table(data) not in (PACK / "performance.md").read_text():
             errors.append("Performance table differs from recorded results")
         report = (PACK / "performance.md").read_text()
+        study = json.loads((PACK / "benchmarks/catalog-study.json").read_text())
+        runs = [study[name] for name in ("before", "grouped", "candidate")]
+        for run in runs:
+            table(run)
+        check_budgets(study["candidate"])
+        for size, *scales in zip(SIZES, *runs, strict=True):
+            cells = []
+            for scale in scales:
+                overview = scale["workloads"]["catalog_overview"]
+                times = overview["request_ms"]
+                cells.append("/".join(f"{times[p]:.2f}" for p in ("p50", "p95", "p99")))
+            if f"|{size:,}|" + "|".join(cells) + "|" not in report:
+                errors.append(f"Catalog comparison mismatch at {size}")
         initial = json.loads((PACK / "benchmarks/initial.json").read_text())
         for name in (
             "catalog_listing",

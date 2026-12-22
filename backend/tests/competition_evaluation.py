@@ -471,3 +471,18 @@ async def test_stress(isolated_settings):
     result = await evaluate(isolated_settings, "stress", compare=True)
     assert len(result["documents"]) == 50
     assert len(result["questions"]) == 160
+    # Require true abstentions, truthful conflicts and supported answers separately.
+    for row in result["questions"]:
+        assert row["correct"] and not row["unsupported"], row["category"]
+        if row["category"] == "conflict":
+            assert row["status"] == "conflicting_evidence"
+    assert result["metrics"]["citation_correctness"] == 1
+
+
+@pytest.mark.integration
+async def test_field_sample(isolated_settings):
+    """Run only on explicitly acquired public documents, never the default CI suite."""
+    result = await evaluate(isolated_settings, "real", ROOT / "dec22")
+    assert result["questions"]
+    if all(row["review"] == "candidate" for row in result["questions"]):
+        assert result["metrics"]["answer_correctness"] is None

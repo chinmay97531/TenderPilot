@@ -26,6 +26,17 @@ TOPICS = {
 }
 
 
+FIELD_TOPICS = {
+    "tender ID": r"tender (?:id|no|reference)|NIT (?:no|number)|bid number",
+    "buyer and department": r"department|division|buyer",
+    "estimated contract value": r"estimated (?:cost|value)|cost put to tender",
+    "tender fee": r"processing fee|tender fee|cost of tender",
+    "required documents": r"documents (?:required|to be)|submit the following",
+    "technical specifications": r"specifications?|technical bid",
+    "delivery conditions": r"delivery|time (?:of|for) completion|completion period",
+}
+
+
 def safe(name: str) -> Path:
     path = ROOT / name
     if path.resolve() != path or path.parent != ROOT:
@@ -165,7 +176,12 @@ def compile_manifest() -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=["prepare", "compile"])
-    if parser.parse_args().action == "prepare":
+    parser.add_argument("--field", action="store_true", help="Use the separate dec22 sample")
+    args = parser.parse_args()
+    if args.field:
+        ROOT = ROOT / "dec22"
+        TOPICS.update(FIELD_TOPICS)
+    if args.action == "prepare":
         prepare()
     else:
         compile_manifest()

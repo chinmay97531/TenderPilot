@@ -354,22 +354,27 @@ async def _cached_page_is_current(
         return False
     if not ids:
         return True
-    # The listing can be unchanged after an amendment. Recheck the public
-    # releases as a batch before serving any previously reviewed page.
+    # A first review can be published without changing the listing. Check for
+    # releases alongside the existing visibility query, even on unreviewed pages.
+    has_release = (
+        select(EligibilityRelease.id).where(EligibilityRelease.tender_id == Tender.id).exists()
+    )
+    query = tender_rows().add_columns(has_release.label("has_release")).where(Tender.id.in_(ids))
+    listings = (await session.execute(query)).mappings().all()
+    visible = {row["id"]: TenderSummary.model_validate(row) for row in listings}
+    published = {row["id"] for row in listings if row["has_release"]}
     reviewed = {
         row.tender.id: row.review_revision for row in rows if row.review_revision is not None
     }
-    if reviewed:
+    if not reviewed.keys() <= published:
+        return False
+    if published:
         tenders = await session.scalars(
-            select(Tender).where(Tender.id.in_(reviewed), Tender.catalog_visible.is_(True))
+            select(Tender).where(Tender.id.in_(published), Tender.catalog_visible.is_(True))
         )
         releases = await current_releases(session, list(tenders))
         if reviewed != {ident: release.revision for ident, release in releases.items()}:
             return False
-    visible = {
-        row["id"]: TenderSummary.model_validate(row)
-        for row in (await session.execute(tender_rows().where(Tender.id.in_(ids)))).mappings()
-    }
     now = datetime.now(UTC)
     minimum_days = ProfileData.model_validate(profile.data).preferences.minimum_days_to_close
     cutoff = now + timedelta(days=minimum_days)

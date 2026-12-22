@@ -46,3 +46,16 @@ The largest evidence gap is longitudinal model choice. Capture settings and resu
 |20 model discipline|Can an independent reviewer recover actual settings?|A1|
 |15 craft|Do tests cover reliability, evidence and isolation?|A2, A3, A8|
 |10 originality|Can a beginner explain how a change affects their bid?|A4, A5|
+
+## Follow-up score
+
+22 December 2026 · Codex · 8107186 plus working changes. Subjective local assessment under the [official weights](https://www.geeksforgeeks.org/build-with-codex-access-code). The comparison starts with the 17 December session estimate of 83, which followed the earlier 79 above. No organizer result was observed.
+
+|Criterion|Prior|Current|Evidence and open deduction|
+|---|---:|---:|---|
+|Lifecycle|26|27/30|[Eight-stage record](execution.md) and local packaging. Historical settings and a release receipt are missing.|
+|Capability|23|24/25|[Specialized review and fixes](final-review.md#follow-up-assessment), browser and Docker verification. Hosted replay remains open.|
+|Model discipline|12|13/20|[Four controlled runs](execution.md#controlled-follow-up) on eight additional tasks. Same two models, small proxies, no replication per configuration, usage telemetry or live provider comparison.|
+|Craft|14|14/15|[50-PDF sample](evaluation/field-study.json), new browser flows and cache regression. No reviewed real-answer accuracy or reliable tail improvement at every scale.|
+|Originality|8|8/10|Actual amendment, illustrative bidder comparisons and local report. No independent time savings or adoption measurement.|
+|Total|83|86/100|No basis for 95 or a ranking prediction.|

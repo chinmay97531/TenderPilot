@@ -37,3 +37,11 @@ Codex · 16 December 2026 IST · clean start 8c66fc4 plus local edits. The [sess
 - Chromium 160.0.8195.19, Firefox 162.0 and WebKit 27.2 passed three additional walks per engine (390 and 768 light, 1440 dark), four mocked account outcomes per engine and a combined 72 axe scans with zero reported violations. Mobile navigation, catalog fallback with no API, beginner guide, focus return, keyboard controls, reduced motion, dialogs and checklist retention exercised. Axe flagged some background contrast for manual review. No screen-reader session, physical device test or complete authenticated onboarding browser journey is claimed.
 - Docker failed to start during the first migration attempt. After an approved Desktop recovery, `make verify` exited zero. Backend 190 passed and 56 skipped offline, 243 passed and three skipped in the service suite, one dedicated judge scenario and two evaluation cases passed separately. Frontend 92 passed in 29 files. Empty and populated 0020 migrations passed. Production build and the 12-case default Chromium run passed. The dedicated judge run covers one skip. Live provider cases remain excluded. No migration or production configuration added.
 - Final `make competition-check` and `make competition-report` passed. The report runs four quick gates and lists the separately executed targets as skipped within that invocation. One PydanticAI Google transport deprecation warning remains. Validated all 31 caption cues for ordering, timing and equivalence across SRT and WebVTT. The original WebM remains unchanged.
+
+## Judge follow-up · 22 December 2026 IST · Codex · 8107186 plus changes
+
+[Ledger](execution.md) · [Field run](evaluation/field-study.json) · [Trial and safety results](evaluation/replay.json) · [Independent review](final-review.md#follow-up-assessment)
+
+- P0 done locally. Archived tender review, profile-specific checks, PDF export, dashboard, answer safeguards and first-release cache invalidation.
+- P1 done locally. Four controlled configurations, disposable SQL measurements, three browser engines, generated evidence checks and source archive verification.
+- Open. Independent labels, OCR on scans, fresh hosted CI and scheduling evidence, deadline and submission status. The owner controls publication.

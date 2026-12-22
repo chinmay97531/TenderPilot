@@ -1,0 +1,77 @@
+{
+  "utc": "2026-12-22T05:09:52+00:00",
+  "revision": "8107186",
+  "provider": "mock",
+  "documents": 50,
+  "pages": 1038,
+  "text_pages": 1013,
+  "extraction": {
+    "completed": 25,
+    "ocr_required": 24,
+    "partial": 1
+  },
+  "queried_documents": 26,
+  "overall": {
+    "prompts": 203,
+    "human_reviewed": 0,
+    "statuses": {
+      "answered": 93,
+      "insufficient_evidence": 110
+    },
+    "citations": 448,
+    "verified": 448,
+    "reference_matches": 59,
+    "reference_clauses": 203,
+    "p50_ms": 57.08,
+    "p95_ms": 80.65,
+    "precision5": null,
+    "recall5": null
+  },
+  "splits": {
+    "development": {
+      "prompts": 115,
+      "human_reviewed": 0,
+      "statuses": {
+        "answered": 55,
+        "insufficient_evidence": 60
+      },
+      "citations": 329,
+      "verified": 329,
+      "reference_matches": 9,
+      "reference_clauses": 115,
+      "p50_ms": 60.79,
+      "p95_ms": 91.22,
+      "precision5": null,
+      "recall5": null
+    },
+    "holdout": {
+      "prompts": 88,
+      "human_reviewed": 0,
+      "statuses": {
+        "answered": 38,
+        "insufficient_evidence": 50
+      },
+      "citations": 119,
+      "verified": 119,
+      "reference_matches": 50,
+      "reference_clauses": 88,
+      "p50_ms": 41.69,
+      "p95_ms": 62.65,
+      "precision5": null,
+      "recall5": null
+    }
+  },
+  "reviewed_metrics": {
+    "recall_at_5": null,
+    "precision_at_5": null,
+    "mean_reciprocal_rank": null,
+    "citation_correctness": null,
+    "citation_coverage": null,
+    "answer_correctness": null,
+    "unsupported_answer_rate": null,
+    "abstention_correctness": null,
+    "eligibility_agreement": null,
+    "false_positive_rate": null,
+    "false_negative_rate": null
+  }
+}

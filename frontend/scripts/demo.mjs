@@ -9,6 +9,7 @@ import { audit, finish } from './accessibility.mjs';
 import { chromium, firefox, webkit } from 'playwright';
 import { measure } from './measure.mjs';
 import { record } from './record.mjs';
+import { verifyArchive } from './archive.mjs';
 import { verifyBidder } from './bidder.mjs';
 
 const extended = process.argv.includes('--extended');
@@ -99,6 +100,11 @@ async function walk(browser, width, theme, index) {
   await click(theme === 'dark' ? 'Dark theme' : 'Light theme');
   await page.locator('html.' + theme).waitFor({ state: 'attached' });
   await page.mouse.move(0, 0);
+  assert.equal(
+    await button('Reset demo').evaluate((el) => getComputedStyle(el).transitionProperty),
+    'none',
+    'Reduced motion must switch text and background colors together',
+  );
   await page.waitForFunction(() => {
     const reset = Array.from(document.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Reset demo'),
@@ -198,6 +204,7 @@ try {
     for (const engine of [chromium, firefox, webkit]) {
       browser = await engine.launch();
       console.log(engine.name(), browser.version());
+      await verifyArchive(browser, base, audit);
       await verifyBidder(browser, base, audit);
       for (const [i, width] of [390, 1440, 768].entries())
         await walk(browser, width, i === 1 ? 'dark' : 'light', i);
@@ -212,6 +219,7 @@ try {
       await mkdir(scratch, { recursive: true });
       await record(browser, base, scratch);
     } else {
+      await verifyArchive(browser, base);
       await verifyBidder(browser, base);
       const timer = await browser.newPage();
       await timer.clock.install();

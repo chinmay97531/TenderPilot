@@ -11,11 +11,15 @@
 - [ ] Supply a working live product or runnable release. Follow the [release procedure](#release-procedure). Confirm a judge can reach the intended version and complete the [tour](demo/judge-walkthrough.md) anonymously. Keep the simulation disclosure visible.
 - [ ] Paste repository, pack and product or release URLs in the official form. Check them from a clean browser, submit personally and retain the receipt.
 
-Real evaluation, narrated editing and consented research would strengthen the evidence. The public brief does not establish these as mandatory submission fields.
+Independent review of the field sample, narrated editing and consented research would strengthen the evidence. The public brief does not establish these as mandatory submission fields.
 
 ## Publication review
 
 Keep private evaluation inputs, review CSVs, provider credentials, transcripts, local logs, model trials, caches and raw exports out of Git. Review rights to distribute the footage and screenshots. Publish only the approved source, aggregate metrics and presentation assets. Treat the generated ZIP as a separate release attachment.
+
+### Local candidate verification
+
+Codex · 22 December 2026 IST · `8107186` plus working changes. The [packager](../../scripts/competition/release.py) generated 181 distinct entries, SHA-256 `3d0bd99bb0d1b6be466f36b5708e80595ca068795755d04d1f1ed033870b2ac9`. Every entry except the generated guide matched its frontend file. A fresh extraction passed `npm ci --offline --no-audit` with a populated cache, `npm run typecheck`, `npm run build` and `npm run test:e2e` with local Chromium installed. This included the dashboard, archived tender, PDF export, four eligibility states, expiry and 12 viewport and theme combinations. The repository build also passed `make test-browsers`. Repeat after any changes.
 
 ### Historical kit verification
 
@@ -31,7 +35,7 @@ Codex · 15 December 2026 IST · `744f9e8` with working changes. On 16 December,
 
 ### Runnable alternative
 
-After reviewing the candidate, publish the full source revision with the [README](../../README.md) and repeatable instructions. Run `make judge-kit` and attach the reviewed `local-data/competition/tenderpilot-judge.zip` as an optional companion. It contains frontend source, tests, assets and a lockfile. Extract it into an empty folder. With Node 24, run `npm ci`, then `npm run dev -- --hostname 127.0.0.1` and open [the anonymous demo](http://127.0.0.1:3000/demo). This companion runs the simulation only. It requires registry access for installation. The full application needs the backend and services.
+After reviewing the candidate, publish the full source revision with the [README](../../README.md) and repeatable instructions. Run `make judge-kit` and attach the reviewed `local-data/competition/tenderpilot-judge.zip` as an optional companion. It contains frontend source, tests, assets and a lockfile. Extract it into an empty folder. With Node 24, run `npm ci`, then `npm run dev -- --hostname 127.0.0.1` and open [the judge dashboard](http://127.0.0.1:3000/judges). Verify the [archive](http://127.0.0.1:3000/real), PDF download and [simulation](http://127.0.0.1:3000/demo). The 22 December candidate supports all three without the API. It requires registry access for installation. The full application needs the backend and services.
 
 ### Existing Vercel production projects
 
@@ -47,4 +51,4 @@ After reviewing the candidate, publish the full source revision with the [README
 
 ### Further evidence
 
-Obtain permitted PDFs, fictional profiles and independently reviewed labels for the [real evaluation](evaluation/README.md). Authorize any paid provider experiment separately. Record genuine model and effort choices during future work. Run the [consented study](user-research/research-plan.md) and recheck usability findings. No participants were contacted.
+Independently review the 203 draft questions in the [real evaluation](evaluation/README.md), obtain reviewed profiles and source-check scans before including them in accuracy measurements. Authorize any paid provider experiment separately. Record genuine model and effort choices during future work. Run the [consented study](user-research/research-plan.md) and recheck usability findings. No participants were contacted.

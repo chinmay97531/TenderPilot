@@ -98,3 +98,21 @@ At 50k, median dispatch fell from 4,847.23 to 573.46 ms. P95 fell 87.3%. Even co
 - [Regression](../../backend/tests/test_phase12_worker_data.py) compares windows with public pages, joint and separate ranking, assessment isolation, opt-outs, redaction and duplicates across a 500-row boundary. [Concurrent replay](../../backend/tests/test_phase11_alerts.py) covers ownership and repeated dispatch. At 50k the observed repeated notification ranges were 240–262 and 240–263. Randomized scan order affects reminders. These ranges cannot prove individual identity equivalence.
 
 The optimization trades memory for fewer round trips. More diverse filters reduce reuse. Dispatch still processes saved searches sequentially, and profile-specific scoring remains CPU work. The [previous unsuccessful broad cache bypass](final-review.md) explains why freshness checks remain. No production capacity or model-speed claim follows from these tests.
+
+## Catalog and cache follow-up
+
+22 December 2026 IST · Codex · [Three complete runs](benchmarks/catalog-study.json) · base `8107186` with timing instrumentation, then grouped facets, then the final candidate including the first-review cache fix. Run `make benchmark` separately for each version. The baseline uses the original application queries with the same instrumented harness. Save each .verification/performance output before repeating. An interrupted run is excluded.
+
+The [catalog query](../../backend/app/repositories/tenders.py) batches source, department and category counts and keeps sorting and top-ten limits in PostgreSQL. Overview SQL calls fell from seven to four per request (42.9% fewer) at every scale. The [cache check](../../backend/app/eligibility/recommendations.py) also detects a first review published for a previously unreviewed listing. It does not discover new candidates outside the cached page until expiry.
+
+Overview P50/P95/P99 in milliseconds, 30 requests per cell. P99 is the sample maximum.
+
+|Tenders|Baseline|Grouped facets|Final candidate|
+|---:|---:|---:|---:|
+|1,000|16.58/21.64/23.30|14.20/18.69/20.56|13.87/18.15/18.60|
+|10,000|51.28/56.28/59.15|42.16/50.68/53.47|51.05/99.36/109.48|
+|50,000|141.76/222.90/244.81|109.68/266.91/284.03|110.48/127.28/133.68|
+
+At 50k the final overview median fell 22.1%. Serial throughput rose from 6.43 to 8.89 requests/s. Runner CPU for the 30 requests fell from 512 to 414 ms. Peak runner RSS for the full 50k workload was about 159 MiB in both runs. Each complete run passed all 1,533 timed validations across three disposable databases. This measures one local client, excluding network, database CPU and production concurrency. Fixtures regenerate IDs, and host load varied. No builds ran during the timed samples.
+
+Tail latency varied in both directions. The first grouped run had a worse 50k P95, and the final 10k P95 also rose. At 50k, cold recommendation P95 rose from 129.14 to 235.43 ms, warm fell from 21.67 to 16.97 ms, and subsequent dispatch rose from 664.72 to 740.29 ms. SQL ranges stayed at nine, five and 46–47 respectively. No general tail improvement is established. The [budget check](../../scripts/competition/performance.py) enforces query ceilings and sample counts on the fixture. Additional cache validation can cost more for pages with published reviews.

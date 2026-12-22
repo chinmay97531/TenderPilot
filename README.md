@@ -12,11 +12,17 @@ TenderPilot helps Indian suppliers search public tenders, check requirements aga
 
 [OpenAI Model Evaluation & Reasoning-Effort Study](docs/competition/model-evaluation.md) · [PDF](docs/competition/model-evaluation.pdf)
 
+[Local judge dashboard](http://127.0.0.1:3000/judges) · [Real tender review](http://127.0.0.1:3000/real) · [Execution ledger](docs/competition/execution.md) · [50-PDF evaluation](docs/competition/evaluation/README.md#expanded-field-sample--22-december-2026--codex--8107186-plus-changes)
+
 ## For competition judges
 
-In the demo, choose **First-time bidder**, open **Water pump kits**, ask about the deposit and open page 2. Select **Can I bid?**, check the GST task and simulate a corrigendum. Compare the revised checklist with the result for an established MSME.
+1. Install Node.js 24, then run `cd frontend && npm ci` from this checkout.
+2. Start the frontend with `npm run dev -- --hostname 127.0.0.1`.
+3. Open [the dashboard](http://127.0.0.1:3000/judges). Compare the first-time bidder with an MSME, trace the July deadline extension and download a PDF. These local routes need no backend, login or API key.
 
-The demo uses fictional data, scripted questions and [precomputed assessments](backend/scripts/export_demo.py). Run the local version with Node.js 24 and `cd frontend && npm ci && npm run dev`, then open [/demo](http://localhost:3000/demo). It works without a login, backend, database or API key. The hosted version may differ from this checkout.
+The two archived IIT Kanpur tenders use selected conditions and illustrative profiles. The separate [sample demo](http://127.0.0.1:3000/demo) uses fictional data, scripted questions and [precomputed assessments](backend/scripts/export_demo.py). Hosted and local versions may differ.
+
+In the sample demo, choose **First-time bidder**, open **Water pump kits**, ask about the deposit and open page 2. Select **Can I bid?**, check the GST task and simulate a corrigendum. Compare the revised checklist with the result for an established MSME.
 
 ## Features
 
@@ -44,6 +50,8 @@ The Next.js and TypeScript frontend calls a FastAPI modular monolith. PostgreSQL
 [Architecture diagrams](docs/competition/architecture.md) · [Design decisions](docs/decisions/) · [Deployment](docs/architecture/production-deployment.md)
 
 ## Engineering results
+
+**22 December 2026 · Codex · 8107186 plus local changes.** [Field study](docs/competition/evaluation/field-study.json) inspected 50 PDFs. The offline assistant ran 203 provisional questions on 26 text-bearing files. It reproduced 448 cited passages, but only 59 draft excerpts appeared in the top five. All answers still need independent review. Twenty-four files need OCR. The [catalog benchmark](docs/competition/performance.md#catalog-and-cache-follow-up) found 42.9% fewer SQL calls per overview and mixed P95 latency.
 
 Codex recorded these **local** results on 16 December 2026 using `8c66fc4` with working changes.
 

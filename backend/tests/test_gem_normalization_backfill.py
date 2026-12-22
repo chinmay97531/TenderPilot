@@ -180,6 +180,15 @@ async def test_backfill_preserves_visibility_and_raw_metadata(isolated_settings)
             development = await client.get(f"{prefix}/development/overview", headers=headers)
             public = await client.get(f"{prefix}/tenders/overview")
             assert development.json()["total"] > public.json()["total"]
+            assert public.json()["ministries"] == []
+            assert "Synthetic Ministry" in [r["label"] for r in development.json()["ministries"]]
+            for body in (development.json(), public.json()):
+                for field in ("departments", "categories", "ministries", "sources"):
+                    entries = body[field]
+                    assert len(entries) <= 10
+                    assert all(row["label"] is not None and row["count"] > 0 for row in entries)
+                    assert entries == sorted(entries, key=lambda r: -r["count"])
+                assert sum(row["count"] for row in body["sources"]) == body["total"]
             monitoring = await client.get(f"{prefix}/development/ingestion", headers=headers)
             assert monitoring.status_code == 200 and monitoring.json()["total"] >= 1
     finally:

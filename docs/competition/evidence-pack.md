@@ -2,6 +2,8 @@
 
 [OpenAI Model Evaluation & Reasoning-Effort Study](model-evaluation.md) · [PDF](model-evaluation.pdf)
 
+**22 December 2026 · Codex · 8107186 plus local changes** · [Execution ledger](execution.md) · [Catalog benchmark](performance.md#catalog-and-cache-follow-up) · [Field study](evaluation/README.md#expanded-field-sample--22-december-2026--codex--8107186-plus-changes) · [Trial protocol](model-exercises.md#transfer-exercise--22-december-2026--codex--8107186-plus-changes). This is a follow-up to the published baseline. There is no submission receipt or workshop date in the repository.
+
 **16 December 2026 · Codex · 8c66fc4 + local changes** · [Judge start](JUDGE_START_HERE.md) · [Observed session](optimization-session.md) · [Measured dispatch improvement](performance.md#controlled-dispatch-study) · [Three-document pilot](evaluation/README.md) · [Model trial controls](model-exercises.md) · [Release inventory](submission-checklist.md#publication-review). The earlier snapshots below describe prior releases. The hosted demo is reachable. Public GitHub now includes the prior audit. This optimization pass remains local.
 
 ## Evidence by topic

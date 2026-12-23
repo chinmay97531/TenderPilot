@@ -1,9 +1,9 @@
 'use client';
 
+import { Search, Menu } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { TerminalHeader } from '@/features/terminal/header';
 import Link from 'next/link';
-import { Menu, Search } from 'lucide-react';
 import { ThemeToggle } from '@/components/layout/theme-toggle';
 import { BrandLogo } from '@/components/ui/brand-logo';
 import { buttonClass } from '@/components/ui/button';
@@ -76,7 +76,10 @@ export function SiteHeader({ demo = false }: { demo?: boolean }) {
                       maxLength={120}
                       required
                     />
-                    <button className="control">Search catalog</button>
+                    <button className="control">
+                      <Search size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />{' '}
+                      Search catalog
+                    </button>
                   </form>
                 </Dialog>
                 <WorkspaceMenu />
@@ -119,7 +122,10 @@ export function SiteHeader({ demo = false }: { demo?: boolean }) {
                     maxLength={120}
                     required
                   />
-                  <button className="control">Search</button>
+                  <button className="control">
+                    <Search size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />{' '}
+                    Search
+                  </button>
                 </form>
               )}
               <ThemeToggle />

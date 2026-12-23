@@ -440,3 +440,50 @@
     transform: translateX(8px) scale(1.5);
   }
 }
+.shell {
+  position: relative;
+  isolation: isolate;
+}
+.shell > svg,
+.shell > canvas {
+  max-height: 32rem;
+  opacity: 0.43;
+}
+.shell .workspace,
+.shell .panel,
+.shell .notice,
+.shell .check {
+  background: var(--pane-fill);
+  border-color: var(--ink-edge);
+}
+.shell .primary,
+.track .step[aria-current='step'] {
+  background: var(--glass-accent);
+  box-shadow:
+    inset 0 0 1px 1px #bda6ff,
+    0 0 22px #6745fc45;
+  color: white;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .workspace > .grid,
+  .check {
+    animation: enter 0.22s ease-out;
+  }
+  .track {
+    position: relative;
+    background: linear-gradient(90deg, transparent, var(--iris) 36%, var(--ice), transparent 85%) 0
+      center/200% 2px no-repeat;
+    animation: beam 6s linear infinite;
+  }
+}
+@keyframes enter {
+  from {
+    opacity: 0.45;
+    transform: translateY(4px);
+  }
+}
+@keyframes beam {
+  to {
+    background-position: 200% center;
+  }
+}

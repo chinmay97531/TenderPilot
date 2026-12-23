@@ -3,6 +3,7 @@ import localFont from 'next/font/local';
 import type { ReactNode } from 'react';
 import { AppProviders } from '@/providers/app-providers';
 import './globals.css';
+import './studio.css';
 
 const geist = localFont({
   src: './fonts/Geist.woff2',

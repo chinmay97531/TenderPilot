@@ -1,5 +1,7 @@
 'use client';
 
+import { ShieldCheck, History } from 'lucide-react';
+import { LoadingState } from '@/components/ui/loading-state';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
@@ -191,7 +193,12 @@ export function LocalEligibility({
         Sign in to view personal eligibility
       </Link>
     );
-  if (!data) return <p role={error ? 'alert' : 'status'}>{error || 'Loading eligibility…'}</p>;
+  if (!data)
+    return error ? (
+      <p role="alert">{error}</p>
+    ) : (
+      <LoadingState layout="eligibility" label="Loading eligibility…" />
+    );
   const review = data.review;
   const findings = result?.snapshot.result.findings ?? [];
   const status = result?.snapshot.result.overall ?? '';
@@ -238,11 +245,13 @@ export function LocalEligibility({
         <div className="flex flex-wrap gap-3">
           {canAssess && (
             <button className="control" disabled={pending} onClick={() => void calculate()}>
+              <ShieldCheck size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
               {pending ? 'Evaluating…' : result ? 'Recalculate assessment' : 'Run assessment'}
             </button>
           )}
           {result && (
             <button className="control" onClick={() => void loadHistory()}>
+              <History size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
               Load assessment history
             </button>
           )}
@@ -270,6 +279,7 @@ export function LocalEligibility({
           <h2 className="font-semibold">Assessment history</h2>
           {history.map((item) => (
             <button className="control mr-2" key={item.id} onClick={() => setResult(item)}>
+              <History size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
               {new Date(item.created_at).toLocaleString()}
               {item.stale ? ' · Outdated' : ''}
             </button>

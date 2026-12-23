@@ -1,16 +1,15 @@
 'use client';
 
-import Link from 'next/link';
-import Markdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import { useContext } from 'react';
-import { UserAvatar, WorkspaceUser } from '@/features/account/avatar';
-import { AssistantMark } from '@/components/ui/brand-logo';
 import {
+  MessageCircle,
+  History,
+  Pencil,
+  Trash2,
+  ArrowLeft,
+  ArrowRight,
   ArrowUp,
   Copy,
   Files,
-  History,
   Maximize2,
   Minimize2,
   Plus,
@@ -18,6 +17,13 @@ import {
   Square,
   X,
 } from 'lucide-react';
+import { LoadingState } from '@/components/ui/loading-state';
+import Link from 'next/link';
+import Markdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import { useContext } from 'react';
+import { UserAvatar, WorkspaceUser } from '@/features/account/avatar';
+import { AssistantMark } from '@/components/ui/brand-logo';
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { accountRequest } from '@/features/account/client';
 import { signInPath } from '@/features/account/routes';
@@ -724,7 +730,11 @@ export function TenderChat({
   ) : offline ? (
     <p role="status">{error || 'The tender assistant is disabled or unavailable here.'}</p>
   ) : !status ? (
-    <p role={error ? 'alert' : 'status'}>{error || 'Checking assistant availability…'}</p>
+    error ? (
+      <p role="alert">{error}</p>
+    ) : (
+      <LoadingState layout="summary" label="Checking assistant availability…" />
+    )
   ) : null;
 
   return (
@@ -879,6 +889,12 @@ export function TenderChat({
                           if (panel || window.innerWidth < 900) setHistoryOpen(false);
                         }}
                       >
+                        <MessageCircle
+                          size={16}
+                          strokeWidth={1.8}
+                          aria-hidden
+                          className="action-glyph"
+                        />
                         {entry.title}
                       </button>
                     </li>
@@ -895,6 +911,7 @@ export function TenderChat({
                   className="control w-full"
                   onClick={() => void loadMoreHistory()}
                 >
+                  <History size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
                   Load older conversations
                 </button>
               )}
@@ -916,6 +933,7 @@ export function TenderChat({
                       disabled={busy || !title.trim()}
                       onClick={() => void edit(false)}
                     >
+                      <Pencil size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
                       Rename
                     </button>
                     <button
@@ -924,6 +942,7 @@ export function TenderChat({
                       disabled={busy}
                       onClick={() => void edit(true)}
                     >
+                      <Trash2 size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
                       Delete
                     </button>
                   </div>
@@ -952,6 +971,7 @@ export function TenderChat({
                     });
                   }}
                 >
+                  <ArrowLeft size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
                   Back to answer
                 </button>
               </div>
@@ -1043,6 +1063,12 @@ export function TenderChat({
                         setPage(page - 1);
                       }}
                     >
+                      <ArrowRight
+                        size={16}
+                        strokeWidth={1.8}
+                        aria-hidden
+                        className="action-glyph"
+                      />
                       Newer messages
                     </button>
                     <button
@@ -1055,6 +1081,7 @@ export function TenderChat({
                         setPage(page + 1);
                       }}
                     >
+                      <ArrowLeft size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
                       Older messages
                     </button>
                   </div>

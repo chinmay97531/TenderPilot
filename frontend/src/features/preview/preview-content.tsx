@@ -1,5 +1,5 @@
+import { LogIn, Send, ShieldCheck, Sparkles } from 'lucide-react';
 import Link from 'next/link';
-import { ShieldCheck, Sparkles } from 'lucide-react';
 import { Button, buttonClass } from '@/components/ui/button';
 import { ThemeToggle } from '@/components/layout/theme-toggle';
 import { ChecklistPreview, OnboardingPreview, VaultPreview } from './preview-interactions';
@@ -123,7 +123,7 @@ function AuthPreview({ registration }: { registration: boolean }) {
           <span>Password</span>
           <input type="password" className="control" disabled placeholder="Password" />
         </label>
-        <Button variant="primary" disabled>
+        <Button variant="primary" disabled leadingIcon={LogIn}>
           {registration ? 'Create account' : 'Sign in'}
         </Button>
       </section>
@@ -205,7 +205,7 @@ export function PreviewContent({ screen }: { screen: PreviewScreen }) {
               placeholder="Messaging is unavailable in this prototype"
               disabled
             />
-            <Button variant="primary" disabled>
+            <Button variant="primary" disabled leadingIcon={Send}>
               Send
             </Button>
           </div>

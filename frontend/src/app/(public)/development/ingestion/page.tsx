@@ -1,3 +1,5 @@
+import { ArrowRight, ToggleRight, RefreshCw } from 'lucide-react';
+import { LoadingState } from '@/components/ui/loading-state';
 import { PageHeading } from '@/components/ui/workspace';
 import Link from 'next/link';
 import { buttonClass } from '@/components/ui/button';
@@ -86,7 +88,10 @@ async function AcquisitionPanel() {
       </p>
       {!data.lease_active && (
         <form method="post" action="/development/ingestion/run">
-          <button className={buttonClass('primary')}>Run bounded ingestion batch</button>
+          <button className={buttonClass('primary')}>
+            <ArrowRight size={16} strokeWidth={1.8} aria-hidden className="action-glyph" /> Run
+            bounded ingestion batch
+          </button>
         </form>
       )}
       <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -120,13 +125,17 @@ async function AcquisitionPanel() {
           action={'/development/ingestion/retry?action=' + (data.pause_reason ? 'resume' : 'pause')}
         >
           <button className={buttonClass('secondary')}>
+            <ToggleRight size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
             {data.pause_reason ? 'Resume acquisition' : 'Pause acquisition'}
           </button>
         </form>
       )}
       {data.enabled && data.failed_downloads > 0 && (
         <form method="post" action="/development/ingestion/retry">
-          <button className={buttonClass('secondary')}>Retry up to 10 failed downloads</button>
+          <button className={buttonClass('secondary')}>
+            <RefreshCw size={16} strokeWidth={1.8} aria-hidden className="action-glyph" /> Retry up
+            to 10 failed downloads
+          </button>
         </form>
       )}
       {Object.keys(data.recent_errors).length > 0 && (
@@ -260,13 +269,13 @@ export default async function Ingestion({ searchParams }: PageProps<'/developmen
       {batch === 'failed' && (
         <p role="alert">The bounded ingestion cycle could not be completed.</p>
       )}
-      <Suspense fallback={<p role="status">Loading acquisition metrics…</p>}>
+      <Suspense fallback={<LoadingState layout="table" label="Loading acquisition metrics…" />}>
         <AcquisitionPanel />
       </Suspense>
-      <Suspense fallback={<p role="status">Loading document metrics…</p>}>
+      <Suspense fallback={<LoadingState layout="table" label="Loading document metrics…" />}>
         <ProcessingMetrics />
       </Suspense>
-      <Suspense fallback={<p role="status">Loading analysis metrics…</p>}>
+      <Suspense fallback={<LoadingState layout="table" label="Loading analysis metrics…" />}>
         <IntelligenceMetrics />
       </Suspense>
       {error && (

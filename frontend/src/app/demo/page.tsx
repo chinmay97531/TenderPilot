@@ -1,8 +1,16 @@
 'use client';
 
+import {
+  MessageCircle,
+  Users,
+  ArrowLeft,
+  ArrowRight,
+  RotateCcw,
+  FileText,
+  ChevronRight,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, RotateCcw, FileText, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { AssistantMark, BrandLogo } from '@/components/ui/brand-logo';
 import { Dialog } from '@/components/ui/dialog';
@@ -57,6 +65,7 @@ function Questions({ notice }: { notice: Notice }) {
                 aria-pressed={page === source}
                 className="aria-pressed:border-primary"
                 onClick={() => setPage(source)}
+                leadingIcon={MessageCircle}
               >
                 {question}
               </Button>
@@ -279,7 +288,7 @@ function Tour({ reset }: { reset: () => void }) {
           )}
           <div className="flex flex-wrap gap-3">
             {revised ? (
-              <Button variant="primary" onClick={reset}>
+              <Button variant="primary" onClick={reset} leadingIcon={Users}>
                 Try another bidder
               </Button>
             ) : (
@@ -288,7 +297,7 @@ function Tour({ reset }: { reset: () => void }) {
               </Button>
             )}
             {!revised && (
-              <Button onClick={() => go(stage - 1)}>
+              <Button onClick={() => go(stage - 1)} leadingIcon={ArrowLeft}>
                 Back to {stages[stage - 1].toLowerCase()}
               </Button>
             )}

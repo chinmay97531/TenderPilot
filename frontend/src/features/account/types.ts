@@ -136,6 +136,14 @@ export type Tender = {
   reference_number: string;
   closes_at: string | null;
   status?: string;
+  tender_type?: string | null;
+  source_key?: string;
+  source_name?: string;
+  organization?: string | null;
+  category?: string | null;
+  state?: string | null;
+  estimated_value?: string | null;
+  parent_reference?: string | null;
 };
 export type Citation = { title: string; url: string; page: number; quote: string };
 export const checklistStates = [

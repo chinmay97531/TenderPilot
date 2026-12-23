@@ -1,8 +1,10 @@
 'use client';
 
-import { useRef, useState } from 'react';
-import Link from 'next/link';
 import {
+  FileText,
+  ListFilter,
+  MessageCircle,
+  SkipForward,
   ArrowLeft,
   ArrowRight,
   Check,
@@ -11,12 +13,14 @@ import {
   Download,
   ExternalLink,
   FileSearch,
-  FileText,
   RotateCcw,
   Search,
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
+import { Waves } from '@/features/terminal/motion';
+import { useRef, useState } from 'react';
+import Link from 'next/link';
 import { BrandLogo } from '@/components/ui/brand-logo';
 import { ThemeToggle } from '@/components/layout/theme-toggle';
 import { assess, profiles, sourcePage, tenders, type Tender } from '@/features/real/engine';
@@ -69,6 +73,7 @@ function Archive({ tender, page }: { tender: Tender; page: number }) {
         </div>
       )}
       <button className={s.secondary} onClick={() => setEmbed(!embed)}>
+        <FileText size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
         {embed ? 'Close PDF' : 'Load PDF from IIT Kanpur'}
       </button>
       <p className={s.note}>
@@ -178,6 +183,7 @@ export function JudgeTour() {
   }
   return (
     <div className={s.shell}>
+      {step === 0 && <Waves />}
       <header className={s.row}>
         <Link href="/" prefetch={false}>
           <BrandLogo size={34} />
@@ -243,6 +249,7 @@ export function JudgeTour() {
                     key={label}
                     onClick={() => setQuery(label === 'Show all' ? '' : label)}
                   >
+                    <ListFilter size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
                     {label}
                   </button>
                 ))}
@@ -291,6 +298,9 @@ export function JudgeTour() {
                   <Check size={16} aria-hidden />
                   Archived analysis ready
                 </small>
+                <div className="ascii-flow" aria-hidden>
+                  PDF ─── [ ░▒▓ ] ─── § ─── ✓
+                </div>
                 <h3>{tender.title}</h3>
                 <p>
                   {tender.buyer} · {tender.valueLabel}
@@ -390,6 +400,12 @@ export function JudgeTour() {
                     className={s.citation}
                     onClick={() => setQuestion(i)}
                   >
+                    <MessageCircle
+                      size={16}
+                      strokeWidth={1.8}
+                      aria-hidden
+                      className="action-glyph"
+                    />
                     {q.question}
                     <span aria-hidden>p. {q.page}</span>
                   </button>
@@ -459,6 +475,7 @@ export function JudgeTour() {
             ) : (
               <>
                 <button className={s.skip} onClick={() => go(5)}>
+                  <SkipForward size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
                   Skip to end
                 </button>
                 <button

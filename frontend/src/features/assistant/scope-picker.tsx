@@ -1,7 +1,17 @@
 'use client';
 
+import {
+  Search,
+  FileText,
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Eraser,
+  ChevronDown,
+  ListFilter,
+  X,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ListFilter, X } from 'lucide-react';
 import { z } from 'zod';
 import { assistantRequest } from './client';
 
@@ -227,6 +237,7 @@ export function ScopePicker({
                   }}
                 />
                 <button type="button" className="control" onClick={find}>
+                  <Search size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
                   Find tenders
                 </button>
               </div>
@@ -254,6 +265,12 @@ export function ScopePicker({
                             setDocumentOffset(0);
                           }}
                         >
+                          <FileText
+                            size={16}
+                            strokeWidth={1.8}
+                            aria-hidden
+                            className="action-glyph"
+                          />
                           Documents
                         </button>
                       )}
@@ -277,6 +294,7 @@ export function ScopePicker({
                   disabled={!offset}
                   onClick={() => setOffset(offset - pageSize)}
                 >
+                  <ArrowLeft size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
                   Previous tenders
                 </button>
                 <button
@@ -285,6 +303,7 @@ export function ScopePicker({
                   disabled={choices.length < pageSize}
                   onClick={() => setOffset(offset + pageSize)}
                 >
+                  <ArrowRight size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
                   More tenders
                 </button>
               </div>
@@ -312,6 +331,7 @@ export function ScopePicker({
                     className="control"
                     onClick={() => void selectTenderDocuments(opened.id)}
                   >
+                    <Search size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
                     {selecting ? 'Selecting documents…' : 'Select all searchable documents'}
                   </button>
                   <div className="flex gap-2">
@@ -321,6 +341,7 @@ export function ScopePicker({
                       disabled={!documentOffset}
                       onClick={() => setDocumentOffset(documentOffset - pageSize)}
                     >
+                      <ArrowLeft size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
                       Previous documents
                     </button>
                     <button
@@ -329,6 +350,7 @@ export function ScopePicker({
                       disabled={documents.length < pageSize}
                       onClick={() => setDocumentOffset(documentOffset + pageSize)}
                     >
+                      <FileText size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
                       More documents
                     </button>
                   </div>
@@ -345,6 +367,7 @@ export function ScopePicker({
               summary.current?.focus();
             }}
           >
+            <Check size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
             Done
           </button>
         </fieldset>
@@ -369,6 +392,7 @@ export function ScopePicker({
               type="button"
               onClick={() => onChange({ ...scope, tender_ids: [], document_ids: [] })}
             >
+              <Eraser size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
               Clear all
             </button>
           </li>

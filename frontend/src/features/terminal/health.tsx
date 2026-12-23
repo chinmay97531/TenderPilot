@@ -45,29 +45,33 @@ export function Health({
         ))}
       </div>
       <div role="status">
-        {pending
-          ? 'Checking the catalog…'
-          : !rows.length
-            ? 'Source status unavailable. The archived walkthrough is still available.'
-            : rows.map((r) => (
-                <details key={r.source}>
-                  <summary className={r.stale || r.status !== 'succeeded' ? s.warn : undefined}>
-                    {r.source === 'gem' ? 'GeM' : r.source} ·{' '}
-                    {r.stale ? 'Delayed' : 'Last observed ' + closingDate(r.latest_observation)} ·{' '}
-                    {r.repeated_failures
-                      ? 'Repeated failures'
-                      : r.attempt_overdue
-                        ? 'Overdue'
-                        : 'Job ' + r.status}
-                  </summary>
-                  <p>
-                    Observed {closingDate(r.latest_observation)} · Last attempt{' '}
-                    {closingDate(r.last_attempt)} · Last success {closingDate(r.last_success)} ·
-                    Last completed document {closingDate(r.last_document_processed)}. Jobs can cover
-                    only part of the catalog. Confirm deadlines with the issuer.
-                  </p>
-                </details>
-              ))}
+        {pending ? (
+          <span className="ghost-line block w-1/3 h-4">
+            <span className="sr-only">Checking the catalog…</span>
+          </span>
+        ) : !rows.length ? (
+          'Source status unavailable. The archived walkthrough is still available.'
+        ) : (
+          rows.map((r) => (
+            <details key={r.source}>
+              <summary className={r.stale || r.status !== 'succeeded' ? s.warn : undefined}>
+                {r.source === 'gem' ? 'GeM' : r.source} ·{' '}
+                {r.stale ? 'Delayed' : 'Last observed ' + closingDate(r.latest_observation)} ·{' '}
+                {r.repeated_failures
+                  ? 'Repeated failures'
+                  : r.attempt_overdue
+                    ? 'Overdue'
+                    : 'Job ' + r.status}
+              </summary>
+              <p>
+                Observed {closingDate(r.latest_observation)} · Last attempt{' '}
+                {closingDate(r.last_attempt)} · Last success {closingDate(r.last_success)} · Last
+                completed document {closingDate(r.last_document_processed)}. Jobs can cover only
+                part of the catalog. Confirm deadlines with the issuer.
+              </p>
+            </details>
+          ))
+        )}
       </div>
     </section>
   );

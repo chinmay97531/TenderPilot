@@ -3,7 +3,6 @@ import { cookies, headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { TenderSession } from '@/features/account/tender-session';
 import { AssistantSessionProvider } from '@/features/assistant/session';
-import { FloatingAssistant } from '@/features/assistant/floating';
 import { WorkspaceChrome } from '@/components/layout/workspace-chrome';
 import { SiteHeader } from '@/components/layout/site-header';
 import { demoAccess, demoDisabled } from '@/lib/development-auth';
@@ -28,7 +27,6 @@ export default async function PublicLayout({ children }: { children: ReactNode }
       >
         <TenderSession>{children}</TenderSession>
       </WorkspaceChrome>
-      <FloatingAssistant />
     </AssistantSessionProvider>
   );
 }

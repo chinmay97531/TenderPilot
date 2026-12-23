@@ -1,7 +1,16 @@
 'use client';
 
+import {
+  Save,
+  Trash2,
+  ClipboardCheck,
+  RefreshCw,
+  CircleCheck,
+  CircleX,
+  CircleHelp,
+  ListChecks,
+} from 'lucide-react';
 import Link from 'next/link';
-import { ClipboardCheck, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
@@ -117,7 +126,7 @@ function Checklist({
               disabled={row.stale}
             />
           </label>
-          <Button type="submit" disabled={row.stale || pending === item.id}>
+          <Button type="submit" disabled={row.stale || pending === item.id} leadingIcon={Save}>
             Save checklist item
           </Button>
           <Evidence sources={item.evidence} />
@@ -173,7 +182,8 @@ export function EligibilityPanel({ tender, version }: { tender: string; version?
     }
   }
   const row = state?.assessment;
-  if (loading) return <LoadingState label="Loading your eligibility workspace…" />;
+  if (loading)
+    return <LoadingState layout="eligibility" label="Loading your eligibility workspace…" />;
   if (signedOut)
     return (
       <div className="glass space-y-3 p-5">
@@ -224,7 +234,9 @@ export function EligibilityPanel({ tender, version }: { tender: string; version?
             to request an assessment.
           </p>
         )}
-        {error && <ErrorState message={error} />}
+        {error && (
+          <ErrorState message={error} onRetry={!state ? () => location.reload() : undefined} />
+        )}
         <div className="flex flex-wrap gap-3">
           {state?.status === 'ready' && (
             <Button
@@ -240,6 +252,7 @@ export function EligibilityPanel({ tender, version }: { tender: string; version?
               variant="secondary"
               disabled={pending}
               onClick={() => void run('saved-tenders/' + tender, saved ? 'DELETE' : 'PUT')}
+              leadingIcon={Trash2}
             >
               {saved ? 'Remove saved tender' : 'Save tender'}
             </Button>
@@ -281,6 +294,7 @@ export function EligibilityPanel({ tender, version }: { tender: string; version?
             {['requirements', 'gaps', 'roadmap', 'checklist'].map((key) => (
               <Button
                 key={key}
+                leadingIcon={ListChecks}
                 variant={key === section ? 'primary' : 'ghost'}
                 aria-pressed={key === section}
                 onClick={() => setSection(key)}
@@ -313,7 +327,16 @@ export function EligibilityPanel({ tender, version }: { tender: string; version?
                     <h3 className="font-semibold">{item.title}</h3>
                     <p className="text-sm">
                       {label(item.category)} · {label(item.classification)}{' '}
-                      <span className="status-pill">{label(item.status)}</span>
+                      <span className="status-pill">
+                        {item.status === 'satisfied' ? (
+                          <CircleCheck size={15} />
+                        ) : item.status === 'not_satisfied' ? (
+                          <CircleX size={15} />
+                        ) : (
+                          <CircleHelp size={15} />
+                        )}
+                        {label(item.status)}
+                      </span>
                     </p>
                     <dl className="grid gap-2 text-sm sm:grid-cols-2">
                       <div>

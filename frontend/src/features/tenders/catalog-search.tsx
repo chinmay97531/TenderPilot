@@ -1,9 +1,9 @@
 'use client';
 
+import { Search } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useTransition } from 'react';
-import { Search } from 'lucide-react';
 import { Button, buttonClass } from '@/components/ui/button';
 import { catalogHref, type CatalogView } from './catalog-navigation';
 
@@ -99,7 +99,7 @@ export function CatalogSearch({
           Clear search
         </Link>
       )}
-      <Button type="submit" variant="primary" aria-label="Search tenders">
+      <Button type="submit" variant="primary" aria-label="Search tenders" leadingIcon={Search}>
         Search<span className="sr-only sm:not-sr-only"> tenders</span>
       </Button>
       {pending && (

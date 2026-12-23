@@ -1,5 +1,7 @@
 'use client';
 
+import { Play, ToggleRight } from 'lucide-react';
+import { LoadingState } from '@/components/ui/loading-state';
 import { useEffect, useState } from 'react';
 import { buttonClass } from '@/components/ui/button';
 import { PageHeading } from '@/components/ui/workspace';
@@ -493,7 +495,7 @@ export function IngestionAdmin() {
             ))}
           </dl>
         ) : (
-          <p>Loading status…</p>
+          <LoadingState layout="table" label="Loading status…" />
         )}
         {status?.listing_history && (
           <details>
@@ -530,6 +532,7 @@ export function IngestionAdmin() {
             disabled={running || !!status?.lease_active || !!status?.budget_exhausted}
             onClick={() => void runBatch()}
           >
+            <Play size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
             {running ? 'Running bounded batch…' : 'Run bounded ingestion batch'}
           </button>
           <button
@@ -543,6 +546,7 @@ export function IngestionAdmin() {
             }
             onClick={() => void runUntilDrained()}
           >
+            <Play size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
             {running ? 'Draining queue…' : `Run until drained (max ${MAX_SEQUENTIAL_RUNS})`}
           </button>
           <button
@@ -551,6 +555,7 @@ export function IngestionAdmin() {
             disabled={!canStartEmbeddings(status, running)}
             onClick={() => void runEmbeddings()}
           >
+            <Play size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
             {running ? 'Running embeddings…' : 'Start embeddings'}
           </button>
           <button
@@ -559,6 +564,7 @@ export function IngestionAdmin() {
             disabled={running || !status}
             onClick={() => void toggleOperatorPause()}
           >
+            <ToggleRight size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
             {status?.embeddings_operator_paused
               ? 'Resume Gemini embeddings'
               : 'Pause Gemini embeddings'}

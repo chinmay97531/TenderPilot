@@ -1,5 +1,6 @@
 'use client';
 
+import { ListFilter } from 'lucide-react';
 import { useState } from 'react';
 import { snapshot } from './snapshot';
 
@@ -31,6 +32,7 @@ function Choices({
           className="min-h-11 min-w-11 cursor-pointer rounded-lg px-2 text-sm font-semibold text-muted-foreground hover:bg-muted aria-pressed:bg-muted aria-pressed:text-primary sm:px-3"
           onClick={() => onSelect(index)}
         >
+          <ListFilter size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
           {option}
         </button>
       ))}

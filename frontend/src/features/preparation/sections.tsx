@@ -1,3 +1,4 @@
+import { Save } from 'lucide-react';
 import Link from 'next/link';
 import type { FormEvent } from 'react';
 import type { Citation, Dashboard, Document, Task } from './schema';
@@ -213,6 +214,7 @@ export function TaskEditor({
             />
           </label>
           <button className="control self-end" disabled={pending}>
+            <Save size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
             Save task
           </button>
         </form>
@@ -311,6 +313,7 @@ export function DocumentEditor({
             this evidence
           </label>
           <button className="control" disabled={pending}>
+            <Save size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
             Save document
           </button>
         </form>

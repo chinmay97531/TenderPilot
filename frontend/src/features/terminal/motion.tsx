@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Sparkles } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import s from './terminal.module.css';
 
@@ -17,6 +17,7 @@ export function Magnetic({ children }: { children: string }) {
       }}
     >
       <span>
+        <Sparkles aria-hidden size={18} />
         {children}
         <ArrowRight aria-hidden size={18} />
       </span>
@@ -29,6 +30,8 @@ export function Waves() {
     const canvas = ref.current,
       hero = canvas?.parentElement;
     if (
+      typeof IntersectionObserver === 'undefined' ||
+      typeof matchMedia === 'undefined' ||
       !canvas ||
       !hero ||
       navigator.hardwareConcurrency < 4 ||
@@ -42,7 +45,11 @@ export function Waves() {
       loaded = false;
     function update() {
       if (!hero || !canvas || dead) return;
-      const run = visible && motion.matches && !document.hidden;
+      const run =
+        document.documentElement.dataset.motion !== 'reduce' &&
+        visible &&
+        motion.matches &&
+        !document.hidden;
       hero.classList.toggle(s.running, run);
       if (run && !loaded) {
         loaded = true;
@@ -69,6 +76,11 @@ export function Waves() {
       hero.style.setProperty('--tilt', (x - 0.5) * 18 + 'px');
       surface?.move(x, y);
     }
+    const preferences = new MutationObserver(update);
+    preferences.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-motion'],
+    });
     obs.observe(hero);
     motion.addEventListener('change', update);
     document.addEventListener('visibilitychange', update);
@@ -76,6 +88,7 @@ export function Waves() {
     return () => {
       dead = true;
       obs.disconnect();
+      preferences.disconnect();
       motion.removeEventListener('change', update);
       document.removeEventListener('visibilitychange', update);
       hero.removeEventListener('pointermove', move);

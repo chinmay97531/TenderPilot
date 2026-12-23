@@ -1,8 +1,12 @@
 'use client';
 
-import Link from 'next/link';
-import { BrandLogo } from '@/components/ui/brand-logo';
 import {
+  Trash2,
+  Archive,
+  ArrowLeft,
+  History,
+  Plus,
+  Save,
   ClipboardCheck,
   ClipboardList,
   Download,
@@ -11,6 +15,10 @@ import {
   RefreshCw,
   Sparkles,
 } from 'lucide-react';
+import { ErrorState } from '@/components/ui/error-state';
+import { LoadingState } from '@/components/ui/loading-state';
+import Link from 'next/link';
+import { BrandLogo } from '@/components/ui/brand-logo';
 import { RevisionComparison } from './revision-comparison';
 import { useEffect, useState } from 'react';
 import { AssistantError, assistantRequest, jsonRequest } from '@/features/assistant/client';
@@ -297,7 +305,15 @@ export function PreparationWorkspace({
     );
   }
   if (!data && !value)
-    return <p role={error ? 'alert' : 'status'}>{error || 'Loading bid preparation…'}</p>;
+    return (
+      <>
+        {error ? (
+          <ErrorState message={error} onRetry={() => location.reload()} />
+        ) : (
+          <LoadingState layout="bid-preparation" label="Loading bid preparation…" />
+        )}
+      </>
+    );
   if (reportId && value) return <Printable root={root} value={value} />;
 
   const archived = value?.archived_at != null;
@@ -387,6 +403,7 @@ export function PreparationWorkspace({
                   }, 'Archived workspace deleted.');
                 }}
               >
+                <Trash2 size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
                 Delete archived workspace
               </button>
             ) : (
@@ -395,6 +412,7 @@ export function PreparationWorkspace({
                 disabled={pending}
                 onClick={() => save({ operation: 'archive' })}
               >
+                <Archive size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
                 Archive workspace
               </button>
             )}
@@ -405,6 +423,7 @@ export function PreparationWorkspace({
               disabled={pending}
               onClick={() => void operate(reloadCollection)}
             >
+              <ArrowLeft size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
               Return to active workspaces
             </button>
           )}
@@ -426,6 +445,7 @@ export function PreparationWorkspace({
                 }, 'Reconciliation history loaded.')
               }
             >
+              <History size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
               Load reconciliation history
             </button>
             <ul>
@@ -444,6 +464,7 @@ export function PreparationWorkspace({
                       })
                     }
                   >
+                    <History size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
                     Workspace version {snapshot.version} · {dateTime(snapshot.captured_at)}
                   </button>
                 </li>
@@ -564,6 +585,7 @@ export function PreparationWorkspace({
                     </select>
                   </label>
                   <button className="control" disabled={pending}>
+                    <Plus size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
                     Create custom task
                   </button>
                 </form>
@@ -614,6 +636,7 @@ export function PreparationWorkspace({
                 />
               </label>
               <button className="control" disabled={pending}>
+                <Save size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
                 Save estimate
               </button>
             </form>
@@ -645,6 +668,7 @@ export function PreparationWorkspace({
                 <input required name="time" type="datetime-local" className="control block" />
               </label>
               <button className="control" disabled={pending}>
+                <Plus size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
                 Add reminder
               </button>
             </form>
@@ -668,6 +692,7 @@ export function PreparationWorkspace({
                 })
               }
             >
+              <Archive size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
               View archived workspace · {dateTime(entry.updated_at)}
             </button>
           ))}

@@ -1,4 +1,5 @@
 'use client';
+import { Workflow } from 'lucide-react';
 import { useState } from 'react';
 import { snapshot } from '@/features/judges/snapshot';
 import s from './proof.module.css';
@@ -17,6 +18,7 @@ export function Ledger() {
       <nav aria-label="Development lifecycle">
         {snapshot.ledger.map(({ id, stage }, i) => (
           <button key={id} aria-pressed={i === index} onClick={() => select(i)}>
+            <Workflow size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
             {stage}
           </button>
         ))}

@@ -1,5 +1,24 @@
 'use client';
 
+import {
+  Trash2,
+  Plus,
+  ArrowLeft,
+  SkipForward,
+  Save,
+  Pencil,
+  RotateCcw,
+  UserRound,
+  Building2,
+  FileCheck,
+  Boxes,
+  Wallet,
+  Briefcase,
+  Award,
+  Settings,
+  ClipboardCheck,
+} from 'lucide-react';
+import { useUnsaved } from './preferences';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -152,6 +171,9 @@ export function Onboarding({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [pending, setPending] = useState(false);
+  const [savedType, setSavedType] = useState(account.account_type);
+  const dirty = (!!view && view.data !== data) || registerType !== savedType;
+  useUnsaved(dirty);
   useEffect(() => {
     let here = true;
     void accountRequest<ProfileView>('business-profile')
@@ -170,9 +192,9 @@ export function Onboarding({
   }, []);
   if (!view || !data)
     return error ? (
-      <ErrorState message={error} />
+      <ErrorState message={error} onRetry={() => location.reload()} />
     ) : (
-      <LoadingState label="Loading your business profile…" />
+      <LoadingState layout="onboarding" label="Loading your business profile…" />
     );
 
   function adjust<K extends keyof Profile>(name: K, value: Profile[K]) {
@@ -184,7 +206,10 @@ export function Onboarding({
     setError('');
     setNotice('');
     try {
-      if (step === 1) await accountRequest('auth/me', 'PATCH', { account_type: registerType });
+      if (registerType !== savedType) {
+        await accountRequest('auth/me', 'PATCH', { account_type: registerType });
+        setSavedType(registerType);
+      }
       const values = { ...data, step: destination, completed: finished || data.completed };
       const saved = await accountRequest<ProfileView>('business-profile', 'PUT', {
         version: view.version,
@@ -205,7 +230,20 @@ export function Onboarding({
   return (
     <div className="mx-auto max-w-4xl space-y-4">
       <header className="glass onboarding-banner space-y-3 p-5 sm:p-7">
-        <h1 className="text-3xl font-semibold">Business onboarding</h1>
+        <div className="flex gap-3 items-center flex-wrap">
+          <UserAvatar userId={account.id} name={account.full_name} size="medium" />
+          <div className="min-w-0 mr-auto">
+            <h1 className="text-3xl font-semibold">
+              {data.completed ? 'Business profile' : 'Business onboarding'}
+            </h1>
+            <p>
+              {[basic.name, basic.industry, basic.locations.join(', ')].filter(Boolean).join(' · ')}
+            </p>
+          </div>
+          <Button leadingIcon={Pencil} disabled={pending} onClick={() => setStep(2)}>
+            Edit profile
+          </Button>
+        </div>
         <p>
           Step {step} of {steps.length} · {steps[step - 1]}
         </p>
@@ -215,15 +253,28 @@ export function Onboarding({
         </p>
         <progress
           className="onboarding-progress"
-          aria-label="Onboarding progress"
-          value={step}
-          max={steps.length}
+          aria-label="Profile sections populated"
+          value={view.complete_sections.length}
+          max={view.available_sections || 1}
         />
         <nav aria-label="Onboarding steps" className="onboarding-steps">
           {steps.map((title, index) => (
             <Button
               type="button"
               variant={step === index + 1 ? 'primary' : 'ghost'}
+              leadingIcon={
+                [
+                  UserRound,
+                  Building2,
+                  FileCheck,
+                  Boxes,
+                  Wallet,
+                  Briefcase,
+                  Award,
+                  Settings,
+                  ClipboardCheck,
+                ][index]
+              }
               key={title}
               aria-label={title}
               title={title}
@@ -241,7 +292,10 @@ export function Onboarding({
           ))}
         </nav>
       </header>
-      <BidderGuide go={setStep} disabled={pending} />
+      <details open={!data.completed}>
+        <summary className="cursor-pointer text-primary">First-time bidder guide</summary>
+        <BidderGuide go={setStep} disabled={pending} />
+      </details>
       <form
         className="glass workspace-panel space-y-5"
         key={step}
@@ -499,6 +553,7 @@ export function Onboarding({
                         turnover: data.financials.turnover.filter((_, i) => i !== index),
                       })
                     }
+                    leadingIcon={Trash2}
                   >
                     Remove financial record
                   </Button>
@@ -516,6 +571,7 @@ export function Onboarding({
                   ],
                 })
               }
+              leadingIcon={Plus}
             >
               Add financial year
             </Button>
@@ -680,6 +736,7 @@ export function Onboarding({
                         ),
                       })
                     }
+                    leadingIcon={Trash2}
                   >
                     Remove project
                   </Button>
@@ -706,6 +763,7 @@ export function Onboarding({
                   ],
                 })
               }
+              leadingIcon={Plus}
             >
               Add completed project
             </Button>
@@ -772,6 +830,7 @@ export function Onboarding({
                         data.certifications.filter((_, i) => i !== index),
                       )
                     }
+                    leadingIcon={Trash2}
                   >
                     Remove certification
                   </Button>
@@ -794,6 +853,7 @@ export function Onboarding({
                   },
                 ])
               }
+              leadingIcon={Plus}
             >
               Add certification
             </Button>
@@ -862,11 +922,12 @@ export function Onboarding({
               variant="ghost"
               disabled={pending}
               onClick={() => setStep(step - 1)}
+              leadingIcon={ArrowLeft}
             >
               Back
             </Button>
           )}
-          <Button type="submit" disabled={pending}>
+          <Button leadingIcon={Save} variant="primary" type="submit" disabled={pending}>
             {step === 9 ? 'Finish onboarding' : 'Save and continue'}
           </Button>
           {step >= 3 && step <= 8 && (
@@ -875,6 +936,7 @@ export function Onboarding({
               variant="ghost"
               disabled={pending}
               onClick={() => void save(step + 1, false)}
+              leadingIcon={SkipForward}
             >
               Skip optional step
             </Button>
@@ -884,8 +946,21 @@ export function Onboarding({
             variant="ghost"
             disabled={pending}
             onClick={() => void save(step, false)}
+            leadingIcon={Save}
           >
             Save for later
+          </Button>
+          <Button
+            leadingIcon={RotateCcw}
+            disabled={!dirty || pending}
+            onClick={() => {
+              setType(savedType);
+              setData(view.data);
+              setError('');
+              setNotice('Changes discarded.');
+            }}
+          >
+            Cancel changes
           </Button>
           <Link href="/account/dashboard" className="self-center text-primary">
             Return to dashboard

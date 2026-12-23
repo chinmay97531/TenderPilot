@@ -1,5 +1,6 @@
 'use client';
 
+import { LoadingState } from '@/components/ui/loading-state';
 import { useQueryClient } from '@tanstack/react-query';
 import { Camera, Check, Link2, Trash2, Upload, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -215,7 +216,7 @@ export function AvatarEditor({ user, googleResult }: { user: UserAccount; google
           </p>
         </div>
       ) : avatar.isPending ? (
-        <p role="status">Checking picture settings…</p>
+        <LoadingState layout="summary" label="Checking picture settings…" />
       ) : (
         <p className="text-sm text-muted-foreground">Profile picture uploads are unavailable.</p>
       )}

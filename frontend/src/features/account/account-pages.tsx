@@ -1,21 +1,29 @@
 'use client';
 
-import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
 import {
+  Send,
+  LogIn,
+  Trash2,
+  LogOut,
   BellRing,
+  SunMoon,
+  LockKeyhole,
+  Building2,
   Compass,
   Eye,
   EyeOff,
   KeyRound,
-  LogIn,
-  LogOut,
   Pencil,
   ShieldCheck,
   UserPlus,
   UserRound,
 } from 'lucide-react';
+import Link from 'next/link';
+import { useSearchParams, usePathname, useRouter } from 'next/navigation';
 import { type FormEvent, useEffect, useState } from 'react';
+import { Appearance, AccountName, Preferences } from './preferences';
+import { useExit } from './header-menus';
+import { Desk } from './desk';
 import { Button, buttonClass } from '@/components/ui/button';
 import { PanelHeading, PageHeading } from '@/components/ui/workspace';
 import { ErrorState } from '@/components/ui/error-state';
@@ -262,7 +270,18 @@ function AuthForm({
 }
 
 function Settings({ user, googleAvatar }: { user: UserAccount; googleAvatar?: string }) {
-  const router = useRouter();
+  const exit = useExit();
+  const tabs = [
+    ['account', 'Account', UserRound],
+    ['appearance', 'Appearance', SunMoon],
+    ['notifications', 'Notifications', BellRing],
+    ['preferences', 'Procurement preferences', Building2],
+    ['security', 'Security', ShieldCheck],
+    ['privacy', 'Privacy and data', LockKeyhole],
+  ] as const;
+  const selected = useSearchParams().get('tab');
+  const tab = tabs.find(([id]) => id === selected)?.[0] ?? 'account';
+
   const [sessions, setSessions] = useState<Session[]>([]);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -304,7 +323,7 @@ function Settings({ user, googleAvatar }: { user: UserAccount; googleAvatar?: st
     setNotice('');
     try {
       await accountRequest(path, method, data);
-      if (leave) router.replace(authPaths.login);
+      if (leave) exit();
       else {
         setNotice('Account updated.');
         void load();
@@ -326,166 +345,214 @@ function Settings({ user, googleAvatar }: { user: UserAccount; googleAvatar?: st
           </>
         }
       />
-      {error && <ErrorState message={error} />}
-      {notice && <p role="status">{notice}</p>}
-      <AvatarEditor user={user} googleResult={googleAvatar} />
-      <div className="flex flex-wrap gap-3">
-        <Button
-          leadingIcon={LogOut}
-          disabled={pending}
-          onClick={() => void action('auth/logout', 'POST', undefined, true)}
-        >
-          Sign out
-        </Button>
-        {!user.verified_at && (
-          <>
-            <Button
-              disabled={pending}
-              onClick={() => void action('auth/resend-verification', 'POST', { email: user.email })}
+      <div className="split-pane">
+        <nav className="pane grid gap-1" aria-label="Settings categories">
+          {tabs.map(([id, title, Icon]) => (
+            <Link
+              key={id}
+              href={'/account/settings?tab=' + id}
+              className="workspace-nav-link"
+              aria-current={tab === id ? 'page' : undefined}
             >
-              Request verification code
-            </Button>
-            <Link className="self-center text-primary" href="/account/verify">
-              Enter verification code
+              <Icon size={17} />
+              {title}
             </Link>
-          </>
-        )}
+          ))}
+        </nav>
+        <div className="min-w-0 grid gap-4">
+          {tab === 'appearance' && <Appearance />}
+          {tab === 'notifications' && <Preferences id={user.id} />}
+          {error && <ErrorState message={error} />}
+          {notice && <p role="status">{notice}</p>}
+          {tab === 'account' && (
+            <>
+              <AccountName user={user} />
+              <AvatarEditor user={user} googleResult={googleAvatar} />
+            </>
+          )}
+          {(tab === 'security' || tab === 'account') && (
+            <div className="flex flex-wrap gap-3">
+              <Button
+                leadingIcon={LogOut}
+                disabled={pending}
+                onClick={() => void action('auth/logout', 'POST', undefined, true)}
+              >
+                Sign out
+              </Button>
+              {!user.verified_at && (
+                <>
+                  <Button
+                    disabled={pending}
+                    onClick={() =>
+                      void action('auth/resend-verification', 'POST', { email: user.email })
+                    }
+                    leadingIcon={Send}
+                  >
+                    Request verification code
+                  </Button>
+                  <Link className="self-center text-primary" href="/account/verify">
+                    Enter verification code
+                  </Link>
+                </>
+              )}
+            </div>
+          )}
+          {tab === 'security' && (
+            <>
+              {user.google_linked ? (
+                <p>Google sign-in is linked to this account.</p>
+              ) : (
+                canLink && (
+                  <form
+                    className="glass workspace-panel space-y-3"
+                    onSubmit={(event) => void linkGoogle(event)}
+                  >
+                    <h2 className="text-xl font-semibold">Link Google sign-in</h2>
+                    <label className="block">
+                      Current password
+                      <input
+                        className="control block"
+                        type="password"
+                        name="current_password"
+                        required
+                        autoComplete="current-password"
+                      />
+                    </label>
+                    <Button type="submit" disabled={pending} leadingIcon={LogIn}>
+                      Link Google
+                    </Button>
+                  </form>
+                )
+              )}
+            </>
+          )}
+          {tab === 'preferences' && (
+            <>
+              <section className="glass workspace-panel">
+                <PanelHeading title="Business profile" icon={UserRound} />
+                <Link className="text-primary underline" href="/account/onboarding">
+                  <Pencil size={16} aria-hidden="true" className="mr-1 inline" /> Edit profile and
+                  tender preferences
+                </Link>
+              </section>
+            </>
+          )}
+          {tab === 'notifications' && (
+            <section className="glass workspace-panel">
+              <PanelHeading title="Notifications" icon={BellRing} />
+              <Link className="text-primary underline" href="/account/searches">
+                Manage saved searches and alerts
+              </Link>
+            </section>
+          )}
+          {tab === 'security' && (
+            <>
+              <section className="glass workspace-panel space-y-3">
+                <PanelHeading title="Active sessions" icon={ShieldCheck} />
+                {sessions.map((session) => (
+                  <div key={session.id} className="flex flex-wrap items-center gap-2">
+                    <p>Signed in {new Date(session.created_at).toLocaleString()}</p>
+                    <Button
+                      disabled={pending}
+                      onClick={() => {
+                        if (confirm('Revoke this session?'))
+                          void action('auth/sessions/' + session.id, 'DELETE');
+                      }}
+                      leadingIcon={Trash2}
+                    >
+                      Revoke session
+                    </Button>
+                  </div>
+                ))}
+              </section>
+              <form
+                className="glass workspace-panel space-y-3"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void action(
+                    'auth/change-password',
+                    'POST',
+                    Object.fromEntries(new FormData(event.currentTarget)),
+                    true,
+                  );
+                }}
+              >
+                <PanelHeading title="Change password" icon={KeyRound} />
+                <label className="block">
+                  Current password
+                  <input
+                    className="control block"
+                    type="password"
+                    name="current_password"
+                    required
+                    autoComplete="current-password"
+                  />
+                </label>
+                <label className="block">
+                  New password
+                  <input
+                    className="control block"
+                    type="password"
+                    name="password"
+                    minLength={12}
+                    required
+                    autoComplete="new-password"
+                  />
+                </label>
+                <Button type="submit" disabled={pending} leadingIcon={LogOut}>
+                  Change password and sign out
+                </Button>
+              </form>
+            </>
+          )}
+          {tab === 'privacy' && (
+            <section className="glass workspace-panel space-y-3">
+              <h2 className="text-xl font-semibold">Delete stored data</h2>
+              <p className="text-sm">
+                Deleting your business profile removes its assessments and checklist progress.
+                Deleting your account also revokes its sessions and removes saved tenders.
+              </p>
+              <Button
+                disabled={pending}
+                onClick={() => {
+                  if (window.confirm('Delete your business profile, assessments and checklists?'))
+                    void action('business-profile', 'DELETE');
+                }}
+                leadingIcon={Trash2}
+              >
+                Delete business profile
+              </Button>
+              <form
+                className="space-y-3"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (window.confirm('Permanently delete your account and account data?'))
+                    void action(
+                      'auth/me',
+                      'DELETE',
+                      Object.fromEntries(new FormData(event.currentTarget)),
+                      true,
+                    );
+                }}
+              >
+                <label className="block">
+                  Confirm password to delete your account
+                  <input
+                    className="control block"
+                    type="password"
+                    name="current_password"
+                    required
+                    autoComplete="current-password"
+                  />
+                </label>
+                <Button leadingIcon={Trash2} type="submit" disabled={pending}>
+                  Delete account
+                </Button>
+              </form>
+            </section>
+          )}
+        </div>
       </div>
-      {user.google_linked ? (
-        <p>Google sign-in is linked to this account.</p>
-      ) : (
-        canLink && (
-          <form
-            className="glass workspace-panel space-y-3"
-            onSubmit={(event) => void linkGoogle(event)}
-          >
-            <h2 className="text-xl font-semibold">Link Google sign-in</h2>
-            <label className="block">
-              Current password
-              <input
-                className="control block"
-                type="password"
-                name="current_password"
-                required
-                autoComplete="current-password"
-              />
-            </label>
-            <Button type="submit" disabled={pending}>
-              Link Google
-            </Button>
-          </form>
-        )
-      )}
-      <div className="grid gap-3 md:grid-cols-2">
-        <section className="glass workspace-panel">
-          <PanelHeading title="Business profile" icon={UserRound} />
-          <Link className="text-primary underline" href="/account/onboarding">
-            <Pencil size={16} aria-hidden="true" className="mr-1 inline" /> Edit profile and tender
-            preferences
-          </Link>
-        </section>
-        <section className="glass workspace-panel">
-          <PanelHeading title="Notifications" icon={BellRing} />
-          <Link className="text-primary underline" href="/account/searches">
-            Manage saved searches and alerts
-          </Link>
-        </section>
-      </div>
-      <section className="glass workspace-panel space-y-3">
-        <PanelHeading title="Active sessions" icon={ShieldCheck} />
-        {sessions.map((session) => (
-          <div key={session.id} className="flex flex-wrap items-center gap-2">
-            <p>Signed in {new Date(session.created_at).toLocaleString()}</p>
-            <Button
-              disabled={pending}
-              onClick={() => void action('auth/sessions/' + session.id, 'DELETE')}
-            >
-              Revoke session
-            </Button>
-          </div>
-        ))}
-      </section>
-      <form
-        className="glass workspace-panel space-y-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void action(
-            'auth/change-password',
-            'POST',
-            Object.fromEntries(new FormData(event.currentTarget)),
-            true,
-          );
-        }}
-      >
-        <PanelHeading title="Change password" icon={KeyRound} />
-        <label className="block">
-          Current password
-          <input
-            className="control block"
-            type="password"
-            name="current_password"
-            required
-            autoComplete="current-password"
-          />
-        </label>
-        <label className="block">
-          New password
-          <input
-            className="control block"
-            type="password"
-            name="password"
-            minLength={12}
-            required
-            autoComplete="new-password"
-          />
-        </label>
-        <Button type="submit" disabled={pending}>
-          Change password and sign out
-        </Button>
-      </form>
-      <section className="glass workspace-panel space-y-3">
-        <h2 className="text-xl font-semibold">Delete stored data</h2>
-        <p className="text-sm">
-          Deleting your business profile removes its assessments and checklist progress. Deleting
-          your account also revokes its sessions and removes saved tenders.
-        </p>
-        <Button
-          disabled={pending}
-          onClick={() => {
-            if (window.confirm('Delete your business profile, assessments and checklists?'))
-              void action('business-profile', 'DELETE');
-          }}
-        >
-          Delete business profile
-        </Button>
-        <form
-          className="space-y-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (window.confirm('Permanently delete your account and account data?'))
-              void action(
-                'auth/me',
-                'DELETE',
-                Object.fromEntries(new FormData(event.currentTarget)),
-                true,
-              );
-          }}
-        >
-          <label className="block">
-            Confirm password to delete your account
-            <input
-              className="control block"
-              type="password"
-              name="current_password"
-              required
-              autoComplete="current-password"
-            />
-          </label>
-          <Button type="submit" disabled={pending}>
-            Delete account
-          </Button>
-        </form>
-      </section>
     </div>
   );
 }
@@ -557,8 +624,8 @@ function PrivateAccount({
       here = false;
     };
   }, [demo, path, router]);
-  if (error) return <ErrorState message={error} />;
-  if (!user) return <LoadingState label="Checking your session…" />;
+  if (error) return <ErrorState message={error} onRetry={() => location.reload()} />;
+  if (!user) return <LoadingState layout={screen} label="Checking your session…" />;
   return (
     <>
       <nav
@@ -579,6 +646,7 @@ function PrivateAccount({
                 .catch((e: Error) => setError(e.message));
             }}
           >
+            <LogOut size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
             Sign out
           </button>
         ) : (
@@ -593,8 +661,10 @@ function PrivateAccount({
         <NotificationCenter demo={demo} />
       ) : screen === 'searches' ? (
         <SavedSearches />
+      ) : demo ? (
+        <Dashboard demo />
       ) : (
-        <Dashboard demo={demo} />
+        <Desk user={user} screen={screen} />
       )}
     </>
   );

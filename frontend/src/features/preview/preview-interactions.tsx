@@ -1,5 +1,6 @@
 'use client';
 
+import { ArrowLeft, ArrowRight, RefreshCw, Upload, LayoutGrid } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 
@@ -51,8 +52,17 @@ export function OnboardingPreview() {
             ))}
           </fieldset>
           <div className="flex gap-2">
-            {step > 0 && <Button onClick={() => setStep(step - 1)}>Back</Button>}
-            <Button variant="primary" disabled={!choices[step]} onClick={() => setStep(step + 1)}>
+            {step > 0 && (
+              <Button onClick={() => setStep(step - 1)} leadingIcon={ArrowLeft}>
+                Back
+              </Button>
+            )}
+            <Button
+              variant="primary"
+              disabled={!choices[step]}
+              onClick={() => setStep(step + 1)}
+              leadingIcon={ArrowRight}
+            >
               Continue
             </Button>
           </div>
@@ -75,6 +85,7 @@ export function OnboardingPreview() {
               setChoices({});
               setStep(0);
             }}
+            leadingIcon={RefreshCw}
           >
             Start over
           </Button>
@@ -162,7 +173,9 @@ export function VaultPreview() {
         <p className="text-sm text-muted-foreground">
           File uploads, downloads, and deletion are unavailable in this prototype.
         </p>
-        <Button disabled>Choose a file</Button>
+        <Button disabled leadingIcon={Upload}>
+          Choose a file
+        </Button>
       </div>
       <div className="flex flex-wrap items-end gap-2">
         <label className="space-y-1 text-sm font-medium">
@@ -185,7 +198,7 @@ export function VaultPreview() {
             <option>Certificate</option>
           </select>
         </label>
-        <Button aria-pressed={grid} onClick={() => setGrid(!grid)}>
+        <Button aria-pressed={grid} onClick={() => setGrid(!grid)} leadingIcon={LayoutGrid}>
           {grid ? 'Show list' : 'Show grid'}
         </Button>
       </div>

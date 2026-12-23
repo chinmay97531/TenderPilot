@@ -1,3 +1,4 @@
+import { LoadingState } from '@/components/ui/loading-state';
 import { CalendarClock, FileText, Landmark, Sparkles } from 'lucide-react';
 import { BidderGlossary } from '@/features/account/bidder-guide';
 import Link from 'next/link';
@@ -341,11 +342,7 @@ export async function TenderDetails({
           </section>
           {development && (
             <Suspense
-              fallback={
-                <p className="surface p-5" role="status">
-                  Loading local documents…
-                </p>
-              }
+              fallback={<LoadingState layout="document" label="Loading local documents…" />}
             >
               <Link className="text-primary underline" href={base + '/' + id.data + '/assistant'}>
                 Tender assistant

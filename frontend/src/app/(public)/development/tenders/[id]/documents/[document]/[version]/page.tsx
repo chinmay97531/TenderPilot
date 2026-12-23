@@ -1,3 +1,4 @@
+import { Search } from 'lucide-react';
 import { PageHeading } from '@/components/ui/workspace';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -59,6 +60,7 @@ export default async function ExtractedVersion({
           <input className="control block" name="q" defaultValue={q} maxLength={120} />
         </label>
         <button type="submit" className="control">
+          <Search size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
           Search
         </button>
         {q && (

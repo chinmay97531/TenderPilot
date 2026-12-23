@@ -1,5 +1,6 @@
 'use client';
 
+import { Search, ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 import { useActionState } from 'react';
 import { rebuildIndex, searchDocuments } from './retrieval-actions';
@@ -36,6 +37,7 @@ export function SearchPanel({
           </select>
         </label>
         <button className="control" disabled={searching}>
+          <Search size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
           {searching ? 'Searching…' : 'Search documents'}
         </button>
       </form>
@@ -108,6 +110,7 @@ export function IndexPanel({
         ['completed', 'partial'].includes(index.extraction) && (
           <form action={action}>
             <button className="control" disabled={pending}>
+              <ArrowRight size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
               {pending ? 'Queuing…' : job ? 'Rebuild index' : 'Build index'}
             </button>
           </form>

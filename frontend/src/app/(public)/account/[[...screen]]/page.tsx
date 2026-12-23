@@ -19,6 +19,11 @@ export default async function AccountPage({
     parts.length > 1 ||
     ![
       'continue',
+      'recommendations',
+      'deadlines',
+      'saved-tenders',
+      'eligibility',
+      'bid-preparation',
       'dashboard',
       'notifications',
       'searches',

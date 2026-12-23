@@ -1,9 +1,7 @@
 'use client';
 
-import { MarketPanel } from '@/features/tenders/market-panel';
-import type { Pulse } from '@/features/tenders/pulse';
-import { Suspense, use, createContext, useContext, useState } from 'react';
 import {
+  Trash2,
   Bell,
   Bookmark,
   CalendarClock,
@@ -15,13 +13,16 @@ import {
   Sparkles,
   UserRound,
 } from 'lucide-react';
+import { MarketPanel } from '@/features/tenders/market-panel';
+import type { Pulse } from '@/features/tenders/pulse';
+import { Suspense, use, createContext, useContext, useState } from 'react';
 import { PanelHeading } from '@/components/ui/workspace';
 import { closingDate } from '@/features/tenders/catalog';
 import { accountRequest } from './client';
 import Link from 'next/link';
 import type { ProfileView, Tender } from './types';
 
-const PulseContext = createContext<Promise<Pulse> | null>(null);
+export const PulseContext = createContext<Promise<Pulse> | null>(null);
 export function PulseProvider({
   value,
   children,
@@ -31,7 +32,7 @@ export function PulseProvider({
 }) {
   return <PulseContext.Provider value={value}>{children}</PulseContext.Provider>;
 }
-function WorkspaceMarket({ pulse, saved }: { pulse: Promise<Pulse>; saved: string }) {
+export function WorkspaceMarket({ pulse, saved }: { pulse: Promise<Pulse>; saved: string }) {
   return <MarketPanel pulse={use(pulse)} saved={saved} />;
 }
 
@@ -93,6 +94,8 @@ export type DashboardData = {
     overall: string;
     stale: boolean;
     gaps: number;
+    ready_documents?: number;
+    required_documents?: number;
   }[];
   preparations: PreparationItem[];
   searches: SavedSearch[];
@@ -349,6 +352,7 @@ export function WorkspaceHome({ data, demo = false }: { data: DashboardData; dem
                       disabled={!!saving}
                       onClick={() => void unsave(item.tender.id)}
                     >
+                      <Trash2 size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
                       {saving === item.tender.id ? 'Removing…' : 'Remove saved tender'}
                     </button>
                   )}

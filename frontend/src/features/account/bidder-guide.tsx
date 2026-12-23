@@ -1,5 +1,6 @@
 'use client';
 
+import { ArrowRight } from 'lucide-react';
 import { useState } from 'react';
 
 const terms = {
@@ -123,6 +124,7 @@ export function BidderGuide({ go, disabled }: { go: (step: number) => void; disa
                   className="text-primary underline"
                   onClick={() => go(step)}
                 >
+                  <ArrowRight size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
                   Go to step {step}
                 </button>
               </div>

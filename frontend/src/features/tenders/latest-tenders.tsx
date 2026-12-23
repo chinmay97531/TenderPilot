@@ -8,7 +8,7 @@ import { TenderEntry } from './tender-entry';
 export function LatestLoading() {
   return (
     <div className="surface min-h-36 p-6">
-      <LoadingState label="Loading latest tenders…" />
+      <LoadingState layout="tenders" label="Loading latest tenders…" />
     </div>
   );
 }

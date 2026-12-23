@@ -42,6 +42,15 @@ export function Dialog({
         ref={dialog}
         aria-labelledby={id}
         className="dialog-panel glass-elevated fixed inset-x-0 top-auto bottom-0 m-0 w-full max-w-none rounded-b-none p-5 text-foreground sm:inset-0 sm:m-auto sm:w-[min(92vw,36rem)] sm:rounded-[var(--surface-radius)]"
+        onKeyDown={(event) => {
+          if (!shortcut || !['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+          const list = Array.from(
+            event.currentTarget.querySelectorAll<HTMLElement>('input,nav a,nav button'),
+          );
+          const index = list.indexOf(event.target as HTMLElement);
+          event.preventDefault();
+          list[(index + (event.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length]?.focus();
+        }}
         onClose={() => {
           dialog.current?.querySelector('form')?.reset();
           opener.current?.focus({ preventScroll: true });

@@ -1,5 +1,6 @@
 'use client';
 
+import { ListFilter, RefreshCw, History, ArrowRight, ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -114,6 +115,7 @@ function ResultView({ result }: { result: Result }) {
             variant={section === key ? 'primary' : 'ghost'}
             aria-pressed={section === key}
             onClick={() => setSection(key)}
+            leadingIcon={ListFilter}
           >
             {label}
           </Button>
@@ -232,12 +234,17 @@ export function AnalysisPanel({ tender }: { tender: string }) {
       <h1 id="analysis-title" className="text-3xl font-semibold">
         AI tender intelligence
       </h1>
-      {query.isPending && <LoadingState label="Loading analysis status…" />}
+      {query.isPending && <LoadingState layout="summary" label="Loading analysis status…" />}
       {query.isError && (
         <ErrorState message={query.error.message} onRetry={() => void query.refetch()} />
       )}
       {query.data && (
         <div className="glass flex flex-wrap items-center gap-3 p-4">
+          {pending && (
+            <div aria-hidden className="ascii-flow">
+              PDF ── ░▒▓ ── § ── [ ]
+            </div>
+          )}
           <p role="status" className="font-medium">
             {stages[query.data.status]}
           </p>
@@ -246,6 +253,7 @@ export function AnalysisPanel({ tender }: { tender: string }) {
               variant="primary"
               disabled={pending}
               onClick={() => action.mutate(status === 'failed')}
+              leadingIcon={RefreshCw}
             >
               {status === 'failed'
                 ? 'Retry analysis'
@@ -272,7 +280,9 @@ export function AnalysisPanel({ tender }: { tender: string }) {
           {' · ' + current.source_versions.length + ' source document versions'}
         </p>
       )}
-      {selected && history.isPending && <LoadingState label="Loading analysis version…" />}
+      {selected && history.isPending && (
+        <LoadingState layout="summary" label="Loading analysis version…" />
+      )}
       {selected && history.isError && <ErrorState message={history.error.message} />}
       {current?.status === 'stale' && (
         <p className="surface p-3">This analysis refers to earlier source material or settings.</p>
@@ -284,16 +294,26 @@ export function AnalysisPanel({ tender }: { tender: string }) {
           <ul className="space-y-2 py-2">
             {query.data.history.map((item) => (
               <li key={item.id}>
-                <Button variant="ghost" onClick={() => setSelected(item.id)}>
+                <Button variant="ghost" onClick={() => setSelected(item.id)} leadingIcon={History}>
                   {new Date(item.created_at).toLocaleString()} · {stages[item.status]}
                 </Button>
               </li>
             ))}
           </ul>
-          {selected && <Button onClick={() => setSelected(null)}>Show current</Button>}
-          {offset > 0 && <Button onClick={() => setOffset(offset - 10)}>Previous versions</Button>}
+          {selected && (
+            <Button onClick={() => setSelected(null)} leadingIcon={ArrowRight}>
+              Show current
+            </Button>
+          )}
+          {offset > 0 && (
+            <Button onClick={() => setOffset(offset - 10)} leadingIcon={ArrowLeft}>
+              Previous versions
+            </Button>
+          )}
           {query.data.has_more && (
-            <Button onClick={() => setOffset(offset + 10)}>More versions</Button>
+            <Button onClick={() => setOffset(offset + 10)} leadingIcon={History}>
+              More versions
+            </Button>
           )}
         </details>
       )}

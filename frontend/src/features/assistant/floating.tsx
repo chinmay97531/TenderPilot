@@ -1,16 +1,13 @@
 'use client';
 
+import { LoadingState } from '@/components/ui/loading-state';
 import { usePathname } from 'next/navigation';
 import { useId, useRef, useState } from 'react';
 import { AssistantMark } from '@/components/ui/brand-logo';
 import dynamic from 'next/dynamic';
 
 const TenderChat = dynamic(() => import('./chat').then((module) => module.TenderChat), {
-  loading: () => (
-    <p className="p-5" role="status">
-      Opening assistant…
-    </p>
-  ),
+  loading: () => <LoadingState layout="summary" label="Opening assistant…" />,
 });
 
 export function FloatingAssistant() {

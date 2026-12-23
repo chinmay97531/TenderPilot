@@ -1,16 +1,16 @@
-import { BrandLogo } from '@/components/ui/brand-logo';
-import Link from 'next/link';
-import { Suspense } from 'react';
 import {
+  Search,
   CalendarClock,
   ClipboardCheck,
   Files,
   Layers,
   ListFilter,
-  Search,
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
+import { BrandLogo } from '@/components/ui/brand-logo';
+import Link from 'next/link';
+import { Suspense } from 'react';
 import { HomeOpportunities } from '@/features/account/home-opportunities';
 import { Button, buttonClass } from '@/components/ui/button';
 import { BackendStatus } from '@/features/status/backend-status';
@@ -182,7 +182,12 @@ export default function Home() {
                 className="min-h-11 min-w-0 flex-1 rounded-md bg-transparent px-1 text-sm text-foreground placeholder:text-muted-foreground"
               />
             </label>
-            <Button variant="primary" type="submit" className="w-full sm:w-auto">
+            <Button
+              variant="primary"
+              type="submit"
+              className="w-full sm:w-auto"
+              leadingIcon={Search}
+            >
               Explore tenders
             </Button>
           </form>

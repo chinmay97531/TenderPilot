@@ -42,6 +42,18 @@ def build():
     public.update(
         "frontend/" + path
         for path in (
+            "public/sectors/1474487548417-781cb71495f3.webp",
+            "scripts/workspace.mjs",
+            "src/app/(public)/account/loading.tsx",
+            "src/app/studio.css",
+            "src/features/account/brief.tsx",
+            "src/features/account/deadlines.test.ts",
+            "src/features/account/deadlines.ts",
+            "src/features/account/desk.tsx",
+            "src/features/account/header-menus.tsx",
+            "src/features/account/opportunities.tsx",
+            "src/features/account/preferences.tsx",
+            "src/features/terminal/sectors.tsx",
             "public/sectors/1481627834876-b7833e8f5570.webp",
             "public/sectors/1500382017468-9049fed747ef.webp",
             "public/sectors/1504307651254-35680f356dfd.webp",

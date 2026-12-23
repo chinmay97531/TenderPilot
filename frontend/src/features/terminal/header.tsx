@@ -1,5 +1,5 @@
+import { Search, Menu, Play } from 'lucide-react';
 import Link from 'next/link';
-import { Menu, Play, Search } from 'lucide-react';
 import { ThemeToggle } from '@/components/layout/theme-toggle';
 import { BrandLogo } from '@/components/ui/brand-logo';
 import { Dialog } from '@/components/ui/dialog';
@@ -24,7 +24,9 @@ function SearchForm() {
         aria-label="Tender title or reference"
         placeholder="Tender title or reference"
       />
-      <button className="control">Search</button>
+      <button className="control">
+        <Search size={16} strokeWidth={1.8} aria-hidden className="action-glyph" /> Search
+      </button>
     </form>
   );
 }

@@ -24,7 +24,7 @@ export function BackendStatus() {
         Backend connectivity
       </h2>
       {query.isPending ? (
-        <LoadingState label="Checking API…" />
+        <LoadingState layout="api" label="Checking API…" />
       ) : query.isError ? (
         <ErrorState
           message="Backend unavailable or health could not be confirmed."

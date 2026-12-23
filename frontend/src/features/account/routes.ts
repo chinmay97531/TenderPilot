@@ -13,7 +13,8 @@ const developmentTender = new RegExp(
   '^/development/tenders/' + id + '/(?:assistant|eligibility|preparation)$',
   'i',
 );
-const account = /^\/account(?:\/(?:dashboard|notifications|searches|settings|onboarding))?$/;
+const account =
+  /^\/account(?:\/(?:dashboard|recommendations|deadlines|saved-tenders|eligibility|bid-preparation|notifications|searches|settings|onboarding))?$/;
 const adminIngestion = /^\/admin\/ingestion$/;
 export const dashboard = '/account/dashboard';
 
@@ -47,7 +48,11 @@ export function safeReturn(value: string | string[] | undefined) {
       return path === '/account' ? dashboard : path;
   } else if (
     value === path + '?' + query &&
-    ((path === '/assistant' && new RegExp('^tender=' + id + '$', 'i').test(query)) ||
+    ((/^\/account\/(eligibility|bid-preparation)$/.test(path) &&
+      new RegExp('^tender=' + id + '$', 'i').test(query)) ||
+      (path === '/account/settings' &&
+        /^tab=(account|appearance|notifications|security|privacy|preferences)$/.test(query)) ||
+      (path === '/assistant' && new RegExp('^tender=' + id + '$', 'i').test(query)) ||
       (protectedTender.test(path) &&
         ((path.includes('/documents/') && /^page=[1-9][0-9]{0,3}$/.test(query)) ||
           (path.endsWith('/preparation') && new RegExp('^report=' + id + '$', 'i').test(query)) ||
@@ -56,6 +61,8 @@ export function safeReturn(value: string | string[] | undefined) {
   ) {
     return value;
   }
+  // Preserve the requested private screen even when transient filters cannot be forwarded.
+  if (account.test(path) && path !== '/account') return path;
   return dashboard;
 }
 

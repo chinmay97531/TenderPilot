@@ -1,7 +1,16 @@
 'use client';
 
+import {
+  Search,
+  ArrowLeft,
+  RefreshCw,
+  FileText,
+  Download,
+  ChevronLeft,
+  ChevronRight,
+} from 'lucide-react';
+import { LoadingState } from '@/components/ui/loading-state';
 import { useEffect, useState } from 'react';
-import { Download, FileText, ChevronLeft, ChevronRight } from 'lucide-react';
 import { z } from 'zod';
 import { AccountError, accountRequest } from '@/features/account/client';
 
@@ -145,11 +154,13 @@ export function PublishedPage({
           onChange={(e) => setEntry(e.target.value)}
         />
         <button disabled={!entry.trim()} className="control">
+          <Search size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
           Find
         </button>
       </form>
       {(query || index !== page) && (
         <button type="button" className="text-sm text-primary underline min-h-10" onClick={reset}>
+          <ArrowLeft size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
           Return to page {page}
         </button>
       )}
@@ -163,11 +174,12 @@ export function PublishedPage({
               setRetry((n) => n + 1);
             }}
           >
+            <RefreshCw size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
             Retry
           </button>
         </div>
       )}
-      {!result && !error && <p role="status">Loading source…</p>}
+      {!result && !error && <LoadingState layout="document" label="Loading source…" />}
       {result && (
         <>
           <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
@@ -210,6 +222,7 @@ export function PublishedPage({
                 disabled={downloading}
                 onClick={() => (pdf ? setPDF('') : void downloadPDF(true))}
               >
+                <FileText size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
                 {pdf ? 'Extracted text' : 'View PDF'}
               </button>
               <button

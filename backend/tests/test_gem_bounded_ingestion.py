@@ -413,3 +413,64 @@ def test_tls_and_dns_errors_survive_http_wrapping():
         outer.__cause__ = OSError()
         outer.__cause__.__cause__ = cause
         assert transport_error_code(outer) == code
+
+
+async def test_listing_transport_detail_distinguishes_post_without_leaking_request():
+    import errno
+
+    from app.integrations.tenders.gem_http import ProbeError
+
+    async def fail(page):
+        raise httpx.ReadError("private payload") from ConnectionResetError(
+            errno.ECONNRESET, "sensitive"
+        )
+
+    async with mock_connector(fail) as connector:
+        with pytest.raises(ProbeError) as caught:
+            await connector.fetch_page(1)
+    assert caught.value.code == "network"
+    assert caught.value.transport == "listing POST · connection reset"
+
+
+@pytest.mark.parametrize(
+    ("failure", "expected"),
+    [("disconnect", 2), ("dns", 1), ("tls", 1), ("challenge", 1), ("limited", 1), ("post", 2)],
+)
+async def test_session_retry_boundaries(failure, expected):
+    import socket
+    import ssl
+    from unittest.mock import AsyncMock
+
+    from app.integrations.tenders.gem_http import ProbeError
+
+    methods = []
+
+    def respond(request):
+        methods.append(request.method)
+        if failure == "dns":
+            raise httpx.ConnectError("lookup") from socket.gaierror()
+        if failure == "tls":
+            raise httpx.ConnectError("trust") from ssl.SSLCertVerificationError()
+        if failure == "challenge":
+            return httpx.Response(403)
+        if failure == "limited":
+            return httpx.Response(429)
+        if failure == "post" and request.method == "GET":
+            return httpx.Response(
+                200,
+                text="<html></html>",
+                headers={
+                    "Content-Type": "text/html",
+                    "Set-Cookie": f"{COOKIE}=fixture; Path=/; Secure",
+                },
+            )
+        raise httpx.ConnectError("disconnect")
+
+    connector = GemConnector(transport=httpx.MockTransport(respond))
+    reserve = AsyncMock()
+    connector.reserve_request = reserve
+    with pytest.raises(ProbeError):
+        async with connector:
+            await connector.fetch_page(1)
+    assert len(methods) == reserve.await_count == expected
+    assert methods.count("POST") == int(failure == "post")

@@ -23,6 +23,21 @@ def bounded(value: str) -> int:
 
 async def execute(args: argparse.Namespace) -> int:
     settings = Settings()
+    if args.command == "fetch":
+        from app.services.serverless_ingestion import run_cycle
+
+        if not args.live_approved or not enabled(settings) or not settings.gem_budget_ready:
+            print(json.dumps({"error": "pilot_authorization_and_budget_required"}))
+            return 1
+        limit = min(
+            args.limit, settings.serverless_ingestion_document_limit, settings.gem_document_limit
+        )
+        result = await run_cycle(
+            settings.model_copy(update={"serverless_ingestion_document_limit": limit}),
+            mode="fetch",
+        )
+        print(json.dumps(result))
+        return int(result["status"] != "ok")
     if args.command == "coordinate":
         if not args.live_approved or not (
             settings.gem_remote_enabled
@@ -83,6 +98,11 @@ def main() -> int:
         help="Clear a source pause after reviewing access restrictions.",
     )
     sub.add_parser("status")
+    fetch = sub.add_parser(
+        "fetch", help="Refresh approved GeM listings and store verified PDFs only."
+    )
+    fetch.add_argument("--live-approved", action="store_true")
+    fetch.add_argument("--limit", type=bounded, default=3)
     pilot = sub.add_parser(
         "coordinate", help="Start an approved pilot with an effective cap of 10."
     )

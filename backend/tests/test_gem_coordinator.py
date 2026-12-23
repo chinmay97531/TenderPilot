@@ -238,7 +238,11 @@ async def test_listing_timeout_keeps_cursor_for_the_next_run(isolated_settings):
                 transport=httpx.MockTransport(fail), settings=cfg
             ),
         )
-        assert result == {"status": "failed", "error": "connect_timeout"}
+        assert result == {
+            "status": "failed",
+            "error": "connect_timeout",
+            "transport_detail": "session GET · connect timeout",
+        }
         async with AsyncSession(engine) as db:
             job = await db.scalar(
                 select(IngestionJob).where(
@@ -246,6 +250,7 @@ async def test_listing_timeout_keeps_cursor_for_the_next_run(isolated_settings):
                 )
             )
             assert job.error_code == "connect_timeout" and job.records_seen == 0
+            assert job.connector_checkpoint["transport_detail"] == "session GET · connect timeout"
             assert job.connector_checkpoint["next_page"] == 1
             state = await db.get(DocumentAcquisitionState, "gem")
             assert state.pause_code is None and not state.coordination["last_coordinated"]
@@ -335,5 +340,32 @@ async def test_repeated_transient_failures_pause_new_requests_and_alert(isolated
     finally:
         async with AsyncSession(engine) as db, db.begin():
             await db.execute(delete(IngestionJob).where(IngestionJob.id.in_(jobs)))
+            await db.execute(delete(DocumentAcquisitionState))
+        await engine.dispose()
+
+
+async def test_cooldown_defers_without_calling_source_or_extending_deadline(isolated_settings):
+    from app.services.serverless_ingestion import run_cycle
+
+    cfg = configured(isolated_settings, storage_backend="s3", rag_enabled=False)
+    engine = create_database_engine(cfg)
+    until = datetime.now(UTC) + timedelta(minutes=15)
+    try:
+        async with AsyncSession(engine) as db, db.begin():
+            state = await locked_state(db)
+            state.next_request_at = until
+        with patch("app.services.gem_coordinator.run_gem") as listing:
+            result = await run_cycle(cfg, engine=engine, trigger="admin")
+            listing.assert_not_awaited()
+        assert result["status"] == "partial"
+        assert result["stop_reason"] == "source_cooldown"
+        metadata, downloads = result["stages"][:2]
+        assert metadata["result"]["status"] == "deferred"
+        assert datetime.fromisoformat(metadata["result"]["retry_at"]) == until
+        assert downloads["attempts"] == 0 and downloads["blocked"] == "cooldown"
+        async with AsyncSession(engine) as db:
+            assert (await db.get(DocumentAcquisitionState, "gem")).next_request_at == until
+    finally:
+        async with AsyncSession(engine) as db, db.begin():
             await db.execute(delete(DocumentAcquisitionState))
         await engine.dispose()

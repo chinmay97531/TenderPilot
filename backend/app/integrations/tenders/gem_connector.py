@@ -25,6 +25,7 @@ from app.integrations.tenders.gem_http import (
     read_listing,
     read_object,
     read_pdf,
+    transport_detail,
     transport_error_code,
 )
 from app.integrations.tenders.source import (
@@ -275,7 +276,9 @@ async def request[T](operation: Awaitable[T]) -> T:
     try:
         return await operation
     except httpx.RequestError as exc:
-        raise ProbeError("GeM transport failed.", code=transport_error_code(exc)) from None
+        raise ProbeError(
+            "GeM transport failed.", code=transport_error_code(exc), transport=transport_detail(exc)
+        ) from None
 
 
 class GemConnector:
@@ -350,11 +353,25 @@ class GemConnector:
                 request_delay=self.request_delay,
                 metrics=self.request_metrics,
             )
-            await request(self.session.initialize())
+            await request(self._open_session(self.session))
         except BaseException:
             await self.__aexit__()
             raise
         return self
+
+    async def _open_session(self, session: GemSession) -> None:
+        try:
+            await session.initialize()
+        except httpx.ConnectError as exc:
+            # Only the initial connection, before any HTTP response. The request
+            # hook must reserve and pace the second GET against the same budget.
+            if (
+                self.request_metrics.requests != 1
+                or self.reserve_request is None
+                or transport_error_code(exc) != "network"
+            ):
+                raise
+            await session.initialize()
 
     async def __aexit__(self, *exc: object) -> None:
         self.session = None

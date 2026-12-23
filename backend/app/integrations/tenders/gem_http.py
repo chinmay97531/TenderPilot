@@ -1,6 +1,7 @@
 """Shared GeM browser request contract for mocks and explicitly authorized use."""
 
 import asyncio
+import errno
 import json
 import re
 import socket
@@ -112,6 +113,50 @@ def transport_error_code(error: BaseException) -> str:
     return "network"
 
 
+def transport_detail(error: httpx.RequestError) -> str:
+    """Return only fixed operation and cause labels, never request data or exception text."""
+    try:
+        path = error.request.url.path
+    except RuntimeError:  # No request attached to this transport exception.
+        path = ""
+    operation = {
+        "/all-bids": "session GET",
+        "/all-bids/": "session GET",
+        "/all-bids-data": "listing POST",
+    }.get(path, "GeM request")
+    cause = transport_error_code(error)
+    if cause == "network":
+        for kind, label in (
+            (httpx.ConnectError, "connection failed"),
+            (httpx.ReadError, "read failed"),
+            (httpx.WriteError, "write failed"),
+            (httpx.RemoteProtocolError, "remote protocol error"),
+            (httpx.ProxyError, "proxy error"),
+        ):
+            if isinstance(error, kind):
+                cause = label
+                break
+        nested: BaseException | None = error
+        for _ in range(8):
+            if nested is None:
+                break
+            if isinstance(nested, OSError) and nested.errno is not None:
+                reason = {
+                    errno.ECONNREFUSED: "connection refused",
+                    errno.ECONNRESET: "connection reset",
+                    errno.EHOSTUNREACH: "host unreachable",
+                    errno.ENETUNREACH: "network unreachable",
+                    errno.ETIMEDOUT: "socket timeout",
+                    errno.EPIPE: "broken pipe",
+                    errno.ECONNABORTED: "connection aborted",
+                }.get(nested.errno)
+                if reason:
+                    cause = reason
+                    break
+            nested = nested.__cause__ or nested.__context__
+    return f"{operation} · {cause.replace('_', ' ')}"
+
+
 class ProbeError(Exception):
     """A sanitized failure with machine-readable information."""
 
@@ -121,11 +166,13 @@ class ProbeError(Exception):
         *,
         code: str = "invalid_response",
         status: int | None = None,
+        transport: str | None = None,
         retry_after: int | datetime | None = None,
     ) -> None:
         super().__init__(message)
         self.code = code
         self.status = status
+        self.transport = transport
         self.retry_after = retry_after
 
 

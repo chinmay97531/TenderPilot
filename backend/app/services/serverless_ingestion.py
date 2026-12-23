@@ -195,8 +195,15 @@ async def run_cycle(
     trigger: str = "manual",
     engine: AsyncEngine | None = None,
     transport: Any | None = None,
-    mode: Literal["run", "backfill", "retry"] = "run",
+    mode: Literal["run", "backfill", "retry", "fetch"] = "run",
 ) -> dict[str, Any]:
+    if mode == "fetch" and not (acquisition_enabled(settings) and settings.gem_budget_ready):
+        return {
+            "status": "disabled",
+            "mode": mode,
+            "stop_reason": "acquisition_disabled",
+            "stages": [],
+        }
     owner = f"{trigger}:{uuid4()}"
     started = datetime.now(UTC)
     deadline = monotonic() + settings.serverless_ingestion_time_budget_seconds
@@ -223,7 +230,7 @@ async def run_cycle(
         try:
             async with watchdog:
                 # Finish independent queued work even when the listing source is unavailable.
-                recovery = mode != "run"
+                recovery = mode in {"backfill", "retry"}
                 limit = settings.serverless_ingestion_document_limit
                 can_acquire = acquisition_enabled(settings) and (
                     transport is not None or settings.gem_budget_ready
@@ -240,7 +247,15 @@ async def run_cycle(
                     if settings.gem_remote_enabled and settings.gem_budget_ready:
                         result = await coordinate(settings)
                         stages.append({"stage": "coordinate", "result": result})
-                        if result["status"] in {"failed", "partial", "source_paused"}:
+                        if result.get("error") == "retry_not_before":
+                            result["status"] = "deferred"
+                            listing_error = "retry_not_before"
+                        elif result["status"] in {
+                            "failed",
+                            "partial",
+                            "source_paused",
+                            "run_in_progress",
+                        }:
                             listing_error = result.get("error") or result["status"]
                             logger.warning("gem.listing_failed code=%s", listing_error)
                     elif settings.fetch_data and settings.gem_snapshot_path is not None:
@@ -302,21 +317,22 @@ async def run_cycle(
                     }
                 )
 
-                if stop_reason == "completed":
+                if mode != "fetch" and stop_reason == "completed":
                     extracted = await extract_until_idle(
                         sessions, settings, deadline, stages, gem_only=recovery
                     )
-                else:
+                elif mode != "fetch":
                     stages.append({"stage": "extract", "status": "skipped_budget", "documents": 0})
                 if (
                     stop_reason == "completed"
+                    and mode != "fetch"
                     and settings.rag_enabled
                     and settings.embedding_available
                 ):
                     indexed, index_error = await index_until_blocked(
                         sessions, settings, deadline, stages, gem_only=recovery
                     )
-                else:
+                elif mode != "fetch":
                     stages.append(
                         {
                             "stage": "index",
@@ -329,7 +345,7 @@ async def run_cycle(
 
                 while (
                     stop_reason == "completed"
-                    and not recovery
+                    and mode == "run"
                     and analyzed < limit
                     and settings.ai_enabled
                     and not (
@@ -350,7 +366,7 @@ async def run_cycle(
                 if analyzed:
                     stages.append({"stage": "analyze", "documents": analyzed})
 
-                if not recovery and remaining(deadline) >= TAIL_SECONDS:
+                if mode == "run" and remaining(deadline) >= TAIL_SECONDS:
                     from app.alerts.service import dispatch_alerts as deliver
 
                     alerts = await deliver(sessions)
@@ -360,7 +376,7 @@ async def run_cycle(
                     if available(settings):
                         await clean_avatars(settings, sessions)
                         stages.append({"stage": "avatars", "status": "ok"})
-                elif not recovery:
+                elif mode == "run":
                     if stop_reason == "completed":
                         stop_reason = "time_budget"
                     stages.append({"stage": "alerts", "status": "skipped_budget"})
@@ -394,11 +410,12 @@ async def run_cycle(
             )
         )
         if stop_reason == "completed" and partial:
-            stop_reason = (
-                "listing_failed"
-                if listing_error
-                else index_error or downloads.blocked or "document_issues"
-            )
+            if listing_error == "retry_not_before":
+                stop_reason = "source_cooldown"
+            elif listing_error:
+                stop_reason = "listing_failed"
+            else:
+                stop_reason = index_error or downloads.blocked or "document_issues"
         summary: dict[str, Any] = {
             "status": "partial"
             if partial
@@ -739,6 +756,7 @@ async def read_status(
             IngestionJob.records_seen,
             IngestionJob.records_failed,
             IngestionJob.error_code,
+            IngestionJob.connector_checkpoint["transport_detail"].astext.label("transport_detail"),
         )
         .where(IngestionJob.source_key == SOURCE_KEY)
         .order_by(IngestionJob.created_at.desc(), IngestionJob.id.desc())

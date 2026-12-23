@@ -40,7 +40,12 @@ request. A pending cycle has no live percentage.
    unset when `VERCEL=1`. Both download and private S3 staging use this root.
    The application bundle may be read-only. Keep generation and external
    embeddings disabled unless data sharing and costs are authorized.
-2. Run **Run bounded ingestion batch** once. Check metadata counts, verified
+2. For discovery and storage alone, select **Fetch GeM documents only**.
+   This calls the admin-only `POST /api/v1/admin/ingestion/documents/fetch`
+   through the same-origin bridge. It uses the same lease, four-hour window,
+   request reservations and storage checks as cron. A successful new PDF queues
+   extraction. No downstream processing runs in this request. For the full
+   pipeline use **Run bounded ingestion batch**. Check metadata counts, verified
    references, newly persisted versions, extracted versions and ready indexes
    separately. Claims can include failures or a refused budget reservation.
    Already-stored counts refer to listing observations. A changed listing can
@@ -74,6 +79,38 @@ download attempt and successful storage, extraction and indexing. A missing
 historical indexing timestamp stays unknown. Source pauses, failed jobs,
 36-hour metadata delay, incomplete coverage and disabled acquisition can prevent
 healthy status. No schema migration is required for the new coordination fields.
+
+### Isolate a GeM listing failure
+
+When listing jobs see zero rows and no downloads are queued, resolve discovery
+first. Backfill uses existing references and cannot discover new tenders.
+`retry_not_before` means a prior cooldown is in force. Check the previous
+listing job for the cause. The UI refreshes status at expiry without starting
+a fetch. A local cooldown alone does not establish a provider restriction.
+
+Budgeted sessions allow one extra initial GET on a connection error before
+a response. The second attempt reserves a request and observes normal pacing.
+This retry excludes recognized DNS, TLS, timeout and HTTP errors and never
+replays the listing POST. Persistent failures retain the existing cooldown.
+New jobs report the failing operation and a sanitized category where available.
+Historical `network` failures cannot identify a specific socket cause.
+
+On an approved runner with isolated staging settings, an authorized budget
+and private S3, the equivalent command from `backend` is
+`uv run --locked python -m app.modules.gem_documents fetch --live-approved --limit 3`.
+This **writes** to the configured database and bucket. The limit caps PDF
+claims, not listing pages or total HTTP requests. Do not run a competing
+scheduler, bypass a pause or reuse production credentials for diagnosis.
+Verify records seen, verified references, PDFs stored and last successful
+download separately. See [connectivity checks](production-deployment.md#diagnosing-gem-connectivity).
+
+**Codex verification, 23 December 2026 UTC, working tree based on a8861a6.**
+A disposable PostgreSQL replay with simulated HTTP and storage recovered from
+a dropped connection. Two session attempts, one listing POST and one PDF GET
+consumed four reservations. A second fetch stored no duplicate. An active
+cooldown made zero attempts. Mobile Chromium, Firefox and WebKit exercised
+the admin control with mocked responses. Live GeM and Vercel connectivity
+remain unverified.
 
 ### Controlled replay
 

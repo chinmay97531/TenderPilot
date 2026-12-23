@@ -48,6 +48,7 @@ export type IngestionStatus = {
     records_seen: number;
     records_failed: number;
     error_code?: string | null;
+    transport_detail?: string | null;
   }>;
   last_run: Record<string, unknown> | null;
   last_coordinated: string | null;
@@ -113,6 +114,11 @@ export function guidanceForError(code: string): string {
       return 'The source returned 404 or 410. Check the official notice for a replacement.';
     case 'no_verified_links':
       return 'Only inferred URLs were found. Use an authorized source link or private PDF import.';
+    case 'retry_not_before':
+    case 'cooldown':
+      return 'The last GeM batch was deferred during a source cooldown.';
+    case 'run_in_progress':
+      return 'An existing GeM listing job is still running.';
     case 'rate_limited':
       return 'Wait for the source cooldown before retrying.';
     case 'daily_request_budget':
@@ -184,7 +190,14 @@ export function shouldStopSequentialRuns(options: {
 
 async function ingestionFetch(
   path:
-    'status' | 'retry' | 'backfill' | 'run' | 'embed' | 'pause-embeddings' | 'resume-embeddings',
+    | 'status'
+    | 'fetch'
+    | 'retry'
+    | 'backfill'
+    | 'run'
+    | 'embed'
+    | 'pause-embeddings'
+    | 'resume-embeddings',
   method: 'GET' | 'POST',
 ) {
   const init: RequestInit = { method, cache: 'no-store' };
@@ -201,11 +214,13 @@ async function loadStatus() {
   return (await response.json()) as IngestionStatus;
 }
 
-function runWarning(run: Record<string, unknown> | null | undefined): string | null {
+export function runWarning(run: Record<string, unknown> | null | undefined): string | null {
   if (!run) return null;
   const issues: string[] = [];
   if (typeof run.listing_error === 'string') {
-    issues.push('GeM listing failed. ' + guidanceForError(run.listing_error));
+    const deferred =
+      run.listing_error === 'retry_not_before' || run.listing_error === 'run_in_progress';
+    issues.push((deferred ? '' : 'GeM listing failed. ') + guidanceForError(run.listing_error));
   }
   if (typeof run.index_error === 'string') {
     issues.push(guidanceForError(run.index_error));
@@ -214,7 +229,9 @@ function runWarning(run: Record<string, unknown> | null | undefined): string | n
     const blocked = run.stages.find((stage) => stage.stage === 'acquire')?.blocked;
     if (typeof blocked === 'string') issues.push(guidanceForError(blocked));
   }
-  if (issues.length) return issues.join(' ');
+  if (issues.length) return [...new Set(issues)].join(' ');
+  if (run.stop_reason === 'acquisition_disabled')
+    return 'GeM fetching is disabled. Check authorization, budgets and S3.';
   if (run.status === 'partial' || run.status === 'failed' || run.status === 'time_budget') {
     return 'Ingestion stopped early. Check the last run status and queues.';
   }
@@ -261,7 +278,10 @@ export function RunStages({ run }: { run: Record<string, unknown> }) {
   const panels = [
     {
       name: 'Metadata',
-      state: listing?.status ?? (listing ? 'snapshot' : 'skipped'),
+      state:
+        run.listing_error === 'retry_not_before'
+          ? 'deferred'
+          : (listing?.status ?? (listing ? 'snapshot' : 'skipped')),
       counts: [
         ['Tenders seen', listing?.records_fetched ?? listing?.seen],
         ['Inserted', listing?.inserted],
@@ -313,8 +333,17 @@ export function RunStages({ run }: { run: Record<string, unknown> }) {
   return (
     <section className="glass space-y-3 p-5">
       <h2 className="text-xl font-semibold">Last batch · {String(run.mode ?? 'run')}</h2>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {panels.map((panel) => (
+      {typeof listing?.transport_detail === 'string' && (
+        <p>GeM connection · {listing.transport_detail}</p>
+      )}
+      <div
+        className={
+          run.mode === 'fetch'
+            ? 'grid gap-4 sm:grid-cols-2'
+            : 'grid gap-4 sm:grid-cols-2 lg:grid-cols-4'
+        }
+      >
+        {(run.mode === 'fetch' ? panels.slice(0, 2) : panels).map((panel) => (
           <div key={panel.name} className="min-w-0">
             <h3 className="font-semibold">{panel.name}</h3>
             <p className="text-sm text-muted-foreground break-words">
@@ -370,9 +399,33 @@ export function IngestionAdmin() {
       });
   }, []);
 
+  // Refresh only the local status at expiry. Never start another fetch on a timer.
+  useEffect(() => {
+    if (!status?.cooldown_until || running) return;
+    const delay = Date.parse(status.cooldown_until) - Date.now();
+    if (!Number.isFinite(delay)) return;
+    let cancelled = false;
+    const timer = window.setTimeout(
+      () => {
+        void loadStatus()
+          .then((next) => {
+            if (!cancelled) setStatus(next);
+          })
+          .catch(() => {
+            if (!cancelled) setError('Refresh the page to check the GeM cooldown.');
+          });
+      },
+      Math.min(2_147_483_647, Math.max(1000, delay + 500)),
+    );
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [status?.cooldown_until, running]);
+
   async function executeRun(
     previous: IngestionStatus,
-    action: 'run' | 'backfill' | 'retry' = 'run',
+    action: 'run' | 'fetch' | 'backfill' | 'retry' = 'run',
   ): Promise<{
     status: IngestionStatus;
     leaseConflict: boolean;
@@ -398,7 +451,7 @@ export function IngestionAdmin() {
     return { status: next, leaseConflict: false, warning: runWarning(body), acquired };
   }
 
-  async function runBatch(action: 'run' | 'retry' | 'backfill' = 'run') {
+  async function runBatch(action: 'run' | 'fetch' | 'retry' | 'backfill' = 'run') {
     if (!status) return;
     setRunning(true);
     setMessage(null);
@@ -410,6 +463,12 @@ export function IngestionAdmin() {
         setMessage('Another ingestion cycle still holds the lease.');
       } else if (result.warning) {
         setMessage(result.warning);
+      } else if (action === 'fetch') {
+        setMessage(
+          result.acquired
+            ? `Stored ${result.acquired} GeM PDF(s). Extraction remains queued.`
+            : 'No new GeM PDFs stored. Check listing results and verified links.',
+        );
       } else {
         setMessage(`Bounded ingestion cycle completed. Acquired ${result.acquired} document(s).`);
       }
@@ -564,6 +623,14 @@ export function IngestionAdmin() {
   }
 
   const lastRun = status?.last_run;
+  const latestListing = status?.listing_history?.[0];
+  const blocked =
+    running ||
+    !status ||
+    status.lease_active ||
+    status.budget_exhausted ||
+    !!status.cooldown_until ||
+    !!status.pause_reason;
   const warning = runWarning(lastRun);
   const recentErrors = status?.recent_errors ?? {};
   const failedSamples = status?.failed_samples ?? [];
@@ -594,7 +661,16 @@ export function IngestionAdmin() {
               ? 'Yes'
               : 'No',
         ],
-        ['Cooldown until', status.cooldown_until ? closingDate(status.cooldown_until) : 'None'],
+        [
+          'Cooldown until',
+          status.cooldown_until
+            ? new Date(status.cooldown_until).toLocaleString('en-IN', {
+                timeZone: 'Asia/Kolkata',
+                dateStyle: 'medium',
+                timeStyle: 'medium',
+              }) + ' IST'
+            : 'None',
+        ],
         ...Object.entries(status.timestamps ?? {}).map(([name, value]) => [
           'Last ' + name.replaceAll('_', ' '),
           value ? closingDate(value) : 'No record',
@@ -661,6 +737,15 @@ export function IngestionAdmin() {
         ) : (
           <LoadingState layout="table" label="Loading status…" />
         )}
+        {latestListing?.error_code &&
+          latestListing.records_seen === 0 &&
+          status?.pending_downloads === 0 && (
+            <p>
+              Last listing returned no records. No PDFs are queued. Check GeM listing connectivity
+              before backfilling. Latest issue ·{' '}
+              {latestListing.transport_detail ?? latestListing.error_code}
+            </p>
+          )}
         {status && !status.acquisition_enabled && (
           <p>
             PDF acquisition is disabled. Check source authorization, approved budgets and S3
@@ -690,7 +775,7 @@ export function IngestionAdmin() {
                   {job.error_code && (
                     <>
                       {' '}
-                      · {job.error_code} · {guidanceForError(job.error_code)}
+                      · {job.error_code} {job.transport_detail} · {guidanceForError(job.error_code)}
                     </>
                   )}
                   {job.finished_at && <> · finished {closingDate(job.finished_at)}</>}
@@ -709,7 +794,15 @@ export function IngestionAdmin() {
           <button
             type="button"
             className={buttonClass('primary')}
-            disabled={running || !!status?.lease_active || !!status?.budget_exhausted}
+            disabled={blocked || !status?.acquisition_enabled}
+            onClick={() => void runBatch('fetch')}
+          >
+            Fetch GeM documents only
+          </button>
+          <button
+            type="button"
+            className={buttonClass('secondary')}
+            disabled={blocked}
             onClick={() => void runBatch()}
           >
             <Play size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
@@ -720,14 +813,7 @@ export function IngestionAdmin() {
               key={action}
               type="button"
               className={buttonClass('secondary')}
-              disabled={
-                running ||
-                !status?.acquisition_enabled ||
-                status.lease_active ||
-                !!status.pause_reason ||
-                !!status.budget_exhausted ||
-                !!status.cooldown_until
-              }
+              disabled={blocked || !status?.acquisition_enabled}
               onClick={() => void runBatch(action)}
             >
               {action === 'backfill' ? 'Backfill missing documents' : 'Retry transient failures'}
@@ -736,12 +822,7 @@ export function IngestionAdmin() {
           <button
             type="button"
             className={buttonClass('secondary')}
-            disabled={
-              running ||
-              !!status?.lease_active ||
-              !!status?.budget_exhausted ||
-              (status?.pending_downloads ?? 0) <= 0
-            }
+            disabled={blocked || (status?.pending_downloads ?? 0) <= 0}
             onClick={() => void runUntilDrained()}
           >
             <Play size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />

@@ -169,7 +169,7 @@ async def test_admin_endpoints_require_admin_role():
             headers={"Origin": "http://localhost:3000"},
         )
         assert denied.status_code == 403
-        for operation in ("retry", "backfill"):
+        for operation in ("retry", "backfill", "fetch"):
             response = await client.post(
                 f"/api/v1/admin/ingestion/documents/{operation}",
                 headers={"Origin": "http://localhost:3000"},
@@ -195,7 +195,7 @@ async def test_admin_endpoints_require_admin_role():
             )
             assert allowed.status_code == 200
             assert allowed.json()["trigger"] == "admin"
-            for operation in ("retry", "backfill"):
+            for operation in ("retry", "backfill", "fetch"):
                 response = await client.post(
                     f"/api/v1/admin/ingestion/documents/{operation}",
                     headers={"Origin": "http://localhost:3000"},

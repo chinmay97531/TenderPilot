@@ -368,3 +368,81 @@ async def test_serverless_bound_ocr_budget_and_restriction(
             await db.execute(delete(Tender).where(Tender.provider_external_id.like("79330%")))
             await db.execute(delete(DocumentAcquisitionState))
         await engine.dispose()
+
+
+@pytest.mark.integration
+async def test_fetch_only_recovers_initial_connection_and_stores_once(
+    isolated_settings, monkeypatch, tmp_path
+):
+    settings = budgeted(configured(isolated_settings), serverless_ingestion_temp_dir=tmp_path)
+    engine = create_database_engine(settings)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    bucket = Bucket()
+    monkeypatch.setattr(s3_storage.boto3, "client", lambda *a, **k: bucket)
+    calls = []
+
+    async def api(page):
+        return listing(page, [record(791201)], total=1)
+
+    connector = mock_connector(api)
+    original = connector.transport
+
+    async def listing_transport(request):
+        calls.append(request.method)
+        if len(calls) == 1:
+            raise httpx.ConnectError("synthetic disconnect")
+        return await original.handle_async_request(request)
+
+    connector.transport = httpx.MockTransport(listing_transport)
+    monkeypatch.setattr(gem_coordinator, "GemConnector", lambda **k: connector)
+
+    def respond(request):
+        assert request.url.path == "/showbidDocument/791201"
+        calls.append("PDF")
+        return httpx.Response(
+            200, content=pdf(text_page("GeM fixture")), headers={"Content-Type": "application/pdf"}
+        )
+
+    transport = httpx.MockTransport(respond)
+    try:
+        for expected in (1, 0):
+            result = await serverless_ingestion.run_cycle(
+                settings, mode="fetch", engine=engine, transport=transport
+            )
+            assert result["status"] == "ok"
+            assert [s["stage"] for s in result["stages"]] == ["coordinate", "acquire"]
+            assert result["acquired"] == expected
+            assert result["remaining"]["pending_extraction"] >= 1
+            assert result["extracted"] == result["indexed"] == result["analyzed"] == 0
+        assert calls == ["GET", "GET", "POST", "PDF"]
+        assert len(bucket.objects) == 1
+        async with sessions() as db:
+            state = await db.get(DocumentAcquisitionState, "gem")
+            assert state.coordination["daily_requests"] == 4
+            assert state.coordination["serverless_lease_owner"] is None
+    finally:
+        async with sessions.begin() as db:
+            await db.execute(delete(Tender).where(Tender.provider_external_id == "791201"))
+            await db.execute(
+                delete(IngestionJob).where(
+                    IngestionJob.connector_checkpoint["stream"].astext.startswith("scheduled-head:")
+                )
+            )
+            await db.execute(delete(DocumentAcquisitionState))
+        await engine.dispose()
+
+
+async def test_fetch_only_requires_all_source_gates():
+    from app.core.config import Settings
+
+    settings = budgeted(configured(Settings(_env_file=None)))
+    for overrides in (
+        {"gem_live_authorized": False},
+        {"fetch_data": False},
+        {"gem_approved_requests_per_day": 0},
+        {"storage_backend": "local"},
+    ):
+        result = await serverless_ingestion.run_cycle(
+            settings.model_copy(update=overrides), mode="fetch"
+        )
+        assert result["stop_reason"] == "acquisition_disabled" and not result["stages"]

@@ -9,6 +9,7 @@ const noStore = { 'Cache-Control': 'private, no-store' };
 const actions = new Set([
   'status',
   'backfill',
+  'fetch',
   'retry',
   'run',
   'embed',
@@ -49,7 +50,10 @@ async function bridge(request: NextRequest, context: Context, method: 'GET' | 'P
   }
   const configured = process.env.API_INTERNAL_BASE_URL;
   const base = configured ? parseApiBaseUrl(configured) : publicEnv.apiBaseUrl;
-  const endpoint = action === 'retry' || action === 'backfill' ? 'documents/' + action : action;
+  const endpoint =
+    action === 'retry' || action === 'backfill' || action === 'fetch'
+      ? 'documents/' + action
+      : action;
   const target = new URL('admin/ingestion/' + endpoint, base + '/');
   const headers = new Headers({ Accept: 'application/json' });
   const cookie = ['tp_access', 'tp_refresh'].flatMap((name) => {

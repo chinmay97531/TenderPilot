@@ -84,7 +84,7 @@ async def admin_run(
 
 @admin_router.post("/documents/{operation}")
 async def admin_recover(
-    operation: Literal["backfill", "retry"],
+    operation: Literal["backfill", "retry", "fetch"],
     _: Annotated[UUID, Depends(require_admin)],
     settings: Annotated[Settings, Depends(configuration)],
 ) -> dict[str, Any]:

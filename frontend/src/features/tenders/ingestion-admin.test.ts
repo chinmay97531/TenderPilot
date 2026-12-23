@@ -4,6 +4,7 @@ import { describe, expect, test } from 'vitest';
 import {
   canStartEmbeddings,
   RunStages,
+  runWarning,
   geminiEmbedAvailability,
   guidanceForError,
   MAX_SEQUENTIAL_RUNS,
@@ -172,4 +173,37 @@ test('stage results distinguish attempts, stored PDFs, unavailable responses and
   }
   expect(html).toContain('404 or 410');
   expect(html).toContain('disabled');
+});
+
+test('a deferred listing with zero PDF attempts reports one cooldown, even on an older batch', () => {
+  const run = {
+    status: 'partial',
+    listing_error: 'retry_not_before',
+    stages: [
+      { stage: 'coordinate', result: { status: 'failed' } },
+      { stage: 'acquire', blocked: 'cooldown', attempts: 0 },
+    ],
+  };
+  expect(runWarning(run)).toBe('The last GeM batch was deferred during a source cooldown.');
+  const html = renderToStaticMarkup(createElement(RunStages, { run }));
+  expect(html).toContain('deferred');
+  expect(html).not.toContain('>failed<');
+});
+
+test('a fetch-only batch shows the failing request and only the two GeM stages', () => {
+  const run = {
+    mode: 'fetch',
+    listing_error: 'network',
+    stages: [
+      {
+        stage: 'coordinate',
+        result: { status: 'failed', transport_detail: 'session GET · connection reset' },
+      },
+      { stage: 'acquire', attempts: 0, documents: 0 },
+    ],
+  };
+  const html = renderToStaticMarkup(createElement(RunStages, { run }));
+  expect(html).toContain('session GET · connection reset');
+  expect(html).toContain('Downloaded');
+  expect(html).not.toMatch(/Extraction|Indexing/);
 });

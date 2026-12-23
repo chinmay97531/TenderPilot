@@ -50,6 +50,7 @@ class ConnectorCheckpoint(BaseModel):
     next_page: int | None = Field(ge=1)
     last_successful_page: int | None = Field(default=None, ge=1)
     retry_not_before: AwareDatetime | None = None
+    transport_detail: str | None = None
     resumed_from: UUID | None = None
     duplicates: int = Field(default=0, ge=0)
     stale: int = Field(default=0, ge=0)
@@ -342,6 +343,7 @@ async def ingest(
         job_id = job.id
         error = None
         retry_at = None
+        detail = None
         try:
             async with aclosing(pages):
                 async with sessions() as session:
@@ -362,10 +364,11 @@ async def ingest(
             raise
         except ProbeError as exc:
             error = exc.code
+            detail = exc.transport
             retry_at = retry_deadline(exc.retry_after)
         except Exception as exc:
             error = type(exc).__name__
-        return await finish(sessions, job_id, error, retry_at)
+        return await finish(sessions, job_id, error, retry_at, detail)
     finally:
         await engine.dispose()
 
@@ -386,6 +389,7 @@ async def finish(
     job_id: UUID,
     error: str | None,
     retry_at: datetime | None = None,
+    detail: str | None = None,
 ) -> RunResult:
     async with sessions.begin() as session:
         job = await session.get(IngestionJob, job_id)
@@ -398,7 +402,8 @@ async def finish(
             if job.connector_checkpoint is not None
             else None
         )
-        if checkpoint is not None and retry_at is not None:
+        if checkpoint is not None and (retry_at is not None or detail is not None):
+            checkpoint.transport_detail = detail
             checkpoint.retry_not_before = retry_at
             job.connector_checkpoint = checkpoint.model_dump(mode="json")
         await check_source_alert(session, job)

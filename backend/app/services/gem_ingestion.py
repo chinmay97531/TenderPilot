@@ -65,6 +65,7 @@ class Fetched:
 class GemReport:
     status: str = "succeeded"
     error: str | None = None
+    transport_detail: str | None = None
     dry_run: bool = False
     run_id: UUID | None = None
     pages_fetched: int = 0
@@ -141,6 +142,7 @@ async def prepare_checkpoint(
         update={
             "resumed_from": options.resume,
             "retry_not_before": None,
+            "transport_detail": None,
             "discovered": 0,
             "already_stored": 0,
             "unverified": 0,
@@ -301,11 +303,13 @@ async def run_gem(
                 report.last_successful_page = saved.last_successful_page
                 report.next_page = saved.next_page
                 report.retry_not_before = saved.retry_not_before
+                report.transport_detail = saved.transport_detail
             await record_pause(engine, report)
     except asyncio.CancelledError:
         report.status, report.error = "failed", "cancelled"
     except ProbeError as exc:
         report.status, report.error = "failed", exc.code
+        report.transport_detail = exc.transport
         report.retry_not_before = retry_deadline(exc.retry_after)
         await record_pause(engine, report)
     finally:

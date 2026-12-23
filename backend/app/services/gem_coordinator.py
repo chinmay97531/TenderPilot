@@ -58,6 +58,12 @@ async def coordinate(
                     progress = GeMProgress.model_validate(source.coordination)
                     if source.pause_code:
                         return {"status": "source_paused"}
+                    if source.next_request_at and source.next_request_at > now:
+                        return {
+                            "status": "deferred",
+                            "error": "retry_not_before",
+                            "retry_at": source.next_request_at.isoformat(),
+                        }
                     if (
                         progress.last_coordinated
                         and window_number(progress.last_coordinated) == slot
@@ -96,6 +102,16 @@ async def coordinate(
                         **(totals if totals["records_fetched"] else {}),
                         "status": scan.status,
                         "error": scan.error,
+                        **(
+                            {"transport_detail": scan.transport_detail}
+                            if scan.transport_detail
+                            else {}
+                        ),
+                        **(
+                            {"retry_at": scan.retry_not_before.isoformat()}
+                            if scan.retry_not_before
+                            else {}
+                        ),
                     }
                 head_next = scan.next_page
                 invalid_records = scan.invalid_records
@@ -127,6 +143,16 @@ async def coordinate(
                         **(totals if totals["records_fetched"] else {}),
                         "status": scan.status,
                         "error": scan.error,
+                        **(
+                            {"transport_detail": scan.transport_detail}
+                            if scan.transport_detail
+                            else {}
+                        ),
+                        **(
+                            {"retry_at": scan.retry_not_before.isoformat()}
+                            if scan.retry_not_before
+                            else {}
+                        ),
                     }
                 cursor = scan.next_page
                 invalid_records += scan.invalid_records

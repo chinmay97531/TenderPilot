@@ -169,6 +169,12 @@ async def test_admin_endpoints_require_admin_role():
             headers={"Origin": "http://localhost:3000"},
         )
         assert denied.status_code == 403
+        for operation in ("retry", "backfill"):
+            response = await client.post(
+                f"/api/v1/admin/ingestion/documents/{operation}",
+                headers={"Origin": "http://localhost:3000"},
+            )
+            assert response.status_code == 403
     user.role = "admin"
     with patch(
         "app.api.v1.endpoints.ingestion_ops.run_cycle",
@@ -189,6 +195,12 @@ async def test_admin_endpoints_require_admin_role():
             )
             assert allowed.status_code == 200
             assert allowed.json()["trigger"] == "admin"
+            for operation in ("retry", "backfill"):
+                response = await client.post(
+                    f"/api/v1/admin/ingestion/documents/{operation}",
+                    headers={"Origin": "http://localhost:3000"},
+                )
+                assert response.status_code == 200
     with patch(
         "app.api.v1.endpoints.ingestion_ops.run_embed_cycle",
         new=AsyncMock(
@@ -249,6 +261,8 @@ def _sessionmaker_stub():
 async def test_read_status_includes_failure_diagnostics():
     metrics = MagicMock(
         last_coordinated=None,
+        last_sync=None,
+        next_request=None,
         eligible_remaining=4,
         pending_downloads=3,
         failed_downloads=2,
@@ -408,7 +422,14 @@ async def test_run_embed_cycle_skips_acquire_and_indexes():
         rag_provider="mock",
     )
     index = AsyncMock(side_effect=[True, True, False])
-    extract = AsyncMock(side_effect=[True, False])
+
+    async def extract_once(*args, report, **kwargs):
+        if report.completed:
+            return False
+        report.completed += 1
+        return True
+
+    extract = AsyncMock(side_effect=extract_once)
     with (
         patch("app.services.serverless_ingestion.create_database_engine") as engine_factory,
         patch(

@@ -3,7 +3,7 @@ import re
 from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
-from tempfile import TemporaryFile
+from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -21,10 +21,10 @@ from app.integrations.tenders.gem_http import (
     mime_type,
     transport_error_code,
 )
+from app.services.document_jobs import parse_pdf
 from app.services.document_storage import (
     PDF_MIME,
     S3_PREFIX,
-    WORKSPACE,
     DocumentError,
     StoredPDF,
     document_storage,
@@ -38,7 +38,8 @@ DOCUMENT_TYPES = ("bid", "boq", "technical", "corrigendum", "attachment", "condi
 def reference_url(url: str) -> str:
     parts = urlsplit(url)
     if (
-        parts.scheme != "https"
+        url != "https://bidplus.gem.gov.in" + parts.path
+        or parts.scheme != "https"
         or parts.netloc != "bidplus.gem.gov.in"
         or parts.query
         or parts.fragment
@@ -74,10 +75,13 @@ async def download_verified(
         finally:
             await engine.dispose()
 
-    storage = document_storage(settings)
-    temp = WORKSPACE / "local-data"
-    temp.mkdir(exist_ok=True, mode=0o700)
-    with TemporaryFile(dir=temp) as staged:
+    storage = await asyncio.to_thread(document_storage, settings)
+    temp = settings.serverless_temp_root
+    temp.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with (
+        TemporaryDirectory(dir=temp, prefix=".download-") as directory,
+        (Path(directory) / "download.pdf").open("x+b") as staged,
+    ):
         for attempt in range(2 if retry_transport else 1):
             if not settings.gem_remote_enabled:
                 raise DocumentError("access_disabled")
@@ -102,6 +106,8 @@ async def download_verified(
                         "GET", verified, headers={"Accept": PDF_MIME, "Accept-Encoding": "identity"}
                     ) as response,
                 ):
+                    if response.status_code in (404, 410):
+                        raise DocumentError("document_unavailable")
                     check_status(response)
                     if mime_type(response) == "text/html":
                         raise ProbeError(
@@ -116,6 +122,13 @@ async def download_verified(
                         raise DocumentError("invalid_document_response")
                     if response.headers.get("Content-Length") == "0":
                         raise DocumentError("empty_document")
+                    length = response.headers.get("content-length")
+                    if (
+                        length
+                        and length.isdecimal()
+                        and (len(length) > 12 or int(length) > settings.document_max_bytes)
+                    ):
+                        raise DocumentError("size_limit")
                     size = 0
                     async for chunk in response.aiter_bytes(chunk_size=64 * 1024):
                         size += len(chunk)
@@ -124,6 +137,8 @@ async def download_verified(
                         await asyncio.to_thread(staged.write, chunk)
                     if size == 0:
                         raise DocumentError("empty_document")
+                    if length and (not length.isdecimal() or int(length) != size):
+                        raise DocumentError("incomplete_document", retryable=True)
                 break
             except ProbeError as exc:
                 if (
@@ -143,6 +158,17 @@ async def download_verified(
             staged.truncate()
             await asyncio.sleep(2)
         staged.seek(0)
+        if (
+            (await asyncio.to_thread(staged.read, 512))
+            .lstrip()
+            .lower()
+            .startswith((b"<!doctype html", b"<html"))
+        ):
+            raise ProbeError("HTML instead of PDF.", code="access_restricted")
+        staged.seek(0)
+        check = await parse_pdf(settings, Path(staged.name), Path(directory), validate_only=True)
+        if check.status == "failed":
+            raise DocumentError(check.error_code or "invalid_pdf")
         return await asyncio.to_thread(storage.store, staged, settings.document_max_bytes)
 
 

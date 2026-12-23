@@ -33,6 +33,9 @@ class GeMProgress(BaseModel):
     daily_requests: int = 0
     total_requests: int = 0
     last_request: AwareDatetime | None = None
+    last_download_attempt: AwareDatetime | None = None
+    last_download: AwareDatetime | None = None
+    last_indexed: AwareDatetime | None = None
     last_coordinated: AwareDatetime | None = None
     serverless_lease_owner: str | None = None
     serverless_lease_until: AwareDatetime | None = None
@@ -103,6 +106,8 @@ async def reserve(engine: AsyncEngine, settings: Settings, *, document: str | No
             )
             if retry <= 0:
                 if document:
+                    progress.last_download_attempt = now
+                    state.download_requests += 1
                     batch.documents.add(document)
                     batch.reserved_bytes += settings.document_max_bytes
                 batch.requests += 1

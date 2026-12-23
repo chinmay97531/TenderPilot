@@ -130,7 +130,9 @@ def contains_active_content(document: Any) -> bool:
     return False
 
 
-def extract(path: Path, max_pages: int, memory_mb: int) -> Extraction:
+def extract(
+    path: Path, max_pages: int, memory_mb: int, *, validate_only: bool = False
+) -> Extraction:
     import pdfplumber
     from pdfminer.pdfdocument import PDFPasswordIncorrect
     from pdfminer.pdfparser import PDFSyntaxError
@@ -157,6 +159,8 @@ def extract(path: Path, max_pages: int, memory_mb: int) -> Extraction:
                     metadata={},
                     error_code="page_limit" if count else "empty_pdf",
                 )
+            if validate_only:
+                return Extraction(status="completed", page_count=count, pages=[], metadata={})
             fields = {
                 str(key): value.replace("\x00", "")[:300]
                 for key, value in pdf.metadata.items()
@@ -214,14 +218,16 @@ def extract(path: Path, max_pages: int, memory_mb: int) -> Extraction:
 
 
 def main() -> None:
-    path, pages, memory, cpu, result_path = sys.argv[1:]
+    path, pages, memory, cpu, result_path = sys.argv[1:6]
     memory_bytes = int(memory) * 1024**2
     if sys.platform.startswith("linux"):
         resource.setrlimit(resource.RLIMIT_AS, (memory_bytes, memory_bytes))
     resource.setrlimit(resource.RLIMIT_CPU, (int(cpu), int(cpu) + 1))
     resource.setrlimit(resource.RLIMIT_FSIZE, (32 * 1024**2, 32 * 1024**2))
     try:
-        result = extract(Path(path), int(pages), int(memory))
+        result = extract(
+            Path(path), int(pages), int(memory), validate_only=sys.argv[6:] == ["--validate"]
+        )
     except MemoryError:
         result = Extraction(
             status="failed", page_count=0, pages=[], metadata={}, error_code="memory_limit"

@@ -1,6 +1,9 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 import {
   canStartEmbeddings,
+  RunStages,
   geminiEmbedAvailability,
   guidanceForError,
   MAX_SEQUENTIAL_RUNS,
@@ -132,4 +135,41 @@ describe('ingestion admin helpers', () => {
       }),
     ).toMatch(/max of/i);
   });
+});
+
+test('stage results distinguish attempts, stored PDFs, unavailable responses and OCR', () => {
+  const html = renderToStaticMarkup(
+    createElement(RunStages, {
+      run: {
+        stages: [
+          {
+            stage: 'coordinate',
+            result: { status: 'succeeded', records_fetched: 4, discovered: 5, already_stored: 1 },
+          },
+          {
+            stage: 'acquire',
+            attempts: 4,
+            documents: 3,
+            unavailable: 1,
+            errors: { document_unavailable: 1 },
+            status: 'partial',
+          },
+          { stage: 'extract', documents: 2, ocr: 1, status: 'partial' },
+          { stage: 'index', documents: 0, status: 'disabled' },
+        ],
+      },
+    }),
+  );
+  for (const [label, n] of [
+    ['Claims', 4],
+    ['Downloaded', 3],
+    ['Unavailable', 1],
+    ['Extracted', 2],
+    ['Requires OCR', 1],
+    ['Indexed', 0],
+  ]) {
+    expect(html).toContain(label + '</dt><dd class="font-mono">' + n + '</dd>');
+  }
+  expect(html).toContain('404 or 410');
+  expect(html).toContain('disabled');
 });

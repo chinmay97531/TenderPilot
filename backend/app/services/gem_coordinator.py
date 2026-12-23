@@ -66,6 +66,17 @@ async def coordinate(
                 head = await latest(session, head_stream)
                 previous = await latest(session, "active-backfill")
 
+            totals = dict.fromkeys(
+                (
+                    "records_fetched",
+                    "inserted",
+                    "updated",
+                    "discovered",
+                    "already_stored",
+                    "unverified",
+                ),
+                0,
+            )
             invalid_records = 0
             if head is None or head.status != "succeeded":
                 scan = await run_gem(
@@ -78,8 +89,14 @@ async def coordinate(
                         resume=head.id if head is not None else None,
                     ),
                 )
+                for key in totals:
+                    totals[key] += getattr(scan, key)
                 if scan.status != "succeeded":
-                    return {"status": scan.status, "error": scan.error}
+                    return {
+                        **(totals if totals["records_fetched"] else {}),
+                        "status": scan.status,
+                        "error": scan.error,
+                    }
                 head_next = scan.next_page
                 invalid_records = scan.invalid_records
             else:
@@ -103,13 +120,20 @@ async def coordinate(
                         resume=previous.id if previous else None,
                     ),
                 )
+                for key in totals:
+                    totals[key] += getattr(scan, key)
                 if scan.status != "succeeded":
-                    return {"status": scan.status, "error": scan.error}
+                    return {
+                        **(totals if totals["records_fetched"] else {}),
+                        "status": scan.status,
+                        "error": scan.error,
+                    }
                 cursor = scan.next_page
                 invalid_records += scan.invalid_records
 
             cap = min(
                 settings.gem_document_limit,
+                settings.serverless_ingestion_document_limit,
                 settings.gem_approved_requests_per_day,
                 settings.gem_max_batch_bytes // settings.document_max_bytes,
             )
@@ -136,7 +160,8 @@ async def coordinate(
                     "invalid_records": invalid_records,
                     "backfill_next_page": cursor,
                     **plan,
+                    **totals,
                 }
-            return {"status": "succeeded", "backfill_next_page": cursor, **plan}
+            return {"status": "succeeded", "backfill_next_page": cursor, **plan, **totals}
     finally:
         await engine.dispose()

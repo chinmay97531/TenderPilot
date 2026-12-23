@@ -197,7 +197,7 @@ def check_status(response: httpx.Response) -> None:
     code = response.status_code
     if response.is_success:
         return
-    if code == 429 or code in {500, 502, 503, 504}:
+    if code == 429 or 500 <= code < 600:
         retry_after: int | datetime | None = None
         retry = response.headers.get("retry-after", "")
         try:

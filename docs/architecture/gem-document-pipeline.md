@@ -10,13 +10,102 @@ RAG is configured and source sharing is explicitly permitted. A download,
 extraction or embedding failure retries only its own stage. Duplicate content
 reuses the immutable S3 object and the existing document version.
 
-The connector retains inferred links as unverified. Automation uses an existing
-verified reference or an exact link supplied in the same listing record. An
-observed corrigendum flag or another changed listing can schedule a recheck of
-that PDF. Distinct technical, eligibility, attachment, and corrigendum downloads
-remain unavailable until an authorized source supplies a verified URL contract.
-Local imports remain available for those file types. The existing catalog and
-assistant publication decisions govern user visibility, including indexed data.
+A listing ID alone produces an unverified URL. The connector accepts existing
+linked references and complete source values in top-level strings and arrays.
+It resolves root-relative and bare paths against the fixed HTTPS BidPlus origin.
+Only the two existing numeric bid and reverse-auction PDF routes qualify.
+Distinct qualifying links become separate documents. No free-text scraping,
+redirect following, URL parameters or cross-origin downloads. A corrigendum
+flag can schedule a recheck, but proves nothing about amendment text. New body
+hashes create versions. Publication and assistant access remain separate,
+explicit decisions.
+
+## Serverless recovery
+
+The administrator page at `/admin/ingestion` calls the same-origin Next.js
+bridge. POST `/api/admin/ingestion/run` forwards to
+`/api/v1/admin/ingestion/run`. The API runs the coordinator, due downloads,
+extraction and configured indexing inline under a durable lease. The normal
+cycle can also run enabled analysis, alerts and housekeeping. Cron uses the
+same service. A completed four-hour listing window skips another listing
+request. A pending cycle has no live percentage.
+
+1. Confirm authorization and the settings below. For a pilot, set
+   `SERVERLESS_INGESTION_DOCUMENT_LIMIT=3` and leave
+   `SERVERLESS_INGESTION_TIME_BUDGET_SECONDS=240`. The document limit caps
+   work per stage, independently of listing pagination (up to four pages of
+   ten). The source window, byte reservations, daily allowance and pacing
+   can reduce actual work. Never exceed the approved limits. Use
+   `SERVERLESS_INGESTION_TEMP_DIR=/tmp/tenderpilot` on Vercel or leave it
+   unset when `VERCEL=1`. Both download and private S3 staging use this root.
+   The application bundle may be read-only. Keep generation and external
+   embeddings disabled unless data sharing and costs are authorized.
+2. Run **Run bounded ingestion batch** once. Check metadata counts, verified
+   references, newly persisted versions, extracted versions and ready indexes
+   separately. Claims can include failures or a refused budget reservation.
+   Already-stored counts refer to listing observations. A changed listing can
+   trigger a delayed checksum recheck. Extraction and indexing can drain older
+   queued work, so their counts need not match downloads in one cycle.
+3. **Backfill missing documents** forwards to
+   `POST /api/v1/admin/ingestion/documents/backfill`. It finds missing rows
+   from retained source links, queues eligible active references without versions,
+   processes due GeM work and restores missing index jobs when configured.
+   **Retry transient failures** uses `/api/v1/admin/ingestion/documents/retry`
+   for exhausted transport, storage, extraction and index failures. Automatic
+   download retries use exponential backoff with jitter and honor Retry-After.
+   Neither operation fetches listings, lifts a source pause or runs generation
+   or alerts. Both can invoke an enabled embedding provider.
+4. For HTML challenges, redirects, 401 or 403, review access before resuming.
+   A 404 or 410 is unavailable. If the listing contains only an ID or an
+   unsupported attachment, obtain an authorized copy. From `backend` use
+   `.venv/bin/python -m app.modules.tender_documents import --tender UUID --path ../local-data/approved.pdf --kind bid`.
+   A private import preserves separate provenance and does not verify a remote URL.
+5. Run `.venv/bin/python -m app.modules.gem_documents status` and
+   `.venv/bin/python -m app.modules.tender_documents show --version UUID`.
+   Verify the private bucket object against the stored size and SHA-256,
+   page numbers and text in `document_pages`, and a ready `document_index_jobs`
+   row with matching chunk and embedding counts. Reopen status in a new session.
+   An OCR-required scan needs review. The private scan-review utility does not
+   automatically promote OCR text. Increase the per-stage cap gradually to at
+   most ten only after checking duration, capacity and authorized quotas.
+
+The admin health view separates the latest metadata attempt and clean success,
+download attempt and successful storage, extraction and indexing. A missing
+historical indexing timestamp stays unknown. Source pauses, failed jobs,
+36-hour metadata delay, incomplete coverage and disabled acquisition can prevent
+healthy status. No schema migration is required for the new coordination fields.
+
+### Controlled replay
+
+Codex verification on 23 December 2026 UTC at `6ec0791` plus local changes.
+Run `sh scripts/test-integration.sh -q -s tests/test_bounded_recovery.py` from
+the repository root with Docker, or run pytest against disposable migrated
+PostgreSQL with pgvector and Valkey. The recorded run used local PostgreSQL
+16.2 and Valkey 8.1.3, mock listing and PDF HTTP, an in-memory S3 client,
+the actual bounded parser and mock 768-dimensional embeddings. All identifiers
+are synthetic. No live source access, AWS durability or paid provider result
+is implied.
+
+The four-record read-only-bundle replay had five distinct references. The old
+cycle took 0.153 s and reported one acquisition despite zero document GETs.
+The database held a prior ready version, a missing row, a queued
+`document_io_failure` and an unqueued inferred link. The second link on the
+new notice was absent. With the fix, four GETs returned HTTP 200,
+`application/pdf`, 688 bytes each. All four new versions reached stored,
+completed and ready in 2.330 s including listing work. The replay after
+reopening the engine issued no further GETs. These are single functional
+runs with different amounts of completed work, not latency benchmarks.
+
+| Synthetic GeM bid suffix | PDF route suffix | Outcome | Fetch through storage |
+| --- | --- | --- | --- |
+| 791101 | 791101 | Already ready before timing | No request |
+| 791102 | 791102 | Missing row restored | 0.242 s |
+| 791103 | 791103 | Due timeout retry | 0.251 s |
+| 791104 | 791104 | Root-relative link | 0.255 s |
+| 791104 | 791105 | Additional bare path | 0.245 s |
+
+Identifiers use `GEM/2099/B/{suffix}`, source IDs equal the bid suffix, and
+fixture URLs use `https://bidplus.gem.gov.in/showbidDocument/{PDF suffix}`.
 
 ## Enable after confirming source authorization
 
@@ -38,7 +127,7 @@ assistant publication decisions govern user visibility, including indexed data.
 | --- | --- | --- |
 | `GEM_SYNC_INTERVAL_SECONDS` | 0 | Positive values enable listing runs, at a minimum of 60 seconds |
 | `GEM_DOCUMENT_INTERVAL_SECONDS` | 60 | Beat interval for acquisition and eligible retries |
-| `GEM_DOCUMENT_BATCH_SIZE` | 2 | Maximum acquisitions per execution |
+| `GEM_DOCUMENT_BATCH_SIZE` | 2 | Maximum claims per worker chunk |
 | `GEM_DOCUMENT_REQUEST_DELAY_SECONDS` | 5 | Minimum interval between document requests |
 | `GEM_DOCUMENT_RECHECK_SECONDS` | 3600 | Delay a recheck of the same URL after a changed listing |
 | `DOCUMENT_MAX_ATTEMPTS` | 3 | Maximum retry attempts for a document |

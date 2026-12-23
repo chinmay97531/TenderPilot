@@ -6,7 +6,15 @@ export const maxDuration = 300;
 
 type Context = { params: Promise<{ action: string }> };
 const noStore = { 'Cache-Control': 'private, no-store' };
-const actions = new Set(['status', 'run', 'embed', 'pause-embeddings', 'resume-embeddings']);
+const actions = new Set([
+  'status',
+  'backfill',
+  'retry',
+  'run',
+  'embed',
+  'pause-embeddings',
+  'resume-embeddings',
+]);
 
 function sameOrigin(origin: string | null, host: string | null) {
   return host !== null && (origin === 'https://' + host || origin === 'http://' + host);
@@ -26,13 +34,7 @@ async function bridge(request: NextRequest, context: Context, method: 'GET' | 'P
   if (method === 'GET' && action !== 'status') {
     return new Response(null, { status: 405, headers: noStore });
   }
-  if (
-    method === 'POST' &&
-    action !== 'run' &&
-    action !== 'embed' &&
-    action !== 'pause-embeddings' &&
-    action !== 'resume-embeddings'
-  ) {
+  if (method === 'POST' && action === 'status') {
     return new Response(null, { status: 405, headers: noStore });
   }
   if (method === 'POST') {
@@ -47,7 +49,8 @@ async function bridge(request: NextRequest, context: Context, method: 'GET' | 'P
   }
   const configured = process.env.API_INTERNAL_BASE_URL;
   const base = configured ? parseApiBaseUrl(configured) : publicEnv.apiBaseUrl;
-  const target = new URL('admin/ingestion/' + action, base + '/');
+  const endpoint = action === 'retry' || action === 'backfill' ? 'documents/' + action : action;
+  const target = new URL('admin/ingestion/' + endpoint, base + '/');
   const headers = new Headers({ Accept: 'application/json' });
   const cookie = ['tp_access', 'tp_refresh'].flatMap((name) => {
     const value = request.cookies.get(name)?.value;

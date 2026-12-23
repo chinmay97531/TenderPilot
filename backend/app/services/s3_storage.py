@@ -15,7 +15,6 @@ from app.services.document_storage import (
     PDF_MIME,
     S3_DOCUMENT_PREFIX,
     S3_PREFIX,
-    WORKSPACE,
     DocumentError,
     StoredPDF,
     stage_pdf,
@@ -68,6 +67,7 @@ class S3DocumentStorage(S3Storage):
         )
         if use_document_bucket and not settings.s3_document_bucket_name:
             raise DocumentError("storage_configuration_unavailable")
+        self.temp_root = settings.serverless_temp_root
         self.storage_prefix = S3_DOCUMENT_PREFIX if use_document_bucket else S3_PREFIX
         super().__init__(
             settings,
@@ -82,8 +82,8 @@ class S3DocumentStorage(S3Storage):
         return "pdf/v1/" + filename
 
     def store(self, stream: BinaryIO, limit: int) -> StoredPDF:
-        root = WORKSPACE / "local-data"
-        root.mkdir(exist_ok=True, mode=0o700)
+        root = self.temp_root
+        root.mkdir(parents=True, exist_ok=True, mode=0o700)
         with TemporaryFile(dir=root) as staged:
             pdf = stage_pdf(stream, staged, limit)
             stored = StoredPDF(self.storage_prefix + pdf.key, pdf.checksum, pdf.size)

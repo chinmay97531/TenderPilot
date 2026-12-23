@@ -207,6 +207,7 @@ async def test_versions_jobs_and_document_authorization(isolated_settings):
         assert await process_one(sessions, settings)
         assert await process_one(sessions, settings)
         assert not await process_one(sessions, settings)
+        assert not (root / "store" / "result.json").exists()
         async with sessions.begin() as session:
             await complete(
                 session, old, Extraction(status="failed", page_count=0, pages=[], metadata={}), None

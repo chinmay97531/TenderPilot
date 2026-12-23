@@ -345,8 +345,8 @@ async def test_database_failure_rolls_back_page_and_checkpoint(gem_settings, mon
 
     original = source_ingestion.upsert_record
 
-    async def fail_page(session, info, item, observed, synced, settings):
-        result = await original(session, info, item, observed, synced, settings)
+    async def fail_page(session, info, item, observed, synced, settings, checkpoint=None):
+        result = await original(session, info, item, observed, synced, settings, checkpoint)
         if item.external_id == "73612":
             await session.execute(text("SELECT 1 / 0"))
         return result

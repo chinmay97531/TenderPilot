@@ -128,6 +128,12 @@ class AcquisitionMetrics(BaseModel):
     pending_embeddings: int
     indexed: int
     searchable_tenders: int
+    last_download_attempt: datetime | None = None
+    last_download: datetime | None = None
+    last_extraction: datetime | None = None
+    last_indexed: datetime | None = None
+    unverified_links: int = 0
+    ocr_required: int = 0
     last_sync: datetime | None
     last_worker: datetime | None
     last_scheduled: datetime | None

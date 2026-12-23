@@ -23,6 +23,15 @@ export type IndexFailureSample = {
 };
 
 export type IngestionStatus = {
+  health?: string;
+  timestamps?: Record<string, string | null>;
+  storage_backend?: string;
+  verified_links?: number;
+  unverified_links?: number;
+  ocr_required?: number;
+  failed_extraction?: number;
+  embedding_enabled?: boolean;
+  cooldown_until?: string | null;
   execution_mode: string;
   document_limit: number;
   time_budget_seconds: number;
@@ -95,11 +104,22 @@ export function guidanceForError(code: string): string {
     case 'network':
     case 'network_error':
       return 'Check network access from the backend to GeM.';
+    case 'document_io_failure':
+      return 'Check the writable serverless temporary directory and available space.';
+    case 'storage_upload_failed':
+    case 'storage_unavailable':
+      return 'Check document bucket access, region and service availability.';
+    case 'document_unavailable':
+      return 'The source returned 404 or 410. Check the official notice for a replacement.';
+    case 'no_verified_links':
+      return 'Only inferred URLs were found. Use an authorized source link or private PDF import.';
     case 'rate_limited':
+      return 'Wait for the source cooldown before retrying.';
     case 'daily_request_budget':
+      return 'Wait for the UTC day reset.';
     case 'batch_document_budget':
     case 'batch_byte_budget':
-      return 'Wait for the UTC day reset or raise the approved GeM request budget.';
+      return 'Wait for the next four-hour window. Check the approved byte and document limits.';
     case 'unverified_reference':
       return 'Document URL is not marked linked or observed in listing metadata.';
     case 'empty_document':
@@ -163,7 +183,8 @@ export function shouldStopSequentialRuns(options: {
 }
 
 async function ingestionFetch(
-  path: 'status' | 'run' | 'embed' | 'pause-embeddings' | 'resume-embeddings',
+  path:
+    'status' | 'retry' | 'backfill' | 'run' | 'embed' | 'pause-embeddings' | 'resume-embeddings',
   method: 'GET' | 'POST',
 ) {
   const init: RequestInit = { method, cache: 'no-store' };
@@ -189,6 +210,10 @@ function runWarning(run: Record<string, unknown> | null | undefined): string | n
   if (typeof run.index_error === 'string') {
     issues.push(guidanceForError(run.index_error));
   }
+  if (Array.isArray(run.stages)) {
+    const blocked = run.stages.find((stage) => stage.stage === 'acquire')?.blocked;
+    if (typeof blocked === 'string') issues.push(guidanceForError(blocked));
+  }
   if (issues.length) return issues.join(' ');
   if (run.status === 'partial' || run.status === 'failed' || run.status === 'time_budget') {
     return 'Ingestion stopped early. Check the last run status and queues.';
@@ -206,6 +231,118 @@ function countFromRun(payload: Record<string, unknown> | null, key: string): num
   if (!payload) return 0;
   const value = payload[key];
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+}
+
+type Stage = {
+  stage: string;
+  status?: string;
+  result?: Record<string, unknown>;
+  documents?: number;
+  attempts?: number;
+  duplicates?: number;
+  failed?: number;
+  retry?: number;
+  ocr?: number;
+  restricted?: number;
+  unavailable?: number;
+  errors?: Record<string, number>;
+};
+
+export function RunStages({ run }: { run: Record<string, unknown> }) {
+  if (!Array.isArray(run.stages)) return null;
+  const stages: Stage[] = run.stages;
+  const find = (name: string) => stages.find((s) => s.stage === name);
+  const listing = find('coordinate')?.result ?? find('snapshot')?.result;
+  const download = find('acquire'),
+    extraction = find('extract'),
+    index = find('index');
+  const backfill = find('backfill')?.result;
+  const retry = find('retry')?.result;
+  const panels = [
+    {
+      name: 'Metadata',
+      state: listing?.status ?? (listing ? 'snapshot' : 'skipped'),
+      counts: [
+        ['Tenders seen', listing?.records_fetched ?? listing?.seen],
+        ['Inserted', listing?.inserted],
+        ['Updated', listing?.updated],
+        ['Invalid', listing?.invalid_records],
+      ],
+    },
+    {
+      name: 'Documents',
+      state: download?.status,
+      counts: [
+        ['References discovered', listing?.discovered ?? backfill?.documents],
+        ['Already stored', listing?.already_stored],
+        ['Unverified', listing?.unverified],
+        ['Backfill queued', backfill?.queued ?? listing?.queued],
+        ['Requeued', retry?.retry_download],
+        ['Claims', download?.attempts],
+        ['Downloaded', download?.documents],
+        ['Duplicate bodies', download?.duplicates],
+        ['Restricted', download?.restricted],
+        ['Unavailable', download?.unavailable],
+        ['Retry scheduled', download?.retry],
+        ['Failed', download?.failed],
+      ],
+    },
+    {
+      name: 'Extraction',
+      state: extraction?.status,
+      counts: [
+        ['Extracted', extraction?.documents],
+        ['Requires OCR', extraction?.ocr],
+        ['Requeued', retry?.retry_extract],
+        ['Retry scheduled', extraction?.retry],
+        ['Failed', extraction?.failed],
+      ],
+    },
+    {
+      name: 'Indexing',
+      state: index?.status,
+      counts: [
+        ['Indexed', index?.documents],
+        ['Missing jobs queued', backfill?.missing_index],
+        ['Requeued', retry?.retry_index],
+        ['Retry scheduled', index?.retry],
+        ['Failed', index?.failed],
+      ],
+    },
+  ];
+  return (
+    <section className="glass space-y-3 p-5">
+      <h2 className="text-xl font-semibold">Last batch · {String(run.mode ?? 'run')}</h2>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {panels.map((panel) => (
+          <div key={panel.name} className="min-w-0">
+            <h3 className="font-semibold">{panel.name}</h3>
+            <p className="text-sm text-muted-foreground break-words">
+              {String(panel.state ?? 'No result').replaceAll('_', ' ')}
+            </p>
+            <dl>
+              {panel.counts.map(
+                ([label, count]) =>
+                  typeof count === 'number' && (
+                    <div className="flex justify-between gap-2 text-sm" key={String(label)}>
+                      <dt>{String(label)}</dt>
+                      <dd className="font-mono">{count}</dd>
+                    </div>
+                  ),
+              )}
+            </dl>
+          </div>
+        ))}
+      </div>
+      {stages.flatMap((stage) =>
+        Object.entries(stage.errors ?? {}).map(([code, count]) => (
+          <p className="text-sm" key={stage.stage + code}>
+            {stage.stage} · {code} × {count} · {guidanceForError(code)}
+          </p>
+        )),
+      )}
+    </section>
+  );
 }
 
 export function IngestionAdmin() {
@@ -233,13 +370,16 @@ export function IngestionAdmin() {
       });
   }, []);
 
-  async function executeRun(previous: IngestionStatus): Promise<{
+  async function executeRun(
+    previous: IngestionStatus,
+    action: 'run' | 'backfill' | 'retry' = 'run',
+  ): Promise<{
     status: IngestionStatus;
     leaseConflict: boolean;
     warning: string | null;
     acquired: number;
   }> {
-    const response = await ingestionFetch('run', 'POST');
+    const response = await ingestionFetch(action, 'POST');
     if (response.status === 409) {
       const next = await loadStatus();
       return { status: next, leaseConflict: true, warning: null, acquired: 0 };
@@ -258,13 +398,13 @@ export function IngestionAdmin() {
     return { status: next, leaseConflict: false, warning: runWarning(body), acquired };
   }
 
-  async function runBatch() {
+  async function runBatch(action: 'run' | 'retry' | 'backfill' = 'run') {
     if (!status) return;
     setRunning(true);
     setMessage(null);
     setError(null);
     try {
-      const result = await executeRun(status);
+      const result = await executeRun(status, action);
       setStatus(result.status);
       if (result.leaseConflict) {
         setMessage('Another ingestion cycle still holds the lease.');
@@ -440,6 +580,25 @@ export function IngestionAdmin() {
       status.embeddings_operator_paused === true);
   const rows = status
     ? [
+        ['GeM health', status.health?.replaceAll('_', ' ') ?? 'Unknown'],
+        ['Storage', status.storage_backend ?? 'Unknown'],
+        ['Verified links', status.verified_links ?? '—'],
+        ['Unverified active links', status.unverified_links ?? '—'],
+        ['OCR required', status.ocr_required ?? '—'],
+        ['Failed extractions', status.failed_extraction ?? '—'],
+        [
+          'Indexing enabled',
+          status.embedding_enabled === undefined
+            ? 'Unknown'
+            : status.embedding_enabled
+              ? 'Yes'
+              : 'No',
+        ],
+        ['Cooldown until', status.cooldown_until ? closingDate(status.cooldown_until) : 'None'],
+        ...Object.entries(status.timestamps ?? {}).map(([name, value]) => [
+          'Last ' + name.replaceAll('_', ' '),
+          value ? closingDate(value) : 'No record',
+        ]),
         ['Execution mode', status.execution_mode],
         ['Document limit', status.document_limit],
         ['Time budget (s)', status.time_budget_seconds],
@@ -483,6 +642,11 @@ export function IngestionAdmin() {
       />
       {error && <p role="alert">{error}</p>}
       {(message || warning) && <p role="status">{message || warning}</p>}
+      {running ? (
+        <LoadingState layout="table" label="Waiting for bounded job results…" />
+      ) : (
+        lastRun && <RunStages run={lastRun} />
+      )}
       <section className="glass space-y-3 p-5">
         <h2 className="text-xl font-semibold">Execution status</h2>
         {status ? (
@@ -497,6 +661,22 @@ export function IngestionAdmin() {
         ) : (
           <LoadingState layout="table" label="Loading status…" />
         )}
+        {status && !status.acquisition_enabled && (
+          <p>
+            PDF acquisition is disabled. Check source authorization, approved budgets and S3
+            storage.
+          </p>
+        )}
+        {!!status?.unverified_links && (
+          <p>
+            Inferred links are skipped. Supply an authorized document reference or import a
+            permitted PDF privately.
+          </p>
+        )}
+        <p className="text-sm text-muted-foreground">
+          Backfill and retry use stored GeM listings and process due jobs within the limit per
+          stage. They never lift a source pause.
+        </p>
         {status?.listing_history && (
           <details>
             <summary className="cursor-pointer">Recent GeM listing jobs</summary>
@@ -535,6 +715,24 @@ export function IngestionAdmin() {
             <Play size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
             {running ? 'Running bounded batch…' : 'Run bounded ingestion batch'}
           </button>
+          {(['backfill', 'retry'] as const).map((action) => (
+            <button
+              key={action}
+              type="button"
+              className={buttonClass('secondary')}
+              disabled={
+                running ||
+                !status?.acquisition_enabled ||
+                status.lease_active ||
+                !!status.pause_reason ||
+                !!status.budget_exhausted ||
+                !!status.cooldown_until
+              }
+              onClick={() => void runBatch(action)}
+            >
+              {action === 'backfill' ? 'Backfill missing documents' : 'Retry transient failures'}
+            </button>
+          ))}
           <button
             type="button"
             className={buttonClass('secondary')}

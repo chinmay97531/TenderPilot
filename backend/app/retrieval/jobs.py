@@ -12,6 +12,7 @@ from app.ai.gemini_quota import embedding_block
 from app.core.config import Settings
 from app.db.models.document import DocumentPage, DocumentVersion
 from app.db.models.retrieval import ChunkEmbedding, DocumentChunk, IndexJob
+from app.db.models.tender import Tender, TenderDocument
 from app.retrieval.chunking import chunk_pages
 from app.retrieval.provider import (
     EmbeddingError,
@@ -22,6 +23,8 @@ from app.retrieval.provider import (
     validate,
 )
 from app.schemas.documents import ExtractedPage
+from app.services.gem_budget import GeMProgress, locked_state
+from app.services.ingestion_outcomes import Outcomes
 
 EXTRACTED = ("completed", "partial")
 BUSY = ("chunking", "embedding")
@@ -61,10 +64,19 @@ async def enqueue(
     return await session.scalar(statement.returning(IndexJob.id))
 
 
-async def claim_one(session: AsyncSession, settings: Settings) -> Claim | None:
+async def claim_one(
+    session: AsyncSession, settings: Settings, *, gem_only: bool = False
+) -> Claim | None:
     now = datetime.now(UTC)
     expired = IndexJob.status.in_(BUSY) & (IndexJob.lease_until <= now)
     candidate = (IndexJob.profile == profile(settings)) & (IndexJob.layout == layout(settings))
+    if gem_only:
+        candidate &= IndexJob.version_id.in_(
+            select(DocumentVersion.id)
+            .join(TenderDocument)
+            .join(Tender)
+            .where(Tender.source_key == "gem")
+        )
     await session.execute(
         update(IndexJob)
         .where(candidate, expired, IndexJob.attempts >= settings.rag_max_attempts)
@@ -185,6 +197,20 @@ async def embed_batch(
         async with sessions.begin() as session:
             job = await locked(session, claim)
             if job:
+                if (
+                    await session.scalar(
+                        select(Tender.source_key)
+                        .select_from(DocumentVersion)
+                        .join(TenderDocument)
+                        .join(Tender)
+                        .where(DocumentVersion.id == claim.version)
+                    )
+                    == "gem"
+                ):
+                    state = await locked_state(session)
+                    progress = GeMProgress.model_validate(state.coordination)
+                    progress.last_indexed = datetime.now(UTC)
+                    state.coordination = progress.model_dump(mode="json")
                 job.status = "ready"
                 job.claim = None
                 job.lease_until = None
@@ -228,6 +254,8 @@ async def process_index(
     provider: Embeddings | None = None,
     *,
     report_errors: bool = False,
+    gem_only: bool = False,
+    report: Outcomes | None = None,
 ) -> bool:
     if not settings.rag_enabled or (provider is None and not settings.embedding_available):
         return False
@@ -236,7 +264,7 @@ async def process_index(
             raise EmbeddingError(blocked, retryable=True)
         return False
     async with sessions.begin() as session:
-        claim = await claim_one(session, settings)
+        claim = await claim_one(session, settings, gem_only=gem_only)
     if claim is None:
         return False
     try:
@@ -256,6 +284,8 @@ async def process_index(
                     if quota or (exc.retryable and job.attempts < settings.rag_max_attempts)
                     else "failed"
                 )
+                if report:
+                    report.record(job.status, exc.code)
                 job.error_code = exc.code
                 job.lease_until = None
                 job.claim = None
@@ -269,4 +299,11 @@ async def process_index(
         # Surface the failure only after the retry and claim release have committed.
         if report_errors:
             raise
+    if report_errors:
+        async with sessions() as session:
+            if (
+                await session.scalar(select(IndexJob.status).where(IndexJob.id == claim.id))
+                != "ready"
+            ):
+                raise EmbeddingError("lost_claim")
     return True

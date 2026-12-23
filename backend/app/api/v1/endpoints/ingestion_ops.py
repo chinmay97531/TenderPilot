@@ -1,7 +1,7 @@
 """Cron and administrator entrypoints for bounded serverless ingestion cycles."""
 
 from secrets import compare_digest
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -77,6 +77,18 @@ async def admin_run(
     settings: Annotated[Settings, Depends(configuration)],
 ) -> dict[str, Any]:
     result = await run_cycle(settings, trigger="admin")
+    if result.get("status") == "lease_conflict":
+        raise HTTPException(409, detail=result, headers=NO_STORE)
+    return result
+
+
+@admin_router.post("/documents/{operation}")
+async def admin_recover(
+    operation: Literal["backfill", "retry"],
+    _: Annotated[UUID, Depends(require_admin)],
+    settings: Annotated[Settings, Depends(configuration)],
+) -> dict[str, Any]:
+    result = await run_cycle(settings, trigger="admin", mode=operation)
     if result.get("status") == "lease_conflict":
         raise HTTPException(409, detail=result, headers=NO_STORE)
     return result

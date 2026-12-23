@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
+from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from time import monotonic
-from typing import Any
+from typing import Any, Literal
 from uuid import uuid4
 
 from sqlalchemy import func, select
@@ -29,7 +31,9 @@ from app.services.document_jobs import process_one
 from app.services.gem_budget import SERVERLESS_LEASE_SECONDS, GeMProgress, locked_state
 from app.services.gem_coordinator import coordinate
 from app.services.gem_documents import enabled as acquisition_enabled
-from app.services.gem_documents import run_batch
+from app.services.gem_documents import run_batch, supported
+from app.services.gem_recovery import repair
+from app.services.ingestion_outcomes import Outcomes
 from app.services.tender_ingestion import ingest_gem_snapshot
 
 logger = logging.getLogger(__name__)
@@ -118,30 +122,70 @@ async def queue_counts(session: AsyncSession) -> dict[str, int]:
     }
 
 
+async def extract_until_idle(
+    sessions: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    deadline: float,
+    stages: list[dict[str, Any]],
+    *,
+    gem_only: bool = False,
+) -> int:
+    report = Outcomes()
+    try:
+        for _ in range(settings.serverless_ingestion_document_limit):
+            if remaining(deadline) <= RESERVE_SECONDS + 10:
+                report.blocked = "time_budget"
+                break
+            if not await process_one(sessions, settings, report=report, gem_only=gem_only):
+                break
+    except asyncio.CancelledError:
+        stages.append(report.summary("extract", "interrupted"))
+        raise
+    stages.append(report.summary("extract"))
+    return report.completed
+
+
 async def index_until_blocked(
     sessions: async_sessionmaker[AsyncSession],
     settings: Settings,
     deadline: float,
     stages: list[dict[str, Any]],
+    *,
+    gem_only: bool = False,
 ) -> tuple[int, str | None]:
     indexed = 0
+    report = Outcomes()
     try:
-        while remaining(deadline) > RESERVE_SECONDS + 10:
-            if not await process_index(sessions, settings, report_errors=True):
+        while (
+            indexed < settings.serverless_ingestion_document_limit
+            and remaining(deadline) > RESERVE_SECONDS + 10
+        ):
+            if not await process_index(
+                sessions, settings, report_errors=True, report=report, gem_only=gem_only
+            ):
                 break
             indexed += 1
+    except asyncio.CancelledError:
+        report.completed = indexed
+        stages.append(report.summary("index", "interrupted"))
+        raise
     except EmbeddingError as exc:
+        report.completed = indexed
         stages.append(
             {
+                **asdict(report),
                 "stage": "index",
                 "documents": indexed,
-                "status": "deferred" if exc.retryable else "error",
+                "status": "deferred" if exc.retryable and not report.failed else "error",
                 "error_code": exc.code,
                 "retry_at": exc.not_before.isoformat() if exc.not_before else None,
             }
         )
         return indexed, exc.code
-    stages.append({"stage": "index", "documents": indexed, "status": "ok" if indexed else "idle"})
+    report.completed = indexed
+    if remaining(deadline) <= RESERVE_SECONDS + 10:
+        report.blocked = "time_budget"
+    stages.append(report.summary("index"))
     return indexed, None
 
 
@@ -151,6 +195,7 @@ async def run_cycle(
     trigger: str = "manual",
     engine: AsyncEngine | None = None,
     transport: Any | None = None,
+    mode: Literal["run", "backfill", "retry"] = "run",
 ) -> dict[str, Any]:
     owner = f"{trigger}:{uuid4()}"
     started = datetime.now(UTC)
@@ -170,117 +215,195 @@ async def run_cycle(
             if progress is None:
                 raise LeaseConflict("serverless_lease_held")
 
-        # Finish independent queued work even when the listing source is unavailable.
-        listing_error = None
-        index_error = None
-        if remaining(deadline) > RESERVE_SECONDS + 30:
-            if settings.gem_remote_enabled and settings.gem_budget_ready:
-                result = await coordinate(settings)
-                stages.append({"stage": "coordinate", "result": result})
-                if result["status"] in {"failed", "partial", "source_paused"}:
-                    listing_error = result.get("error") or result["status"]
-                    logger.warning("gem.listing_failed code=%s", listing_error)
-            elif settings.fetch_data and settings.gem_snapshot_path is not None:
-                snapshot = await ingest_gem_snapshot(settings, settings.gem_snapshot_path)
+        acquired = extracted = indexed = analyzed = 0
+        listing_error = index_error = None
+        downloads = Outcomes()
+        no_links = False
+        watchdog = asyncio.timeout(max(0, deadline - monotonic() - RESERVE_SECONDS))
+        try:
+            async with watchdog:
+                # Finish independent queued work even when the listing source is unavailable.
+                recovery = mode != "run"
+                limit = settings.serverless_ingestion_document_limit
+                can_acquire = acquisition_enabled(settings) and (
+                    transport is not None or settings.gem_budget_ready
+                )
+                if recovery:
+                    stages.append({"stage": "coordinate", "result": {"status": "skipped"}})
+                    if can_acquire:
+                        async with sessions.begin() as session:
+                            plan = await repair(session, settings, retry=mode == "retry")
+                        stages.append({"stage": mode, "result": plan})
+                    else:
+                        stages.append({"stage": mode, "status": "disabled"})
+                elif remaining(deadline) > RESERVE_SECONDS + 30:
+                    if settings.gem_remote_enabled and settings.gem_budget_ready:
+                        result = await coordinate(settings)
+                        stages.append({"stage": "coordinate", "result": result})
+                        if result["status"] in {"failed", "partial", "source_paused"}:
+                            listing_error = result.get("error") or result["status"]
+                            logger.warning("gem.listing_failed code=%s", listing_error)
+                    elif settings.fetch_data and settings.gem_snapshot_path is not None:
+                        snapshot = await ingest_gem_snapshot(settings, settings.gem_snapshot_path)
+                        stages.append(
+                            {
+                                "stage": "snapshot",
+                                "result": {
+                                    "job_id": str(snapshot.job_id),
+                                    "seen": snapshot.seen,
+                                    "changed": snapshot.changed,
+                                },
+                            }
+                        )
+                    else:
+                        stages.append({"stage": "coordinate", "result": {"status": "disabled"}})
+                else:
+                    stop_reason = "time_budget"
+                    stages.append({"stage": "coordinate", "result": {"status": "skipped_budget"}})
+
+                attempts = 0
+                if (
+                    can_acquire
+                    and stop_reason == "completed"
+                    and remaining(deadline) > RESERVE_SECONDS + 20
+                ):
+                    while attempts < limit and remaining(deadline) > RESERVE_SECONDS + 15:
+                        chunk_settings = settings.model_copy(
+                            update={
+                                "gem_document_batch_size": min(
+                                    settings.gem_document_batch_size, limit - attempts
+                                )
+                            }
+                        )
+                        processed = await run_batch(
+                            engine,
+                            chunk_settings,
+                            scheduled=trigger == "cron",
+                            transport=transport,
+                            require_lease_owner=owner,
+                            report=downloads,
+                            retry_only=mode == "retry",
+                            deadline=deadline - RESERVE_SECONDS - 2,
+                        )
+                        attempts += processed
+                        if not processed or downloads.blocked:
+                            break
+                elif can_acquire:
+                    downloads.blocked = "time_budget"
+                acquired = downloads.completed
+                metadata = stages[0].get("result", {})
+                no_links = bool(metadata.get("unverified") and not metadata.get("discovered"))
+                if no_links and not attempts and can_acquire and not downloads.blocked:
+                    downloads.blocked = "no_verified_links"
                 stages.append(
                     {
-                        "stage": "snapshot",
-                        "result": {
-                            "job_id": str(snapshot.job_id),
-                            "seen": snapshot.seen,
-                            "changed": snapshot.changed,
-                        },
+                        **downloads.summary("acquire", None if can_acquire else "disabled"),
+                        "attempts": attempts,
                     }
                 )
-            else:
-                stages.append({"stage": "coordinate", "result": {"status": "disabled"}})
-        else:
+
+                if stop_reason == "completed":
+                    extracted = await extract_until_idle(
+                        sessions, settings, deadline, stages, gem_only=recovery
+                    )
+                else:
+                    stages.append({"stage": "extract", "status": "skipped_budget", "documents": 0})
+                if (
+                    stop_reason == "completed"
+                    and settings.rag_enabled
+                    and settings.embedding_available
+                ):
+                    indexed, index_error = await index_until_blocked(
+                        sessions, settings, deadline, stages, gem_only=recovery
+                    )
+                else:
+                    stages.append(
+                        {
+                            "stage": "index",
+                            "status": "disabled"
+                            if stop_reason == "completed"
+                            else "skipped_budget",
+                            "documents": 0,
+                        }
+                    )
+
+                while (
+                    stop_reason == "completed"
+                    and not recovery
+                    and analyzed < limit
+                    and settings.ai_enabled
+                    and not (
+                        settings.ai_provider == "gemini"
+                        and settings.rag_provider == "gemini"
+                        and index_error
+                        in {
+                            "embedding_rate_limit",
+                            "operator_paused",
+                            "embedding_budget_unavailable",
+                        }
+                    )
+                    and remaining(deadline) > RESERVE_SECONDS + 15
+                ):
+                    if not await process_analysis(sessions, settings):
+                        break
+                    analyzed += 1
+                if analyzed:
+                    stages.append({"stage": "analyze", "documents": analyzed})
+
+                if not recovery and remaining(deadline) >= TAIL_SECONDS:
+                    from app.alerts.service import dispatch_alerts as deliver
+
+                    alerts = await deliver(sessions)
+                    stages.append({"stage": "alerts", "created": alerts})
+                    from app.accounts.avatars import available, clean_avatars
+
+                    if available(settings):
+                        await clean_avatars(settings, sessions)
+                        stages.append({"stage": "avatars", "status": "ok"})
+                elif not recovery:
+                    if stop_reason == "completed":
+                        stop_reason = "time_budget"
+                    stages.append({"stage": "alerts", "status": "skipped_budget"})
+
+                if remaining(deadline) <= RESERVE_SECONDS and stop_reason == "completed":
+                    stop_reason = "time_budget"
+
+        except TimeoutError:
+            if not watchdog.expired():
+                raise
             stop_reason = "time_budget"
-            stages.append({"stage": "coordinate", "result": {"status": "skipped_budget"}})
-
-        acquired = 0
-        if (
-            stop_reason == "completed"
-            and remaining(deadline) > RESERVE_SECONDS + 20
-            and acquisition_enabled(settings)
-            and (transport is not None or settings.gem_budget_ready)
-        ):
-            # gem_document_batch_size max is 5; drain in chunks up to the serverless limit.
-            limit = settings.serverless_ingestion_document_limit
-            while acquired < limit and remaining(deadline) > RESERVE_SECONDS + 15:
-                chunk = min(5, limit - acquired)
-                chunk_settings = settings.model_copy(update={"gem_document_batch_size": chunk})
-                processed = await run_batch(
-                    engine,
-                    chunk_settings,
-                    scheduled=trigger == "cron",
-                    transport=transport,
-                    require_lease_owner=owner,
-                )
-                acquired += processed
-                if processed == 0:
-                    break
-            stages.append({"stage": "acquire", "documents": acquired})
-        elif acquisition_enabled(settings):
-            stages.append({"stage": "acquire", "documents": 0, "status": "skipped"})
-
-        extracted = indexed = analyzed = 0
-        while stop_reason == "completed" and remaining(deadline) > RESERVE_SECONDS + 10:
-            if not await process_one(sessions, settings):
-                break
-            extracted += 1
-        if extracted:
-            stages.append({"stage": "extract", "documents": extracted})
-
-        if stop_reason == "completed" and settings.rag_enabled and settings.embedding_available:
-            indexed, index_error = await index_until_blocked(sessions, settings, deadline, stages)
-
-        while (
-            stop_reason == "completed"
-            and settings.ai_enabled
-            and not (
-                settings.ai_provider == "gemini"
-                and settings.rag_provider == "gemini"
-                and index_error
-                in {"embedding_rate_limit", "operator_paused", "embedding_budget_unavailable"}
-            )
-            and remaining(deadline) > RESERVE_SECONDS + 15
-        ):
-            if not await process_analysis(sessions, settings):
-                break
-            analyzed += 1
-        if analyzed:
-            stages.append({"stage": "analyze", "documents": analyzed})
-
-        if remaining(deadline) >= TAIL_SECONDS:
-            from app.alerts.service import dispatch_alerts as deliver
-
-            alerts = await deliver(sessions)
-            stages.append({"stage": "alerts", "created": alerts})
-            from app.accounts.avatars import available, clean_avatars
-
-            if available(settings):
-                await clean_avatars(settings, sessions)
-                stages.append({"stage": "avatars", "status": "ok"})
-        else:
-            if stop_reason == "completed":
-                stop_reason = "time_budget"
-            stages.append({"stage": "alerts", "status": "skipped_budget"})
-
-        if remaining(deadline) <= RESERVE_SECONDS and stop_reason == "completed":
-            stop_reason = "time_budget"
+            acquired = downloads.completed
+            for stage in stages:
+                if stage["stage"] == "extract":
+                    extracted = stage["documents"]
+                if stage["stage"] == "index":
+                    indexed = stage["documents"]
+            stages.append({"stage": "cycle", "status": "time_budget"})
 
         async with sessions.begin() as session:
             remaining_queues = await queue_counts(session)
 
         finished = datetime.now(UTC)
-        partial = bool(listing_error or index_error)
+        partial = bool(
+            listing_error
+            or index_error
+            or no_links
+            or (not can_acquire and (recovery or bool(settings.gem_remote_enabled)))
+            or any(
+                stage.get("errors") or stage.get("ocr") or stage.get("blocked") for stage in stages
+            )
+        )
         if stop_reason == "completed" and partial:
-            stop_reason = "listing_failed" if listing_error else str(index_error)
+            stop_reason = (
+                "listing_failed"
+                if listing_error
+                else index_error or downloads.blocked or "document_issues"
+            )
         summary: dict[str, Any] = {
             "status": "partial"
             if partial
             else ("ok" if stop_reason == "completed" else stop_reason),
+            "mode": mode,
             "listing_error": listing_error,
             "index_error": index_error,
             "trigger": trigger,
@@ -360,7 +483,7 @@ async def failed_download_samples(session: AsyncSession, *, limit: int = 8) -> l
         {
             "reference_number": reference,
             "error_code": error_code or "unknown",
-            "url": url,
+            "url": url if supported(url) else "withheld",
         }
         for reference, error_code, url in rows
     ]
@@ -510,12 +633,7 @@ async def run_embed_cycle(
                 raise LeaseConflict("serverless_lease_held")
 
         extracted = indexed = 0
-        while stop_reason == "completed" and remaining(deadline) > RESERVE_SECONDS + 10:
-            if not await process_one(sessions, settings):
-                break
-            extracted += 1
-        if extracted:
-            stages.append({"stage": "extract", "documents": extracted})
+        extracted = await extract_until_idle(sessions, settings, deadline, stages)
 
         if not settings.rag_enabled or not settings.embedding_available:
             stop_reason = "embeddings_disabled"
@@ -544,7 +662,11 @@ async def run_embed_cycle(
 
         finished = datetime.now(UTC)
         summary: dict[str, Any] = {
-            "status": "ok" if stop_reason == "completed" else stop_reason,
+            "status": "partial"
+            if any(stage.get("errors") or stage.get("ocr") for stage in stages)
+            else "ok"
+            if stop_reason == "completed"
+            else stop_reason,
             "trigger": trigger,
             "owner": owner,
             "started_at": started.isoformat(),
@@ -636,8 +758,56 @@ async def read_status(
         and metrics.daily_http_requests >= metrics.daily_request_limit
     )
     queues = await queue_counts(session)
+    listings = [dict(row) for row in history.mappings()]
+    latest = listings[0] if listings else {}
+    health = "healthy"
+    if metrics.pause_reason or latest.get("error_code") == "access_restricted":
+        health = "access_restricted"
+    elif latest.get("status") == "failed" or (
+        metrics.failed_downloads and not metrics.last_download
+    ):
+        health = "failed"
+    elif metrics.last_sync and now - metrics.last_sync > timedelta(hours=36):
+        health = "delayed"
+    elif (
+        not metrics.enabled
+        or not metrics.last_sync
+        or not metrics.last_download
+        or not metrics.last_extraction
+        or latest.get("records_failed")
+        or metrics.failed_downloads
+        or metrics.pending_downloads
+        or metrics.eligible_remaining
+        or metrics.unverified_links
+        or metrics.ocr_required
+        or queues["failed_extraction"]
+        or queues["pending_extraction"]
+        or (
+            settings.rag_enabled
+            and (not metrics.last_indexed or queues["failed_index"] or metrics.pending_embeddings)
+        )
+    ):
+        health = "partial"
     return {
-        "listing_history": [dict(row) for row in history.mappings()],
+        "listing_history": listings,
+        "health": health,
+        "timestamps": {
+            "metadata_attempt": latest.get("created_at"),
+            "metadata_success": metrics.last_sync,
+            "download_attempt": metrics.last_download_attempt,
+            "download_success": metrics.last_download,
+            "extraction_success": metrics.last_extraction,
+            "index_success": metrics.last_indexed,
+        },
+        "verified_links": metrics.verified_references,
+        "unverified_links": metrics.unverified_links,
+        "ocr_required": metrics.ocr_required,
+        "failed_extraction": queues["failed_extraction"],
+        "embedding_enabled": settings.rag_enabled and settings.embedding_available,
+        "storage_backend": settings.storage_backend,
+        "cooldown_until": metrics.next_request
+        if metrics.next_request and metrics.next_request > now
+        else None,
         "execution_mode": settings.ingestion_execution_mode,
         "document_limit": settings.serverless_ingestion_document_limit,
         "time_budget_seconds": settings.serverless_ingestion_time_budget_seconds,

@@ -13,11 +13,12 @@ from pathlib import Path
 from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, Field, ValidationError
-from sqlalchemy import or_, select
+from sqlalchemy import exists, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
+from app.db.models.document import DocumentAcquisition, DocumentVersion
 from app.db.models.tender import (
     IngestionJob,
     Tender,
@@ -36,7 +37,7 @@ from app.integrations.tenders.source import (
     TenderSourceConnector,
 )
 from app.repositories.tenders import FAILURE_THRESHOLD, repeated_failures
-from app.services.gem_documents import enqueue, observed_reference, supported
+from app.services.gem_documents import enqueue, references, supported
 
 MAX_CAPTURE_BYTES = 4_000_000
 Normalize = Callable[[object], NormalizedTender]
@@ -52,6 +53,9 @@ class ConnectorCheckpoint(BaseModel):
     resumed_from: UUID | None = None
     duplicates: int = Field(default=0, ge=0)
     stale: int = Field(default=0, ge=0)
+    discovered: int = 0
+    already_stored: int = 0
+    unverified: int = 0
 
 
 @dataclass(frozen=True)
@@ -96,6 +100,59 @@ async def resolve_category(session: AsyncSession, category: str | None) -> UUID 
     return result.one()
 
 
+async def reconcile_documents(
+    session: AsyncSession,
+    settings: Settings,
+    row: Tender,
+    info: SourceInfo,
+    record: NormalizedTender,
+    observed: datetime,
+    checkpoint: ConnectorCheckpoint | None,
+    *,
+    changed: bool,
+) -> None:
+    links = references(record.raw_metadata) if info == GEM else set()
+    urls = links | ({record.document_url} if record.document_url else set())
+    if not urls:
+        return
+    await session.flush()
+    await session.execute(
+        insert(TenderDocument)
+        .values(
+            [
+                dict(
+                    tender_id=row.id,
+                    title="Bid document" if url == record.document_url else "Source attachment",
+                    url=url,
+                    document_type="bid" if url == record.document_url else "attachment",
+                    processing_status="unverified",
+                )
+                for url in sorted(urls)
+            ]
+        )
+        .on_conflict_do_nothing(index_elements=["tender_id", "url"])
+    )
+    if info != GEM:
+        return
+    documents = await session.execute(
+        select(
+            TenderDocument,
+            exists().where(DocumentVersion.document_id == TenderDocument.id),
+            exists().where(DocumentAcquisition.document_id == TenderDocument.id),
+        ).where(TenderDocument.tender_id == row.id, TenderDocument.url.in_(urls))
+    )
+    for doc, stored, scheduled in documents:
+        if not supported(doc.url) or (doc.processing_status != "linked" and doc.url not in links):
+            if checkpoint:
+                checkpoint.unverified += 1
+            continue
+        if checkpoint:
+            checkpoint.discovered += 1
+            checkpoint.already_stored += int(stored)
+        if changed or not (stored or scheduled):
+            await enqueue(session, settings, doc.id, observed)
+
+
 async def upsert_record(
     session: AsyncSession,
     info: SourceInfo,
@@ -103,6 +160,7 @@ async def upsert_record(
     observed: datetime,
     synced: datetime,
     settings: Settings,
+    checkpoint: ConnectorCheckpoint | None = None,
 ) -> str:
     fingerprint = content_hash(record)
     # The caller holds the source lock. Probe captures can link to an existing NICSI UUID by
@@ -134,12 +192,19 @@ async def upsert_record(
             raise ProbeError("Conflicting source identity.", code="identity_conflict")
         if row.connector_observed_at is not None and row.connector_observed_at >= observed:
             row.connector_seen_at = synced
+            if row.connector_observed_at == observed and row.connector_fingerprint == fingerprint:
+                await reconcile_documents(
+                    session, settings, row, info, record, observed, checkpoint, changed=False
+                )
             return "duplicate" if row.connector_observed_at == observed else "stale"
         if row.connector_fingerprint == fingerprint:
             row.connector_observed_at = observed
             row.connector_seen_at = synced
             if not row.catalog_visible:
                 row.last_synced_at = synced
+            await reconcile_documents(
+                session, settings, row, info, record, observed, checkpoint, changed=False
+            )
             return "skipped"
         if row.connector_fingerprint:
             session.add(
@@ -187,30 +252,9 @@ async def upsert_record(
         row.fingerprint = fingerprint
         row.source_observed_at = observed
         row.last_synced_at = row.updated_at = synced
-    if record.document_url:
-        await session.flush()
-        document_id = await session.scalar(
-            insert(TenderDocument)
-            .values(
-                tender_id=row.id,
-                title="Bid document",
-                url=record.document_url,
-                processing_status="unverified",
-            )
-            .on_conflict_do_nothing(index_elements=["tender_id", "url"])
-            .returning(TenderDocument.id)
-        )
-        if info == GEM and supported(record.document_url):
-            document = await session.scalar(
-                select(TenderDocument).where(
-                    TenderDocument.tender_id == row.id, TenderDocument.url == record.document_url
-                )
-            )
-            if document and (
-                document.processing_status == "linked"
-                or observed_reference(record.document_url, record.raw_metadata)
-            ):
-                await enqueue(session, settings, document_id or document.id, observed)
+    await reconcile_documents(
+        session, settings, row, info, record, observed, checkpoint, changed=True
+    )
     return "inserted" if inserted else "updated"
 
 
@@ -245,7 +289,7 @@ async def apply_page(
                     "Normalized source does not match connector.", code="invalid_source"
                 )
             outcome = await upsert_record(
-                session, info, record, observed_page.observed_at, synced, settings
+                session, info, record, observed_page.observed_at, synced, settings, checkpoint
             )
         except (ProbeError, ValidationError, ValueError, OverflowError):
             job.records_failed += 1

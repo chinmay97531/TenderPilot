@@ -74,6 +74,9 @@ class GemReport:
     inserted: int = 0
     updated: int = 0
     unchanged: int = 0
+    discovered: int = 0
+    already_stored: int = 0
+    unverified: int = 0
     duplicates: int = 0
     stale: int = 0
     request_failures: int = 0
@@ -138,6 +141,9 @@ async def prepare_checkpoint(
         update={
             "resumed_from": options.resume,
             "retry_not_before": None,
+            "discovered": 0,
+            "already_stored": 0,
+            "unverified": 0,
             "duplicates": 0,
             "stale": 0,
         }
@@ -285,6 +291,11 @@ async def run_gem(
                 report.inserted = result.inserted
                 report.updated = result.updated
                 report.unchanged = result.skipped - saved.duplicates - saved.stale
+                report.discovered, report.already_stored, report.unverified = (
+                    saved.discovered,
+                    saved.already_stored,
+                    saved.unverified,
+                )
                 report.duplicates = saved.duplicates
                 report.stale = saved.stale
                 report.last_successful_page = saved.last_successful_page

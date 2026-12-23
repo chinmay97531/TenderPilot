@@ -66,7 +66,9 @@ async def read_acquisition_metrics(
     state = await session.get(DocumentAcquisitionState, SOURCE_KEY)
     last_sync: datetime | None = await session.scalar(
         select(func.max(IngestionJob.finished_at)).where(
-            IngestionJob.source_key == SOURCE_KEY, IngestionJob.status == "succeeded"
+            IngestionJob.source_key == SOURCE_KEY,
+            IngestionJob.status == "succeeded",
+            IngestionJob.records_failed == 0,
         )
     )
     quota_paused = None
@@ -135,7 +137,44 @@ async def read_acquisition_metrics(
         else None
     )
     current_window = progress.batch.window == window_number(now)
+    # Keep ingestion health scoped to GeM. Imported PDFs are not network downloads.
+    outcomes = (
+        await session.execute(
+            select(
+                func.max(DocumentAcquisition.last_started_at).label("attempt"),
+                func.max(DocumentVersion.created_at)
+                .filter(DocumentAcquisition.status == "stored")
+                .label("stored"),
+                func.max(DocumentVersion.finished_at)
+                .filter(DocumentVersion.status.in_(EXTRACTED))
+                .label("extracted"),
+                func.count().filter(DocumentVersion.status == "ocr_required").label("ocr"),
+            )
+            .select_from(TenderDocument)
+            .join(Tender)
+            .outerjoin(DocumentAcquisition)
+            .outerjoin(DocumentVersion)
+            .where(Tender.source_key == SOURCE_KEY)
+        )
+    ).one()
+    unverified = await session.scalar(
+        select(func.count())
+        .select_from(TenderDocument)
+        .join(Tender)
+        .where(
+            Tender.source_key == SOURCE_KEY,
+            active_tender(now),
+            TenderDocument.processing_status == "unverified",
+            ~verified_reference(),
+        )
+    )
     return AcquisitionMetrics(
+        last_download_attempt=progress.last_download_attempt or outcomes.attempt,
+        last_download=progress.last_download or outcomes.stored,
+        last_extraction=outcomes.extracted,
+        last_indexed=progress.last_indexed,
+        unverified_links=unverified or 0,
+        ocr_required=outcomes.ocr,
         verified_references=await session.scalar(references) or 0,
         eligible_remaining=await session.scalar(references.where(active_tender(now), ~stored)) or 0,
         total_http_requests=progress.total_requests,

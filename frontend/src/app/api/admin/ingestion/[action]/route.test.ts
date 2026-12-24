@@ -67,8 +67,8 @@ test('embed proxies same-origin posts upstream', async () => {
   expect(target.href).toBe('https://api.example/api/v1/admin/ingestion/embed');
 });
 
-test('pause and resume embeddings proxy same-origin posts upstream', async () => {
-  for (const action of ['pause-embeddings', 'resume-embeddings'] as const) {
+test('operator controls proxy same-origin posts upstream', async () => {
+  for (const action of ['pause-embeddings', 'resume-embeddings', 'resume-gem'] as const) {
     const request = new NextRequest(`http://localhost:3000/api/admin/ingestion/${action}`, {
       method: 'POST',
       headers: {
@@ -109,4 +109,16 @@ test('document repair controls proxy same-origin posts upstream', async () => {
     const target = vi.mocked(fetch).mock.calls.at(-1)?.[0] as URL;
     expect(target.href).toBe(`https://api.example/api/v1/admin/ingestion/documents/${action}`);
   }
+});
+
+test('GeM resume rejects GET and foreign origins before contacting the backend', async () => {
+  const url = 'http://localhost:3000/api/admin/ingestion/resume-gem';
+  const params = Promise.resolve({ action: 'resume-gem' });
+  expect((await GET(new NextRequest(url), { params })).status).toBe(405);
+  const request = new NextRequest(url, {
+    method: 'POST',
+    headers: { Host: 'localhost:3000', Origin: 'https://other.example' },
+  });
+  expect((await POST(request, { params })).status).toBe(403);
+  expect(fetch).not.toHaveBeenCalled();
 });

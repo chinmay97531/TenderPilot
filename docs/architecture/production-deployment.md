@@ -103,6 +103,11 @@ When the API project root is `backend/` and `INGESTION_EXECUTION_MODE=serverless
 
 ## Diagnosing GeM connectivity
 
+For `missing_csrf` or `ambiguous_csrf`, release matching backend and frontend
+builds and follow [session recovery](gem-document-pipeline.md#recovering-a-paused-gem-session).
+No new environment variables, credentials, database changes or cron edits
+are required for the resume control.
+
 Read the authenticated `/admin/ingestion` page. Expand **Recent GeM listing jobs**. A failed listing with zero records seen and no pending downloads points to discovery. Empty queues alone do not establish a successful download. The public catalog can lag a successful private import. An HTTP 200 for a batch acknowledges the request. Check the result body for `status: partial`, `listing_error` and `index_error` before retrying. Existing records with `timeout` cannot be classified retrospectively.
 
 1. Release the same reviewed backend and frontend revision. Keep the backend's existing region for the first comparison. The 15-second default requires no new secret, database migration, change to the 300-second function limit or cron edit. The frontend only needs the new admin UI build. After cooldown, run **Fetch GeM documents only** once at `/admin/ingestion`. Compare session GET and listing POST errors separately from PDF claims. The [fetch-only CLI](gem-document-pipeline.md#isolate-a-gem-listing-failure) supports the same check from an authorized staging runner. Check the next authorized cycle before changing regions.

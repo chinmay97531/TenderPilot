@@ -138,6 +138,15 @@ export function guidanceForError(code: string): string {
     case 'empty_document':
     case 'invalid_pdf':
       return 'Source returned an empty or invalid PDF body for this reference.';
+    case 'missing_csrf':
+      return 'GeM did not return a recognized session token.';
+    case 'ambiguous_csrf':
+      return 'GeM returned conflicting session tokens.';
+    case 'access_disabled':
+    case 'source_disabled':
+      return 'Check GeM authorization, source settings and approved request limits.';
+    case 'state_changed':
+      return 'Review the current GeM pause before retrying.';
     case 'access_restricted':
       return 'Source blocked or redirected the download. Retry after authorization checks.';
     case 'unavailable':
@@ -165,6 +174,17 @@ export function geminiEmbedAvailability(status: IngestionStatus): string {
   if (status.quota_paused === null) return 'Unavailable';
   if (status.quota_paused) return 'Provider quota paused';
   return 'Available';
+}
+
+export function gemResumeBlock(status: IngestionStatus): string | null {
+  if (!['missing_csrf', 'ambiguous_csrf'].includes(status.pause_reason ?? ''))
+    return 'This pause requires operator review. The session check cannot lift it.';
+  if (!status.fetch_data || !status.gem_live_authorized || !status.gem_budget_ready)
+    return guidanceForError('access_disabled');
+  if (status.lease_active) return 'Another ingestion cycle holds the lease.';
+  if (status.budget_exhausted) return guidanceForError('daily_request_budget');
+  if (status.cooldown_until) return 'Wait until the GeM cooldown ends before checking again.';
+  return null;
 }
 
 export function canStartEmbeddings(status: IngestionStatus | null, running: boolean): boolean {
@@ -204,6 +224,7 @@ async function ingestionFetch(
     | 'run'
     | 'embed'
     | 'pause-embeddings'
+    | 'resume-gem'
     | 'resume-embeddings',
   method: 'GET' | 'POST',
 ) {
@@ -385,7 +406,9 @@ export function IngestionAdmin() {
   const [user, setUser] = useState<UserAccount | null>(null);
   const [status, setStatus] = useState<IngestionStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [running, setRunning] = useState(false);
+  const [batchRunning, setRunning] = useState(false);
+  const [checkingGem, setCheckingGem] = useState(false);
+  const running = batchRunning || checkingGem;
   const [message, setMessage] = useState<string | null>(null);
   const [delta, setDelta] = useState<RunDelta | null>(null);
 
@@ -408,8 +431,13 @@ export function IngestionAdmin() {
 
   // Refresh only the local status at expiry. Never start another fetch on a timer.
   useEffect(() => {
-    if (!status?.cooldown_until || running) return;
-    const delay = Date.parse(status.cooldown_until) - Date.now();
+    if (running) return;
+    const expiry = Math.min(
+      ...[status?.cooldown_until, status?.lease_until].flatMap((value) =>
+        value ? [Date.parse(value)] : [],
+      ),
+    );
+    const delay = expiry - Date.now();
     if (!Number.isFinite(delay)) return;
     let cancelled = false;
     const timer = window.setTimeout(
@@ -419,7 +447,7 @@ export function IngestionAdmin() {
             if (!cancelled) setStatus(next);
           })
           .catch(() => {
-            if (!cancelled) setError('Refresh the page to check the GeM cooldown.');
+            if (!cancelled) setError('Refresh the page to check GeM status.');
           });
       },
       Math.min(2_147_483_647, Math.max(1000, delay + 500)),
@@ -428,7 +456,7 @@ export function IngestionAdmin() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [status?.cooldown_until, running]);
+  }, [status?.cooldown_until, status?.lease_until, running]);
 
   async function executeRun(
     previous: IngestionStatus,
@@ -456,6 +484,48 @@ export function IngestionAdmin() {
       acquired,
     });
     return { status: next, leaseConflict: false, warning: runWarning(body), acquired };
+  }
+
+  async function resumeGem() {
+    if (!status || running || gemResumeBlock(status)) return;
+    if (
+      !window.confirm(
+        'Confirm GeM access is permitted. Check a fresh session against the shared request budget? This will not download PDFs.',
+      )
+    )
+      return;
+    setCheckingGem(true);
+    setMessage(null);
+    setError(null);
+    try {
+      const response = await ingestionFetch('resume-gem', 'POST');
+      if (!response.ok && response.status !== 409) throw new AccountError(response.status);
+      const result = await response.json();
+      const next = await loadStatus();
+      setStatus(next);
+      if (response.status === 409) {
+        setMessage('Another ingestion cycle holds the lease. Check again after it finishes.');
+      } else if (result.status === 'resumed' && !next.pause_reason) {
+        setMessage(
+          'GeM session verified. Fetching resumed. Use Backfill missing documents for existing listings or Fetch GeM documents only for new listings.',
+        );
+      } else if (result.status === 'already_active' && !next.pause_reason) {
+        setMessage('GeM fetching is already active.');
+      } else {
+        setError(
+          'GeM fetching did not resume. ' +
+            guidanceForError(result.error ?? next.pause_reason ?? 'state_changed'),
+        );
+      }
+    } catch (failure) {
+      setError(
+        failure instanceof AccountError
+          ? failure.message
+          : 'Unable to confirm GeM status. Refresh before retrying.',
+      );
+    } finally {
+      setCheckingGem(false);
+    }
   }
 
   async function runBatch(action: 'run' | 'fetch' | 'retry' | 'backfill' = 'run') {
@@ -638,6 +708,7 @@ export function IngestionAdmin() {
     status.budget_exhausted ||
     !!status.cooldown_until ||
     !!status.pause_reason;
+  const resumeBlock = status?.pause_reason ? gemResumeBlock(status) : null;
   const warning = runWarning(lastRun);
   const recentErrors = status?.recent_errors ?? {};
   const failedSamples = status?.failed_samples ?? [];
@@ -726,7 +797,28 @@ export function IngestionAdmin() {
       />
       {error && <p role="alert">{error}</p>}
       {(message || warning) && <p role="status">{message || warning}</p>}
-      {running ? (
+      {status?.pause_reason && (
+        <div className="space-y-3 rounded-xl border p-4">
+          <h3 className="font-semibold">GeM fetching paused</h3>
+          <p id="gem-resume-help">
+            {status.pause_reason === 'operator_paused'
+              ? 'An operator paused GeM fetching.'
+              : guidanceForError(status.pause_reason)}{' '}
+            {resumeBlock ??
+              'Check a fresh session before resuming. This uses the shared request budget and leaves pending jobs unchanged.'}
+          </p>
+          <button
+            type="button"
+            className={buttonClass('primary')}
+            disabled={running || !!resumeBlock}
+            aria-describedby="gem-resume-help"
+            onClick={() => void resumeGem()}
+          >
+            {checkingGem ? 'Checking the GeM session…' : 'Resume GeM fetching'}
+          </button>
+        </div>
+      )}
+      {batchRunning ? (
         <LoadingState layout="table" label="Waiting for bounded job results…" />
       ) : (
         lastRun && <RunStages run={lastRun} />
@@ -749,8 +841,7 @@ export function IngestionAdmin() {
           latestListing.records_seen === 0 &&
           status?.pending_downloads === 0 && (
             <p>
-              Last listing returned no records. No PDFs are queued. Check GeM listing connectivity
-              before backfilling. Latest issue ·{' '}
+              Last listing returned no records. No PDFs are queued. Last listing issue ·{' '}
               {latestListing.transport_detail ?? latestListing.error_code}
             </p>
           )}
@@ -815,7 +906,7 @@ export function IngestionAdmin() {
             onClick={() => void runBatch()}
           >
             <Play size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
-            {running ? 'Running bounded batch…' : 'Run bounded ingestion batch'}
+            {batchRunning ? 'Running bounded batch…' : 'Run bounded ingestion batch'}
           </button>
           {(['backfill', 'retry'] as const).map((action) => (
             <button
@@ -835,7 +926,7 @@ export function IngestionAdmin() {
             onClick={() => void runUntilDrained()}
           >
             <Play size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
-            {running ? 'Draining queue…' : `Run until drained (max ${MAX_SEQUENTIAL_RUNS})`}
+            {batchRunning ? 'Draining queue…' : `Run until drained (max ${MAX_SEQUENTIAL_RUNS})`}
           </button>
           <button
             type="button"
@@ -844,7 +935,7 @@ export function IngestionAdmin() {
             onClick={() => void runEmbeddings()}
           >
             <Play size={16} strokeWidth={1.8} aria-hidden className="action-glyph" />
-            {running ? 'Running embeddings…' : 'Start embeddings'}
+            {batchRunning ? 'Running embeddings…' : 'Start embeddings'}
           </button>
           <button
             type="button"

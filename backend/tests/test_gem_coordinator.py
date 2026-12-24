@@ -2,6 +2,7 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
+import httpx
 import pytest
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,6 +15,7 @@ from app.db.session import create_database_engine
 from app.integrations.tenders.gem_http import ProbeError
 from app.services.gem_budget import Batch, GeMProgress, locked_state, reserve, window_number
 from app.services.gem_coordinator import coordinate
+from app.services.serverless_ingestion import read_status, resume_gem
 from app.workers.celery_app import create_celery
 
 pytestmark = pytest.mark.integration
@@ -365,6 +367,106 @@ async def test_cooldown_defers_without_calling_source_or_extending_deadline(isol
         assert downloads["attempts"] == 0 and downloads["blocked"] == "cooldown"
         async with AsyncSession(engine) as db:
             assert (await db.get(DocumentAcquisitionState, "gem")).next_request_at == until
+    finally:
+        async with AsyncSession(engine) as db, db.begin():
+            await db.execute(delete(DocumentAcquisitionState))
+        await engine.dispose()
+
+
+@pytest.mark.parametrize(
+    "outcome", ["valid", "missing_csrf", "access_restricted", "rate_limited", "changed", "network"]
+)
+async def test_resume_gem_holds_pause_during_budgeted_session_check(isolated_settings, outcome):
+    cfg = configured(isolated_settings)
+    engine = create_database_engine(cfg)
+    now = datetime.now(UTC)
+    calls = []
+
+    async def handle(request):
+        calls.append(request.method)
+        assert request.url == "https://bidplus.gem.gov.in/all-bids"
+        async with AsyncSession(engine) as db, db.begin():
+            state = await locked_state(db)
+            assert state.pause_code == "missing_csrf"
+            assert GeMProgress.model_validate(state.coordination).daily_requests == 1
+        with pytest.raises(ProbeError, match="paused"):
+            await reserve(engine, cfg, document="ordinary")
+        assert (await resume_gem(cfg, transport=transport))["status"] == "lease_conflict"
+        if outcome == "changed":
+            async with AsyncSession(engine) as db, db.begin():
+                (await locked_state(db)).pause_code = "operator_paused"
+        if outcome == "access_restricted":
+            return httpx.Response(403)
+        if outcome == "rate_limited":
+            return httpx.Response(429, headers={"Retry-After": "180"})
+        if outcome == "network":
+            raise httpx.ReadTimeout("private fixture")
+        html = (
+            "<h1>Missing</h1>"
+            if outcome == "missing_csrf"
+            else '<input type="hidden" id="csrf_bd_gem_nk" value="private">'
+        )
+        return httpx.Response(200, headers={"Content-Type": "text/html"}, text=html)
+
+    transport = httpx.MockTransport(handle)
+    try:
+        async with AsyncSession(engine) as db, db.begin():
+            state = await locked_state(db)
+            state.pause_code = "missing_csrf"
+            state.coordination = {"last_serverless_run": {"status": "partial"}}
+        async with AsyncSession(engine) as db:
+            assert (await read_status(db, cfg))["health"] == "session_paused"
+        result = await resume_gem(cfg, transport=transport)
+        assert calls == ["GET"] and "private" not in str(result)
+        assert result["status"] == ("resumed" if outcome == "valid" else "still_paused")
+        async with AsyncSession(engine) as db, db.begin():
+            state = await locked_state(db)
+            progress = GeMProgress.model_validate(state.coordination)
+            assert not progress.serverless_lease_owner
+            assert progress.last_serverless_run == {"status": "partial"}
+            assert state.pause_code == {
+                "valid": None,
+                "changed": "operator_paused",
+                "access_restricted": "access_restricted",
+            }.get(outcome, "missing_csrf")
+            if outcome in {"missing_csrf", "rate_limited", "network"}:
+                assert state.next_request_at >= now + timedelta(
+                    seconds=180 if outcome == "rate_limited" else 60
+                )
+        if outcome == "valid":
+            assert await resume_gem(cfg, transport=transport) == {"status": "already_active"}
+            await reserve(engine, cfg, document="ordinary")
+            assert calls == ["GET"]
+    finally:
+        async with AsyncSession(engine) as db, db.begin():
+            await db.execute(delete(DocumentAcquisitionState))
+        await engine.dispose()
+
+
+async def test_resume_gem_never_bypasses_limits_or_issuer_block(isolated_settings):
+    cfg = configured(isolated_settings)
+    engine = create_database_engine(cfg)
+    now = datetime.now(UTC)
+    transport = httpx.MockTransport(lambda _: pytest.fail("unexpected GeM request"))
+    try:
+        assert (await resume_gem(isolated_settings, transport=transport))["status"] == "disabled"
+        async with AsyncSession(engine) as db, db.begin():
+            (await locked_state(db)).pause_code = "access_restricted"
+        assert (await resume_gem(cfg, transport=transport))["error"] == "source_paused"
+        async with AsyncSession(engine) as db, db.begin():
+            state = await locked_state(db)
+            state.pause_code = "missing_csrf"
+            state.next_request_at = now + timedelta(minutes=10)
+        assert (await resume_gem(cfg, transport=transport))["error"] == "retry_not_before"
+        async with AsyncSession(engine) as db, db.begin():
+            state = await locked_state(db)
+            state.next_request_at = None
+            state.coordination = {"day": now.date().isoformat(), "daily_requests": 50}
+        assert (await resume_gem(cfg, transport=transport))["error"] == "daily_request_budget"
+        async with AsyncSession(engine) as db, db.begin():
+            state = await locked_state(db)
+            assert state.pause_code == "missing_csrf"
+            assert not GeMProgress.model_validate(state.coordination).serverless_lease_owner
     finally:
         async with AsyncSession(engine) as db, db.begin():
             await db.execute(delete(DocumentAcquisitionState))

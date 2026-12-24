@@ -89,9 +89,7 @@ class GemReport:
     retry_not_before: datetime | None = None
 
 
-async def prepare_checkpoint(
-    connection: AsyncConnection, options: GemRunOptions, query: str = LISTING_QUERY
-) -> ConnectorCheckpoint:
+async def check_listing_access(connection: AsyncConnection) -> None:
     now = datetime.now(UTC)
     cooldown = await connection.scalar(
         select(
@@ -114,6 +112,13 @@ async def prepare_checkpoint(
     )
     if enabled is False:
         raise ProbeError("Ingestion is disabled for this source.", code="source_disabled")
+
+
+async def prepare_checkpoint(
+    connection: AsyncConnection, options: GemRunOptions, query: str = LISTING_QUERY
+) -> ConnectorCheckpoint:
+    await check_listing_access(connection)
+    now = datetime.now(UTC)
     if options.resume is None:
         return ConnectorCheckpoint(
             query=query,

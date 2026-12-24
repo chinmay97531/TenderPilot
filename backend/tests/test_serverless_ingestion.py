@@ -169,6 +169,10 @@ async def test_admin_endpoints_require_admin_role():
             headers={"Origin": "http://localhost:3000"},
         )
         assert denied.status_code == 403
+        denied = await client.post(
+            "/api/v1/admin/ingestion/resume-gem", headers={"Origin": "http://localhost:3000"}
+        )
+        assert denied.status_code == 403
         for operation in ("retry", "backfill", "fetch"):
             response = await client.post(
                 f"/api/v1/admin/ingestion/documents/{operation}",
@@ -176,6 +180,23 @@ async def test_admin_endpoints_require_admin_role():
             )
             assert response.status_code == 403
     user.role = "admin"
+    with patch(
+        "app.api.v1.endpoints.ingestion_ops.resume_gem",
+        new=AsyncMock(return_value={"status": "resumed"}),
+    ) as resume:
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            url = "/api/v1/admin/ingestion/resume-gem"
+            assert (
+                await client.post(url, headers={"Origin": "https://other.example"})
+            ).status_code == 403
+            resume.assert_not_awaited()
+            headers = {"Origin": "http://localhost:3000"}
+            result = await client.post(url, headers=headers)
+            assert result.status_code == 200 and result.json() == {"status": "resumed"}
+            assert "no-store" in result.headers["Cache-Control"]
+            resume.return_value = {"status": "lease_conflict"}
+            assert (await client.post(url, headers=headers)).status_code == 409
+
     with patch(
         "app.api.v1.endpoints.ingestion_ops.run_cycle",
         new=AsyncMock(

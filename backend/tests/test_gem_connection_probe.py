@@ -163,6 +163,10 @@ async def test_missing_cookie_and_html_token_stops_after_get() -> None:
     [
         f'<input type="hidden" name="{probe.FORM_FIELD}" value="fixture-html">',
         '<meta name="csrf-token" content="fixture-html">',
+        '<meta name="CSRF_TOKEN" content="fixture-html">',
+        '<input type="HIDDEN" id="csrf_bd_gem_nk" value="fixture-html">',
+        '<script type="application/json">{"csrf_bd_gem_nk":"fixture-html"}</script>',
+        '<script>const csrf_bd_gem_nk = "fixture-html";</script>',
     ],
 )
 async def test_recognized_html_fallback(html: str) -> None:
@@ -586,3 +590,50 @@ async def test_response_classification_and_redacted_diagnostics(
     else:
         assert "json=yes" in output and "preview=" not in output
     assert "private-" not in output
+
+
+@pytest.mark.parametrize(
+    ("html", "code"),
+    [
+        (
+            '<meta name="csrf-token" content="fixture-one">'
+            '<input type="hidden" name="csrf_bd_gem_nk" value="fixture-two">',
+            "ambiguous_csrf",
+        ),
+        ('<script>// var csrf_bd_gem_nk = "fixture-one";</script>', "missing_csrf"),
+        ("<script>var csrf_bd_gem_nk = token();</script>", "missing_csrf"),
+        ('<title>Login</title><meta name="csrf-token" content="fixture-one">', "access_restricted"),
+    ],
+)
+async def test_unsafe_session_markup_never_posts(html: str, code: str, capsys) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "GET"
+        return session_page(html=html)
+
+    async with client(handler) as session:
+        with pytest.raises(probe.ProbeError) as error:
+            await probe.GemSession(session).initialize()
+    assert error.value.code == code
+    assert "fixture-one" not in str(error.value) + capsys.readouterr().out
+
+
+async def test_nonstandard_peer_cookie_does_not_hide_valid_scoped_csrf() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(
+                200,
+                text="<h1>Bids</h1>",
+                headers=[
+                    ("Content-Type", "text/html"),
+                    ("Set-Cookie", "edge[0]=fixture; Secure; Path=/"),
+                    csrf_header("fixture-token", path="/all-bids-data"),
+                ],
+            )
+        assert "edge[0]=" in request.headers["cookie"]
+        assert form(request)[probe.FORM_FIELD] == ["fixture-token"]
+        return httpx.Response(200, json=listing(0, 101, "2026-12-03"))
+
+    async with client(handler) as session:
+        gem = probe.GemSession(session)
+        await gem.initialize()
+        assert (await probe.fetch_page(gem, 1)).total == 11

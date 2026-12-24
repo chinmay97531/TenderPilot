@@ -10,6 +10,7 @@ from time import monotonic
 from typing import Any, Literal
 from uuid import uuid4
 
+import httpx
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
@@ -25,13 +26,22 @@ from app.core.config import Settings
 from app.db.models.document import DocumentAcquisition, DocumentVersion
 from app.db.models.retrieval import IndexJob
 from app.db.session import create_database_engine
+from app.integrations.tenders.gem_connector import GemConnector
+from app.integrations.tenders.gem_http import ProbeError, retry_deadline
 from app.retrieval.jobs import process_index
 from app.retrieval.provider import EmbeddingError
 from app.services.document_jobs import process_one
-from app.services.gem_budget import SERVERLESS_LEASE_SECONDS, GeMProgress, locked_state
+from app.services.gem_budget import (
+    SERVERLESS_LEASE_SECONDS,
+    SESSION_PAUSES,
+    GeMProgress,
+    locked_state,
+    reserve,
+)
 from app.services.gem_coordinator import coordinate
 from app.services.gem_documents import enabled as acquisition_enabled
 from app.services.gem_documents import run_batch, supported
+from app.services.gem_ingestion import check_listing_access
 from app.services.gem_recovery import repair
 from app.services.ingestion_outcomes import Outcomes
 from app.services.tender_ingestion import ingest_gem_snapshot
@@ -82,6 +92,77 @@ async def release_lease(
     if summary is not None:
         progress.last_serverless_run = summary
     state.coordination = progress.model_dump(mode="json")
+
+
+async def resume_gem(
+    settings: Settings, *, transport: httpx.MockTransport | None = None
+) -> dict[str, str]:
+    """Recheck only session-token pauses. Never fetch a listing or clear an issuer block."""
+    if not settings.gem_remote_enabled or not settings.gem_budget_ready:
+        return {"status": "disabled", "error": "access_disabled"}
+    engine = create_database_engine(settings)
+    owner = f"resume-gem:{uuid4()}"
+    try:
+        async with AsyncSession(engine) as session, session.begin():
+            state = await locked_state(session)
+            reason = state.pause_code
+            if not reason:
+                return {"status": "already_active"}
+            if reason not in SESSION_PAUSES:
+                return {"status": "still_paused", "error": "source_paused"}
+            await check_listing_access(await session.connection())
+            until = datetime.now(UTC) + timedelta(seconds=SERVERLESS_LEASE_SECONDS)
+            if await acquire_lease(session, owner=owner, until=until) is None:
+                return {"status": "lease_conflict"}
+
+        async def reserve_probe() -> None:
+            await reserve(engine, settings, session_probe_owner=owner)
+
+        try:
+            connector = GemConnector(authorized=True, settings=settings, transport=transport)
+            connector.reserve_request = reserve_probe
+            failure: ProbeError | None = None
+            try:
+                # Entering the connector only initializes /all-bids with a fresh cookie jar.
+                async with asyncio.timeout(45), connector:
+                    pass
+            except ProbeError as exc:
+                failure = exc
+            except TimeoutError:
+                failure = ProbeError("GeM session check timed out.", code="timeout")
+
+            async with AsyncSession(engine) as session, session.begin():
+                state = await locked_state(session)
+                progress = GeMProgress.model_validate(state.coordination)
+                now = datetime.now(UTC)
+                if not progress.holds_lease(owner, now) or state.pause_code != reason:
+                    return {"status": "still_paused", "error": "state_changed"}
+                if failure:
+                    if failure.code == "access_restricted":
+                        state.pause_code = failure.code
+                    elif failure.code not in {
+                        "daily_request_budget",
+                        "retry_not_before",
+                        "source_paused",
+                    }:
+                        state.next_request_at = max(
+                            now + timedelta(seconds=60),
+                            retry_deadline(failure.retry_after) or now,
+                            state.next_request_at or now,
+                        )
+                    return {"status": "still_paused", "error": failure.code}
+                if state.next_request_at and state.next_request_at > now:
+                    return {"status": "still_paused", "error": "retry_not_before"}
+                await check_listing_access(await session.connection())
+                state.pause_code = None
+                return {"status": "resumed"}
+        finally:
+            async with AsyncSession(engine) as session, session.begin():
+                await release_lease(session, owner=owner)
+    except ProbeError as exc:
+        return {"status": "still_paused", "error": exc.code}
+    finally:
+        await engine.dispose()
 
 
 async def queue_counts(session: AsyncSession) -> dict[str, int]:
@@ -781,7 +862,9 @@ async def read_status(
     listings = [dict(row) for row in history.mappings()]
     latest = listings[0] if listings else {}
     health = "healthy"
-    if metrics.pause_reason or latest.get("error_code") == "access_restricted":
+    if metrics.pause_reason in SESSION_PAUSES:
+        health = "session_paused"
+    elif metrics.pause_reason or latest.get("error_code") == "access_restricted":
         health = "access_restricted"
     elif latest.get("status") == "failed" or (
         metrics.failed_downloads and not metrics.last_download

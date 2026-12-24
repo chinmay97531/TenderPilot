@@ -20,6 +20,35 @@ flag can schedule a recheck, but proves nothing about amendment text. New body
 hashes create versions. Publication and assistant access remain separate,
 explicit decisions.
 
+## Recovering a paused GeM session
+
+A listing session needs a CSRF token from the cookie scoped to the listing
+POST or a recognized field in the session page. A missing or conflicting
+token stops the request before the POST and persists a source pause.
+The admin dashboard calls this state `session_paused`. The failure alone
+does not establish why the upstream page lacked a usable token.
+
+After confirming permitted access, choose **Resume GeM fetching** on
+`/admin/ingestion`. The admin-only `POST /api/v1/admin/ingestion/resume-gem`
+checks a fresh session under the shared lease, cooldown and request budget.
+Only `missing_csrf` and `ambiguous_csrf` qualify. A failed session request
+keeps the pause and imposes at least 60 seconds of cooldown for transient
+failures, respecting longer Retry-After limits. A challenge or explicit denial
+requires access review. Do not repeatedly probe or clear the pause with SQL.
+
+Success clears the matching pause without changing previous run results,
+sync timestamps or queues. Choose **Backfill missing documents** for eligible
+stored listings or **Fetch GeM documents only** to refresh discovery. Check
+the new batch for actual downloads. A session check alone cannot verify
+listing POSTs or PDF delivery.
+
+Codex local verification on 2026-12-24 UTC, working tree based on `b8f5cbe`:
+317 backend tests passed with three opt-in skips and 148 frontend tests
+passed. Disposable PostgreSQL and Valkey tests used simulated GeM responses.
+Chromium, Firefox and WebKit checked cancellation, failure, cooldown expiry,
+successful recovery and blocked access against mocked admin responses.
+Live GeM and the deployed environment were not tested.
+
 ## Automatic reverse-auction verification
 
 Keep `GEM_VERIFY_AUCTION_PDFS=false` unless the source permission covers

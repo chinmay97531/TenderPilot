@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 import {
   canStartEmbeddings,
+  gemResumeBlock,
   RunStages,
   runWarning,
   geminiEmbedAvailability,
@@ -43,6 +44,32 @@ function status(overrides: Partial<IngestionStatus> = {}): IngestionStatus {
 }
 
 describe('ingestion admin helpers', () => {
+  test('allows a session check only for a permitted, idle CSRF pause', () => {
+    const ready = status({
+      fetch_data: true,
+      gem_live_authorized: true,
+      gem_budget_ready: true,
+      budget_exhausted: false,
+      pause_reason: 'missing_csrf',
+    });
+    expect(gemResumeBlock(ready)).toBeNull();
+    expect(gemResumeBlock({ ...ready, pause_reason: 'ambiguous_csrf' })).toBeNull();
+    expect(guidanceForError('missing_csrf')).toMatch(/session token/);
+    for (const change of [
+      { pause_reason: null },
+      { pause_reason: 'access_restricted' },
+      { pause_reason: 'operator_paused' },
+      { fetch_data: false },
+      { gem_live_authorized: false },
+      { gem_budget_ready: false },
+      { lease_active: true },
+      { cooldown_until: 'later' },
+      { budget_exhausted: true },
+    ]) {
+      expect(gemResumeBlock({ ...ready, ...change })).toBeTruthy();
+    }
+  });
+
   test('maps known failure codes to operator guidance', () => {
     expect(guidanceForError('auction_reference_missing')).toMatch(/first PDF page/i);
     expect(guidanceForError('auction_reference_mismatch')).toMatch(/rejected/i);

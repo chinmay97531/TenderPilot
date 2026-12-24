@@ -15,6 +15,7 @@ from app.integrations.tenders.gem_http import ProbeError
 
 WINDOW_SECONDS = 14_400
 SERVERLESS_LEASE_SECONDS = 320
+SESSION_PAUSES = frozenset({"missing_csrf", "ambiguous_csrf"})
 
 
 class Batch(BaseModel):
@@ -41,6 +42,13 @@ class GeMProgress(BaseModel):
     serverless_lease_until: AwareDatetime | None = None
     last_serverless_run: dict[str, Any] | None = None
 
+    def holds_lease(self, owner: str, now: datetime) -> bool:
+        return (
+            self.serverless_lease_owner == owner
+            and self.serverless_lease_until is not None
+            and self.serverless_lease_until > now
+        )
+
 
 def window_number(now: datetime) -> int:
     return int(now.timestamp()) // WINDOW_SECONDS
@@ -55,7 +63,13 @@ async def locked_state(session: AsyncSession) -> DocumentAcquisitionState:
     return state
 
 
-async def reserve(engine: AsyncEngine, settings: Settings, *, document: str | None = None) -> None:
+async def reserve(
+    engine: AsyncEngine,
+    settings: Settings,
+    *,
+    document: str | None = None,
+    session_probe_owner: str | None = None,
+) -> None:
     if not settings.gem_remote_enabled or not settings.gem_budget_ready:
         raise ProbeError("GeM source limits are not configured.", code="source_limits_required")
     while True:
@@ -63,7 +77,15 @@ async def reserve(engine: AsyncEngine, settings: Settings, *, document: str | No
             state = await locked_state(session)
             progress = GeMProgress.model_validate(state.coordination)
             now = datetime.now(UTC)
-            if state.pause_code:
+            if session_probe_owner is not None:
+                if (
+                    document is not None
+                    or not session_probe_owner.startswith("resume-gem:")
+                    or not progress.holds_lease(session_probe_owner, now)
+                    or state.pause_code not in SESSION_PAUSES
+                ):
+                    raise ProbeError("GeM session check no longer permitted.", code="source_paused")
+            elif state.pause_code:
                 raise ProbeError("GeM is paused.", code="source_paused")
             if state.next_request_at and state.next_request_at > now:
                 raise ProbeError(

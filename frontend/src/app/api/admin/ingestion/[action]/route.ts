@@ -15,6 +15,7 @@ const actions = new Set([
   'embed',
   'pause-embeddings',
   'resume-embeddings',
+  'resume-gem',
 ]);
 
 function sameOrigin(origin: string | null, host: string | null) {

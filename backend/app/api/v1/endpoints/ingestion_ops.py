@@ -13,6 +13,7 @@ from app.services.serverless_ingestion import (
     pause_embeddings,
     read_status,
     resume_embeddings,
+    resume_gem,
     run_cycle,
     run_embed_cycle,
 )
@@ -119,3 +120,16 @@ async def admin_resume_embeddings(
     settings: Annotated[Settings, Depends(configuration)],
 ) -> dict[str, Any]:
     return await resume_embeddings(settings)
+
+
+@admin_router.post("/resume-gem")
+async def admin_resume_gem(
+    response: Response,
+    _: Annotated[UUID, Depends(require_admin)],
+    settings: Annotated[Settings, Depends(configuration)],
+) -> dict[str, str]:
+    response.headers.update(NO_STORE)
+    result = await resume_gem(settings)
+    if result["status"] == "lease_conflict":
+        raise HTTPException(409, detail=result, headers=NO_STORE)
+    return result

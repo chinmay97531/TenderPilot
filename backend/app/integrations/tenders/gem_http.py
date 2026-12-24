@@ -184,14 +184,48 @@ class CsrfMarkup(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
         self.token: str | None = None
+        self.script_type: str | None = None
+
+    def _accept(self, value: object) -> None:
+        token = clean_token(value) if isinstance(value, str) else None
+        if token:
+            if self.token and self.token != token:
+                raise ProbeError("Conflicting CSRF fields on session page.", code="ambiguous_csrf")
+            self.token = token
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         fields = dict(attrs)
-        name = fields.get("name")
-        if tag == "meta" and name in {"csrf-token", FORM_FIELD}:
-            self.token = clean_token(fields.get("content")) or self.token
-        if tag == "input" and name == FORM_FIELD and fields.get("type") == "hidden":
-            self.token = clean_token(fields.get("value")) or self.token
+        name = (fields.get("name") or fields.get("id") or "").casefold()
+        kind = (fields.get("type") or "").casefold()
+        if tag == "meta" and name in {"csrf-token", "csrf_token", FORM_FIELD}:
+            self._accept(fields.get("content"))
+        elif tag == "input" and name == FORM_FIELD and kind == "hidden":
+            self._accept(fields.get("value"))
+        elif tag == "script" and "src" not in fields:
+            self.script_type = kind
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "script":
+            self.script_type = None
+
+    def handle_data(self, data: str) -> None:
+        # Only accept an explicit GeM field in a JSON object or literal declaration.
+        # Never execute scripts or infer tokens from arbitrary page text.
+        if self.script_type == "application/json":
+            try:
+                config = json.loads(data)
+            except (ValueError, RecursionError):
+                return
+            if isinstance(config, dict):
+                self._accept(config.get(FORM_FIELD))
+        elif self.script_type in {"", "text/javascript", "application/javascript"}:
+            match = re.fullmatch(
+                rf"""\s*(?:var|let|const)\s+{FORM_FIELD}\s*=\s*(['"])([\w+/=.-]+)\1\s*;?\s*""",
+                data,
+                re.ASCII,
+            )
+            if match:
+                self._accept(match[2])
 
 
 def clean_token(value: str | None) -> str | None:
@@ -277,7 +311,8 @@ def is_challenge(markup: str) -> bool:
     return bool(
         re.search(
             r"captcha required|verify (?:that )?you are human|"
-            r"<title\b[^>]*>\s*(?:access denied|request blocked|just a moment)",
+            r"<title\b[^>]*>\s*(?:access denied|request blocked|just a moment|"
+            r"sign in\b|log\s?in\b)",
             markup,
             re.IGNORECASE,
         )
@@ -478,6 +513,7 @@ class GemSession:
         if not self.listing_cookie_available():
             markup = CsrfMarkup()
             markup.feed(html.text)
+            markup.close()
             self.markup_token = markup.token
             if not self.markup_token:
                 self.metrics.failures += 1
@@ -485,7 +521,7 @@ class GemSession:
                     "No CSRF cookie or recognized CSRF field was returned.", code="missing_csrf"
                 )
             if self.diagnostics:
-                print("CSRF source: HTML metadata or hidden field")
+                print("CSRF source: recognized session markup")
         else:
             self._cookie_previously_available = True
             if self.diagnostics:
@@ -498,9 +534,16 @@ class GemSession:
         # Use HTTPX's outgoing header so only cookies matching this URL can supply the form token.
         request = self.client.build_request("POST", path)
         header = request.headers.get("cookie", "")
-        if len(re.findall(rf"(?:^|;\s*){COOKIE}=", header)) > 1:
+        # SimpleCookie can discard an entire header for one unrelated non-standard
+        # cookie. Parse only the matching pair, still scoped by HTTPX to the POST URL.
+        pairs = [
+            part.strip() for part in header.split(";") if part.strip().startswith(f"{COOKIE}=")
+        ]
+        if len(pairs) > 1:
             raise ProbeError("Multiple CSRF cookies match this endpoint.", code="ambiguous_csrf")
-        morsel = SimpleCookie(header).get(COOKIE)
+        if not pairs:
+            return None
+        morsel = SimpleCookie(pairs[0]).get(COOKIE)
         value = clean_token(morsel.value) if morsel else None
         if value is None:
             return None

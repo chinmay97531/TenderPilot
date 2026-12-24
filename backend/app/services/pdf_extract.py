@@ -131,7 +131,12 @@ def contains_active_content(document: Any) -> bool:
 
 
 def extract(
-    path: Path, max_pages: int, memory_mb: int, *, validate_only: bool = False
+    path: Path,
+    max_pages: int,
+    memory_mb: int,
+    *,
+    validate_only: bool = False,
+    read_cover: bool = False,
 ) -> Extraction:
     import pdfplumber
     from pdfminer.pdfdocument import PDFPasswordIncorrect
@@ -160,7 +165,9 @@ def extract(
                     error_code="page_limit" if count else "empty_pdf",
                 )
             if validate_only:
-                return Extraction(status="completed", page_count=count, pages=[], metadata={})
+                if read_cover:
+                    pages.append(extract_page(pdf.pages[0], 1, remaining))
+                return Extraction(status="completed", page_count=count, pages=pages, metadata={})
             fields = {
                 str(key): value.replace("\x00", "")[:300]
                 for key, value in pdf.metadata.items()
@@ -226,7 +233,11 @@ def main() -> None:
     resource.setrlimit(resource.RLIMIT_FSIZE, (32 * 1024**2, 32 * 1024**2))
     try:
         result = extract(
-            Path(path), int(pages), int(memory), validate_only=sys.argv[6:] == ["--validate"]
+            Path(path),
+            int(pages),
+            int(memory),
+            validate_only=sys.argv[6:] in (["--validate"], ["--cover"]),
+            read_cover=sys.argv[6:] == ["--cover"],
         )
     except MemoryError:
         result = Extraction(

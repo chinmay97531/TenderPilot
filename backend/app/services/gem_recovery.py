@@ -44,7 +44,7 @@ async def repair(session: AsyncSession, settings: Settings, *, retry: bool) -> d
     )
     plan = {"retry_download": 0, "retry_extract": 0, "retry_index": 0, "missing_index": 0}
     if retry:
-        plan["retry_download"] = await retry_failed(session, limit)
+        plan["retry_download"] = await retry_failed(session, limit, settings=settings)
         ids = await session.scalars(
             versions.where(
                 DocumentVersion.status == "failed", DocumentVersion.error_code.in_(EXTRACT_RETRY)

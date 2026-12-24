@@ -10,7 +10,8 @@ from time import monotonic
 from uuid import UUID, uuid4
 
 import httpx
-from sqlalchemy import and_, case, exists, func, literal, or_, select, true, update
+from pydantic import ValidationError
+from sqlalchemy import and_, case, exists, false, func, literal, or_, select, true, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from sqlalchemy.sql.elements import ColumnElement
@@ -19,6 +20,7 @@ from app.core.config import Settings
 from app.db.models.document import DocumentAcquisition, DocumentAcquisitionState, DocumentVersion
 from app.db.models.tender import Tender, TenderDocument, TenderSource
 from app.integrations.tenders.gem import SOURCE_KEY
+from app.integrations.tenders.gem_connector import normalize_gem
 from app.integrations.tenders.gem_http import ORIGIN, ProbeError, retry_deadline
 from app.services.document_acquisition import download_verified, persist_version, reference_url
 from app.services.document_storage import DocumentError, StoredPDF
@@ -118,12 +120,48 @@ class Claim:
     token: UUID
     attempts: int
     requested_at: datetime
+    expected_auction: str | None = None
 
 
 def active_tender(now: datetime) -> ColumnElement[bool]:
     return and_(
         Tender.source_status.not_in(("closed", "cancelled")),
         or_(Tender.closes_at.is_(None), Tender.closes_at > now),
+    )
+
+
+def auction_candidate(
+    settings: Settings, now: datetime, *, recheck: bool = False
+) -> ColumnElement[bool]:
+    """Permission to check a cover, never proof that a document belongs to a tender."""
+    if not (enabled(settings) and settings.gem_budget_ready and settings.gem_verify_auction_pdfs):
+        return false()
+    return and_(
+        Tender.source_key == SOURCE_KEY,
+        Tender.connector_observed_at.is_not(None),
+        Tender.tender_type == "reverse_auction",
+        Tender.reference_number.op("~")(r"^GEM/[0-9]{4}/R/[0-9]{1,180}$"),
+        Tender.provider_external_id.op("~")(r"^[0-9]{1,180}$"),
+        TenderDocument.url == literal(ORIGIN + "/showradocumentPdf/") + Tender.provider_external_id,
+        TenderDocument.document_type == "bid",
+        TenderDocument.processing_status.in_(("unverified", "linked"))
+        if recheck
+        else TenderDocument.processing_status == "unverified",
+        active_tender(now),
+    )
+
+
+def matches_auction(tender: Tender, document: TenderDocument) -> bool:
+    # Re-parse the retained listing. Do not trust an editable URL or bid suffix alone.
+    try:
+        listing = normalize_gem(tender.raw_metadata)
+    except (ProbeError, ValidationError):
+        return False
+    return (
+        listing.tender_type == "reverse_auction"
+        and listing.external_id == tender.provider_external_id
+        and listing.reference_number == tender.reference_number
+        and listing.document_url == document.url
     )
 
 
@@ -176,7 +214,12 @@ async def claim_one(
     )
     result = (
         await session.execute(
-            select(DocumentAcquisition, TenderDocument, Tender)
+            select(
+                DocumentAcquisition,
+                TenderDocument,
+                Tender,
+                auction_candidate(settings, now, recheck=True),
+            )
             .join(TenderDocument, TenderDocument.id == DocumentAcquisition.document_id)
             .join(Tender, Tender.id == TenderDocument.tender_id)
             .where(
@@ -204,11 +247,15 @@ async def claim_one(
     ).first()
     if result is None:
         return None
-    job, document, tender = result._tuple()
-    if not supported(document.url) or not (
-        document.processing_status == "linked"
-        or observed_reference(document.url, tender.raw_metadata)
-    ):
+    job, document, tender, candidate = result._tuple()
+    observed = observed_reference(document.url, tender.raw_metadata)
+    verify = candidate and not observed
+    allowed = (
+        matches_auction(tender, document)
+        if verify
+        else (document.processing_status == "linked" or observed)
+    )
+    if not supported(document.url) or not allowed:
         job.status, job.error_code, job.claim, job.lease_until = (
             "failed",
             "unverified_reference",
@@ -232,7 +279,15 @@ async def claim_one(
     if not settings.gem_budget_ready:
         state.download_requests += 1
         state.next_request_at = now + timedelta(seconds=settings.gem_document_request_delay_seconds)
-    return Claim(job.document_id, tender.id, document.url, token, job.attempts, job.requested_at)
+    return Claim(
+        job.document_id,
+        tender.id,
+        document.url,
+        token,
+        job.attempts,
+        job.requested_at,
+        tender.reference_number if verify else None,
+    )
 
 
 async def finish(
@@ -246,11 +301,23 @@ async def finish(
     # Keep the same lock ordering as manual imports and source updates.
     tender = await session.get(Tender, claim.tender_id, with_for_update=True)
     job = await session.get(DocumentAcquisition, claim.document_id, with_for_update=True)
-    document = await session.get(TenderDocument, claim.document_id)
+    document = await session.get(TenderDocument, claim.document_id, with_for_update=True)
     if job is None or document is None or job.claim != claim.token:
         return "lost_claim"
     now = datetime.now(UTC)
     job.claim, job.lease_until = None, None
+    if (
+        error is None
+        and claim.expected_auction
+        and (
+            not tender
+            or document.tender_id != claim.tender_id
+            or document.url != claim.url
+            or tender.reference_number != claim.expected_auction
+            or not matches_auction(tender, document)
+        )
+    ):
+        error = DocumentError("auction_listing_changed")
     if error is None and stored is not None:
         duplicate = await session.scalar(
             select(DocumentVersion.id).where(
@@ -263,7 +330,10 @@ async def finish(
             document.processing_status == "unverified"
             and not document.assistant_searchable
             and tender
-            and observed_reference(document.url, tender.raw_metadata)
+            and (
+                claim.expected_auction is not None
+                or observed_reference(document.url, tender.raw_metadata)
+            )
         ):
             document.processing_status = "linked"
         progress = GeMProgress.model_validate(state.coordination)
@@ -415,6 +485,7 @@ async def run_batch(
                         job.url,
                         settings,
                         retry_transport=False,
+                        expected_auction=job.expected_auction,
                         transport=transport,
                         budget_engine=engine if settings.gem_budget_ready else None,
                     )
@@ -530,7 +601,7 @@ async def backfill(
 ) -> dict[str, int]:
     now = datetime.now(UTC)
     missing = and_(
-        verified_reference(),
+        or_(verified_reference(), auction_candidate(settings, now)),
         ~exists(
             select(DocumentAcquisition.document_id).where(
                 DocumentAcquisition.document_id == TenderDocument.id
@@ -620,7 +691,13 @@ async def backfill(
     }
 
 
-async def retry_failed(session: AsyncSession, limit: int, *, resume_source: bool = False) -> int:
+async def retry_failed(
+    session: AsyncSession,
+    limit: int,
+    *,
+    resume_source: bool = False,
+    settings: Settings | None = None,
+) -> int:
     if resume_source:
         state = await source_state(session)
         state.pause_code = None
@@ -630,7 +707,10 @@ async def retry_failed(session: AsyncSession, limit: int, *, resume_source: bool
         .join(Tender, Tender.id == TenderDocument.tender_id)
         .where(
             DocumentAcquisition.status == "failed",
-            verified_reference(),
+            or_(
+                verified_reference(),
+                auction_candidate(settings, datetime.now(UTC)) if settings else false(),
+            ),
             DocumentAcquisition.error_code.in_(
                 RETRY
                 | {

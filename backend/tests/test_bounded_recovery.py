@@ -446,3 +446,231 @@ async def test_fetch_only_requires_all_source_gates():
             settings.model_copy(update=overrides), mode="fetch"
         )
         assert result["stop_reason"] == "acquisition_disabled" and not result["stages"]
+
+
+@pytest.mark.parametrize(
+    ("cover", "code"),
+    [
+        ("RA No: GEM/2099/R/4500", None),
+        ("RA No: GEM / 2099 / R / 4500   Bid GEM/2099/B/12", None),
+        ("Auction GEM/2099/R/45001", "auction_reference_mismatch"),
+        ("GEM/2099/R/4500 and GEM/2099/R/9999", "auction_reference_mismatch"),
+        ("Bid No. GEM/2099/B/4500", "auction_reference_missing"),
+        ("GEM/2099/R/4500X", "auction_reference_missing"),
+    ],
+)
+def test_auction_cover_numbers(cover, code):
+    from app.services.document_storage import DocumentError
+
+    if code:
+        with pytest.raises(DocumentError) as error:
+            document_acquisition.check_auction_cover(cover, "GEM/2099/R/4500")
+        assert error.value.code == code
+    else:
+        document_acquisition.check_auction_cover(cover, "GEM/2099/R/4500")
+
+
+@pytest.mark.integration
+async def test_existing_auction_backfill_confirmation_and_embedding_handoff(
+    isolated_settings, monkeypatch, tmp_path
+):
+    from app.retrieval import jobs
+
+    disabled = budgeted(
+        configured(isolated_settings),
+        serverless_ingestion_document_limit=3,
+        serverless_ingestion_temp_dir=tmp_path,
+    )
+    cfg = disabled.model_copy(update={"gem_verify_auction_pdfs": True})
+    engine = create_database_engine(cfg)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    bucket = Bucket()
+    monkeypatch.setattr(s3_storage.boto3, "client", lambda *a, **k: bucket)
+    rows = [
+        {**record(799400 + i, False), "b_bid_number": [f"GEM/2099/R/{4500 + i}"]} for i in range(5)
+    ]
+    rows[3]["tender_status"] = "closed"
+    rows[4]["b_bid_number"] = "GEM/2099/B/4504"
+    calls = []
+
+    def serve(request):
+        calls.append(request.url.path)
+        assert request.method == "GET" and request.url.host == "bidplus.gem.gov.in"
+        data = {
+            "/showradocumentPdf/799400": pdf(
+                text_page("RA No: GEM/2099/R/4500"), text_page("Synthetic pump supply")
+            ),
+            "/showradocumentPdf/799401": pdf(text_page("RA No: GEM/2099/R/4500")),
+            "/showradocumentPdf/799402": pdf(
+                text_page("No cover number"), text_page("GEM/2099/R/4502")
+            ),
+        }[request.url.path]
+        return httpx.Response(200, content=data, headers={"Content-Type": "application/pdf"})
+
+    async def run(settings):
+        return await serverless_ingestion.run_cycle(
+            settings, mode="backfill", engine=engine, transport=httpx.MockTransport(serve)
+        )
+
+    async def pause_provider(_settings):
+        return "embedding_rate_limit"
+
+    try:
+        result = await ingest(disabled, GEM, observed(rows, datetime.now(UTC)), normalize_gem)
+        assert result.inserted == 5
+        assert (await run(disabled))["acquired"] == 0 and not calls
+        async with sessions() as db:
+            before = await serverless_ingestion.read_status(db, cfg)
+            assert before["remaining_documents"] >= 3 and before["auction_verification_enabled"]
+        with monkeypatch.context() as m:
+            m.setattr(jobs, "embedding_block", pause_provider)
+            first = await run(cfg)
+        assert first["acquired"] == first["extracted"] == 1
+        assert first["index_error"] == "embedding_rate_limit"
+        stage = next(s for s in first["stages"] if s["stage"] == "acquire")
+        assert stage["attempts"] == 3
+        assert stage["errors"] == {"auction_reference_mismatch": 1, "auction_reference_missing": 1}
+        assert len(bucket.objects) == 1 and len(calls) == 3
+        async with sessions() as db:
+            states = (
+                await db.execute(
+                    select(
+                        Tender.catalog_visible,
+                        TenderDocument.processing_status,
+                        TenderDocument.assistant_searchable,
+                        DocumentVersion.status,
+                        IndexJob.status,
+                    )
+                    .select_from(Tender)
+                    .join(TenderDocument)
+                    .outerjoin(DocumentVersion)
+                    .outerjoin(IndexJob)
+                    .where(Tender.provider_external_id.like("79940%"))
+                    .order_by(Tender.provider_external_id)
+                )
+            ).all()
+            assert states[0] == (False, "linked", False, "completed", "queued")
+            assert states[1:] == [(False, "unverified", False, None, None)] * 4
+        again = await run(cfg)
+        assert again["indexed"] == 1 and again["acquired"] == 0 and len(calls) == 3
+        async with sessions() as db:
+            job = (
+                await db.scalars(
+                    select(IndexJob)
+                    .join(DocumentVersion)
+                    .join(TenderDocument)
+                    .where(TenderDocument.url.endswith("/799400"))
+                )
+            ).one()
+            assert job.status == "ready" and job.chunk_count == job.embedded_count > 0
+    finally:
+        async with sessions.begin() as db:
+            await db.execute(delete(Tender).where(Tender.provider_external_id.like("79940%")))
+            await db.execute(delete(DocumentAcquisitionState))
+        await engine.dispose()
+
+
+@pytest.mark.integration
+async def test_auction_auto_queue_and_block_untrusted_responses(
+    isolated_settings, monkeypatch, tmp_path
+):
+    cfg = budgeted(
+        configured(isolated_settings),
+        gem_verify_auction_pdfs=True,
+        serverless_ingestion_temp_dir=tmp_path,
+    )
+    engine = create_database_engine(cfg)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    bucket = Bucket()
+    monkeypatch.setattr(s3_storage.boto3, "client", lambda *a, **k: bucket)
+    row = {**record(799501, False), "b_bid_number": "GEM/2099/R/4501"}
+    calls = []
+
+    def denied(request):
+        calls.append(request.url.path)
+        return httpx.Response(403)
+
+    try:
+        await ingest(cfg, GEM, observed([row], datetime.now(UTC)), normalize_gem)
+        async with sessions() as db:
+            assert (await serverless_ingestion.read_status(db, cfg))["pending_downloads"] >= 1
+        transport = httpx.MockTransport(denied)
+        assert await gem_documents.run_batch(engine, cfg, transport=transport) == 1
+        assert await gem_documents.run_batch(engine, cfg, transport=transport) == 0
+        assert calls == ["/showradocumentPdf/799501"] and not bucket.objects
+        async with sessions() as db:
+            assert (await db.get(DocumentAcquisitionState, "gem")).pause_code == "access_restricted"
+            assert (
+                await db.scalar(
+                    select(TenderDocument.processing_status).where(
+                        TenderDocument.url.endswith("/799501")
+                    )
+                )
+                == "unverified"
+            )
+    finally:
+        async with sessions.begin() as db:
+            await db.execute(delete(Tender).where(Tender.provider_external_id == "799501"))
+            await db.execute(delete(DocumentAcquisitionState))
+        await engine.dispose()
+
+
+@pytest.mark.integration
+async def test_auction_same_window_cron_resumes_without_listing_or_duplicate_download(
+    isolated_settings, monkeypatch, tmp_path
+):
+    from app.services.gem_budget import GeMProgress, locked_state
+
+    disabled = budgeted(
+        configured(isolated_settings),
+        serverless_ingestion_document_limit=1,
+        serverless_ingestion_temp_dir=tmp_path,
+    )
+    cfg = disabled.model_copy(update={"gem_verify_auction_pdfs": True})
+    engine = create_database_engine(cfg)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    bucket = Bucket()
+    monkeypatch.setattr(s3_storage.boto3, "client", lambda *a, **k: bucket)
+
+    def no_listing(**kwargs):
+        pytest.fail("Must reuse the existing coordination window")
+
+    monkeypatch.setattr(gem_coordinator, "GemConnector", no_listing)
+    calls = []
+
+    def serve(request):
+        calls.append(request.url.path)
+        return httpx.Response(
+            200,
+            content=pdf(text_page("Auction GEM/2099/R/4601")),
+            headers={"Content-Type": "application/pdf"},
+        )
+
+    try:
+        rows = [
+            {
+                **record(799601, False),
+                "b_bid_number": ["GEM/2099/R/4601"],
+                "b_id": [799601],
+                "id": "799601",
+            }
+        ]
+        await ingest(disabled, GEM, observed(rows, datetime.now(UTC)), normalize_gem)
+        for expected in (1, 0):
+            async with sessions.begin() as db:
+                state = await locked_state(db)
+                progress = GeMProgress.model_validate(state.coordination)
+                progress.last_coordinated = datetime.now(UTC)
+                state.coordination = progress.model_dump(mode="json")
+            result = await serverless_ingestion.run_cycle(
+                cfg, trigger="cron", engine=engine, transport=httpx.MockTransport(serve)
+            )
+            assert result["stages"][0]["result"]["status"] == "already_coordinated"
+            assert result["acquired"] == result["extracted"] == result["indexed"] == expected
+            assert calls == ["/showradocumentPdf/799601"]
+        assert len(bucket.objects) == 1
+    finally:
+        async with sessions.begin() as db:
+            await db.execute(delete(Tender).where(Tender.provider_external_id == "799601"))
+            await db.execute(delete(DocumentAcquisitionState))
+        await engine.dispose()

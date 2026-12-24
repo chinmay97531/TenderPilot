@@ -49,6 +49,21 @@ def reference_url(url: str) -> str:
     return url
 
 
+# A parent bid may also appear on an RA cover. A different RA number is ambiguous.
+AUCTION_REFERENCE = re.compile(
+    r"(?<!\w)GEM\s*/\s*([0-9]{4})\s*/\s*R\s*/\s*([0-9]{1,180})(?![\w/])",
+    re.IGNORECASE | re.ASCII,
+)
+
+
+def check_auction_cover(text: str, expected: str) -> None:
+    numbers = {f"GEM/{year}/R/{number}" for year, number in AUCTION_REFERENCE.findall(text)}
+    if not numbers:
+        raise DocumentError("auction_reference_missing")
+    if numbers != {expected}:
+        raise DocumentError("auction_reference_mismatch")
+
+
 async def download_verified(
     url: str,
     settings: Settings,
@@ -56,10 +71,17 @@ async def download_verified(
     transport: httpx.MockTransport | None = None,
     retry_transport: bool = True,
     budget_engine: AsyncEngine | None = None,
+    expected_auction: str | None = None,
 ) -> StoredPDF:
     if not settings.gem_remote_enabled:
         raise DocumentError("access_disabled")
     verified = reference_url(url)
+    if expected_auction is not None and not (
+        settings.gem_verify_auction_pdfs
+        and settings.gem_budget_ready
+        and "/showradocumentPdf/" in verified
+    ):
+        raise DocumentError("unverified_reference")
     if transport is None and not settings.gem_budget_ready:
         raise DocumentError("source_limits_required")
     if settings.gem_budget_ready and budget_engine is None:
@@ -71,6 +93,7 @@ async def download_verified(
                 transport=transport,
                 retry_transport=retry_transport,
                 budget_engine=engine,
+                expected_auction=expected_auction,
             )
         finally:
             await engine.dispose()
@@ -166,9 +189,20 @@ async def download_verified(
         ):
             raise ProbeError("HTML instead of PDF.", code="access_restricted")
         staged.seek(0)
-        check = await parse_pdf(settings, Path(staged.name), Path(directory), validate_only=True)
+        check = await parse_pdf(
+            settings,
+            Path(staged.name),
+            Path(directory),
+            validate_only=True,
+            read_cover=expected_auction is not None,
+        )
         if check.status == "failed":
             raise DocumentError(check.error_code or "invalid_pdf")
+        if expected_auction is not None:
+            cover = check.pages[0] if check.pages else None
+            if not cover or cover.page_number != 1 or cover.method != "native":
+                raise DocumentError("auction_reference_missing")
+            check_auction_cover(cover.normalized_text, expected_auction)
         return await asyncio.to_thread(storage.store, staged, settings.document_max_bytes)
 
 

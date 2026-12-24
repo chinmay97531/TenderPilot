@@ -28,6 +28,7 @@ export type IngestionStatus = {
   storage_backend?: string;
   verified_links?: number;
   unverified_links?: number;
+  auction_verification_enabled?: boolean;
   ocr_required?: number;
   failed_extraction?: number;
   embedding_enabled?: boolean;
@@ -126,6 +127,12 @@ export function guidanceForError(code: string): string {
     case 'batch_document_budget':
     case 'batch_byte_budget':
       return 'Wait for the next four-hour window. Check the approved byte and document limits.';
+    case 'auction_reference_missing':
+      return 'The first PDF page has no readable auction reference. Check the official document or obtain a searchable copy.';
+    case 'auction_reference_mismatch':
+      return 'The PDF cover identifies a different auction or lists conflicting auctions. The PDF was rejected.';
+    case 'auction_listing_changed':
+      return 'The listing changed during verification. Review the current GeM reference.';
     case 'unverified_reference':
       return 'Document URL is not marked linked or observed in listing metadata.';
     case 'empty_document':
@@ -651,6 +658,7 @@ export function IngestionAdmin() {
         ['Storage', status.storage_backend ?? 'Unknown'],
         ['Verified links', status.verified_links ?? '—'],
         ['Unverified active links', status.unverified_links ?? '—'],
+        ['Auction PDF verification', status.auction_verification_enabled ? 'Enabled' : 'Off'],
         ['OCR required', status.ocr_required ?? '—'],
         ['Failed extractions', status.failed_extraction ?? '—'],
         [
@@ -754,8 +762,9 @@ export function IngestionAdmin() {
         )}
         {!!status?.unverified_links && (
           <p>
-            Inferred links are skipped. Supply an authorized document reference or import a
-            permitted PDF privately.
+            {status.auction_verification_enabled
+              ? 'Backfill missing documents checks eligible reverse-auction PDFs against the auction number on the first page. Only matches proceed to extraction.'
+              : 'Inferred links are skipped. Enable GEM_VERIFY_AUCTION_PDFS on the backend only with permission to check reverse-auction PDFs.'}
           </p>
         )}
         <p className="text-sm text-muted-foreground">

@@ -91,7 +91,7 @@ Eligibility is advisory. Verify each requirement against the issuing authorityâ€
 
 GeM connections default to 15 seconds (`GEM_CONNECT_TIMEOUT_SECONDS`, range 1â€“30). Administrators can use **Fetch GeM documents only** for a bounded listing and PDF run. Inspect [stage results and bounded document recovery](docs/architecture/gem-document-pipeline.md#serverless-recovery) at `/admin/ingestion`. A synchronized listing may have no verified PDF link. See [regional checks and retry handling](docs/architecture/production-deployment.md#diagnosing-gem-connectivity).
 
-Keep `FETCH_DATA` and `GEM_LIVE_AUTHORIZED` disabled without permission. Check [ingestion status](docs/competition/freshness.md) before claiming daily coverage. Live GeM access, production email and commercial rights require owner review. No repository-wide license has been established.
+Keep `FETCH_DATA` and `GEM_LIVE_AUTHORIZED` disabled without permission. For approved reverse auctions, the opt-in [PDF cover check](docs/architecture/gem-document-pipeline.md#automatic-reverse-auction-verification) (`GEM_VERIFY_AUCTION_PDFS=true`) verifies the auction number before storage and extraction. Check [ingestion status](docs/competition/freshness.md) before claiming daily coverage. Live GeM access, production email and commercial rights require owner review. No repository-wide license has been established.
 
 ## Author
 

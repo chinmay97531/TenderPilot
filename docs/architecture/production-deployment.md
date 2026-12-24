@@ -31,6 +31,7 @@ process environment taking precedence. Keep the examples credential-free.
 | `S3_PRESIGNED_URL_EXPIRY` | 300 s by default, with a validated range of 30–900 s |
 | AWS credentials | Workload role or standard SDK chain. If needed, inject `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and temporary `AWS_SESSION_TOKEN` server-side |
 | `FETCH_DATA`, `GEM_LIVE_AUTHORIZED` | Both `false` until source permissions and execution are approved |
+| `GEM_VERIFY_AUCTION_PDFS` | Default `false`. With permission to verify listing-derived auction PDFs, enable on the backend and acquisition workers. [Verification and backfill](gem-document-pipeline.md#automatic-reverse-auction-verification) |
 | `INGESTION_EXECUTION_MODE` | `serverless` on Vercel Hobby (no permanent worker/Beat). `celery` when a worker and Beat are hosted |
 | `CRON_SECRET` | `openssl rand -hex 32` (or longer). Required for serverless production; Vercel Cron sends `Authorization: Bearer …` |
 | `DATABASE_POOL_MODE` | `null` on Vercel Functions; `queue` for long-lived API containers |

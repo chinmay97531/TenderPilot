@@ -94,7 +94,12 @@ async def extract_in_worker(settings: Settings, key: str) -> Extraction:
 
 
 async def parse_pdf(
-    settings: Settings, path: Path, scratch: Path, *, validate_only: bool = False
+    settings: Settings,
+    path: Path,
+    scratch: Path,
+    *,
+    validate_only: bool = False,
+    read_cover: bool = False,
 ) -> Extraction:
     """Run untrusted PDF parsing in a bounded subprocess, including structural preflight."""
     result = scratch / "result.json"
@@ -107,7 +112,7 @@ async def parse_pdf(
         str(settings.document_memory_mb),
         str(settings.document_timeout_seconds),
         str(result),
-        *(["--validate"] if validate_only else []),
+        *(["--cover" if read_cover else "--validate"] if validate_only else []),
         stdout=asyncio.subprocess.DEVNULL,
         stderr=asyncio.subprocess.DEVNULL,
         env={"PATH": os.defpath, "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1"},

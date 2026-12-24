@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
-from sqlalchemy import distinct, exists, func, select
+from sqlalchemy import distinct, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -16,7 +16,7 @@ from app.retrieval.jobs import EXTRACTED
 from app.retrieval.provider import layout, profile
 from app.schemas.documents import AcquisitionBatchMetrics, AcquisitionMetrics
 from app.services.gem_budget import Batch, GeMProgress, window_number
-from app.services.gem_documents import active_tender, enabled, verified_reference
+from app.services.gem_documents import active_tender, auction_candidate, enabled, verified_reference
 
 
 async def read_acquisition_metrics(
@@ -93,6 +93,12 @@ async def read_acquisition_metrics(
     )
     references = (
         select(func.count()).select_from(TenderDocument).join(Tender).where(verified_reference())
+    )
+    eligible = (
+        select(func.count())
+        .select_from(TenderDocument)
+        .join(Tender)
+        .where(or_(verified_reference(), auction_candidate(settings, now)))
     )
     stored = exists(
         select(DocumentVersion.id).where(DocumentVersion.document_id == TenderDocument.id)
@@ -176,7 +182,7 @@ async def read_acquisition_metrics(
         unverified_links=unverified or 0,
         ocr_required=outcomes.ocr,
         verified_references=await session.scalar(references) or 0,
-        eligible_remaining=await session.scalar(references.where(active_tender(now), ~stored)) or 0,
+        eligible_remaining=await session.scalar(eligible.where(active_tender(now), ~stored)) or 0,
         total_http_requests=progress.total_requests,
         daily_http_requests=progress.daily_requests
         if progress.day == now.date().isoformat()

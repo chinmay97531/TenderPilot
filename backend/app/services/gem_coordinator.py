@@ -33,6 +33,20 @@ async def latest(session: AsyncSession, stream: str) -> IngestionJob | None:
     return rows.one_or_none()
 
 
+async def queue_missing(session: AsyncSession, settings: Settings) -> dict[str, int]:
+    cap = min(
+        settings.gem_document_limit,
+        settings.serverless_ingestion_document_limit,
+        settings.gem_approved_requests_per_day,
+        settings.gem_max_batch_bytes // settings.document_max_bytes,
+    )
+    if not cap or settings.storage_backend != "s3":
+        return {"queued": 0, "maximum_download_bytes": 0}
+    return await backfill(
+        session, settings, max_tenders=cap, max_documents=cap, include_expired=False, dry_run=False
+    )
+
+
 async def coordinate(
     settings: Settings, *, connector_factory: Callable[[], GemConnector] | None = None
 ) -> dict[str, Any]:
@@ -52,7 +66,7 @@ async def coordinate(
             now = datetime.now(UTC)
             slot = window_number(now)
             head_stream = f"scheduled-head:{slot}"
-            async with AsyncSession(engine) as session:
+            async with AsyncSession(engine, expire_on_commit=False) as session, session.begin():
                 source = await session.get(DocumentAcquisitionState, GEM.code)
                 if source is not None:
                     progress = GeMProgress.model_validate(source.coordination)
@@ -68,6 +82,13 @@ async def coordinate(
                         progress.last_coordinated
                         and window_number(progress.last_coordinated) == slot
                     ):
+                        # Enabling verification mid-window must pick up retained
+                        # listings without replaying the GeM listing requests.
+                        if settings.gem_verify_auction_pdfs:
+                            return {
+                                "status": "already_coordinated",
+                                **await queue_missing(session, settings),
+                            }
                         return {"status": "already_coordinated"}
                 head = await latest(session, head_stream)
                 previous = await latest(session, "active-backfill")
@@ -157,24 +178,8 @@ async def coordinate(
                 cursor = scan.next_page
                 invalid_records += scan.invalid_records
 
-            cap = min(
-                settings.gem_document_limit,
-                settings.serverless_ingestion_document_limit,
-                settings.gem_approved_requests_per_day,
-                settings.gem_max_batch_bytes // settings.document_max_bytes,
-            )
             async with AsyncSession(engine) as session, session.begin():
-                if cap and settings.storage_backend == "s3":
-                    plan = await backfill(
-                        session,
-                        settings,
-                        max_tenders=cap,
-                        max_documents=cap,
-                        include_expired=False,
-                        dry_run=False,
-                    )
-                else:
-                    plan = {"queued": 0, "maximum_download_bytes": 0}
+                plan = await queue_missing(session, settings)
                 state = await locked_state(session)
                 progress = GeMProgress.model_validate(state.coordination)
                 progress.last_coordinated = now

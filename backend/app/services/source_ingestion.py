@@ -37,7 +37,7 @@ from app.integrations.tenders.source import (
     TenderSourceConnector,
 )
 from app.repositories.tenders import FAILURE_THRESHOLD, repeated_failures
-from app.services.gem_documents import enqueue, references, supported
+from app.services.gem_documents import auction_candidate, enqueue, references, supported
 
 MAX_CAPTURE_BYTES = 4_000_000
 Normalize = Callable[[object], NormalizedTender]
@@ -140,12 +140,17 @@ async def reconcile_documents(
             TenderDocument,
             exists().where(DocumentVersion.document_id == TenderDocument.id),
             exists().where(DocumentAcquisition.document_id == TenderDocument.id),
-        ).where(TenderDocument.tender_id == row.id, TenderDocument.url.in_(urls))
+            auction_candidate(settings, datetime.now(UTC)),
+        )
+        .join(Tender, Tender.id == TenderDocument.tender_id)
+        .where(TenderDocument.tender_id == row.id, TenderDocument.url.in_(urls))
     )
-    for doc, stored, scheduled in documents:
+    for doc, stored, scheduled, candidate in documents:
         if not supported(doc.url) or (doc.processing_status != "linked" and doc.url not in links):
             if checkpoint:
                 checkpoint.unverified += 1
+            if candidate and not stored and not scheduled:
+                await enqueue(session, settings, doc.id, observed)
             continue
         if checkpoint:
             checkpoint.discovered += 1

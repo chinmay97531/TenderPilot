@@ -44,6 +44,9 @@ function status(overrides: Partial<IngestionStatus> = {}): IngestionStatus {
 
 describe('ingestion admin helpers', () => {
   test('maps known failure codes to operator guidance', () => {
+    expect(guidanceForError('auction_reference_missing')).toMatch(/first PDF page/i);
+    expect(guidanceForError('auction_reference_mismatch')).toMatch(/rejected/i);
+    expect(guidanceForError('auction_listing_changed')).toMatch(/listing changed/i);
     expect(guidanceForError('daily_request_budget')).toMatch(/UTC day reset/i);
     expect(guidanceForError('unverified_reference')).toMatch(/linked or observed/i);
     expect(guidanceForError('empty_document')).toMatch(/empty or invalid PDF/i);

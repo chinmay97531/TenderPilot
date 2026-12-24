@@ -307,8 +307,10 @@ async def run_cycle(
                     downloads.blocked = "time_budget"
                 acquired = downloads.completed
                 metadata = stages[0].get("result", {})
-                no_links = bool(metadata.get("unverified") and not metadata.get("discovered"))
-                if no_links and not attempts and can_acquire and not downloads.blocked:
+                no_links = bool(
+                    metadata.get("unverified") and not metadata.get("discovered") and not attempts
+                )
+                if no_links and can_acquire and not downloads.blocked:
                     downloads.blocked = "no_verified_links"
                 stages.append(
                     {
@@ -819,6 +821,7 @@ async def read_status(
         },
         "verified_links": metrics.verified_references,
         "unverified_links": metrics.unverified_links,
+        "auction_verification_enabled": settings.gem_verify_auction_pdfs and metrics.enabled,
         "ocr_required": metrics.ocr_required,
         "failed_extraction": queues["failed_extraction"],
         "embedding_enabled": settings.rag_enabled and settings.embedding_available,

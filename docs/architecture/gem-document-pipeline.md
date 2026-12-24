@@ -20,6 +20,47 @@ flag can schedule a recheck, but proves nothing about amendment text. New body
 hashes create versions. Publication and assistant access remain separate,
 explicit decisions.
 
+## Automatic reverse-auction verification
+
+Keep `GEM_VERIFY_AUCTION_PDFS=false` unless the source permission covers
+fetching listing-derived reverse-auction PDFs to verify their contents.
+With permission, enable it on the backend and any acquisition worker.
+The usual live gates, S3 settings, source pauses, pacing, byte, document
+and daily request budgets still apply. No migration is needed.
+
+For an active connector listing, the backend matches the retained GeM data,
+provider ID, auction number and exact BidPlus `/showradocumentPdf/{provider_id}`
+route. The public reference suffix can differ from the provider ID.
+The isolated parser validates the PDF and reads page one before storage.
+The sole distinct reverse-auction number on that page must match the listing.
+A parent bid number is allowed. A scan without readable text, an ambiguous
+number or a mismatch leaves the inferred link unverified and creates no
+version or embedding job. Review `auction_reference_missing`,
+`auction_reference_mismatch` or `auction_listing_changed` in download failures.
+Never turn on visibility or mark an inferred URL linked to force processing.
+
+New listings queue automatically. For existing rows select **Backfill missing
+documents** once to start a bounded batch, or let the normal scheduler run.
+The coordinator can queue more work within the same four-hour window without
+repeating listing requests. Successful matches become linked, so their
+official URLs can appear on already-public tenders. Catalog and assistant
+permissions stay unchanged. A full batch runs extraction and queues indexing
+for completed or partially extracted text when RAG and sharing are enabled.
+It may call the configured embedding provider. A quota pause leaves that
+work queued. The fetch-only action stops after storage and queues extraction.
+
+Each invocation respects its own cap. The default daily cron cannot clear
+a large queue before short deadlines. Plan approved bounded runs within the
+source limits, check remaining work after each run and avoid overlapping leases.
+
+**Codex verification · 24 December 2026 UTC · working tree based on e68b371.**
+Disposable PostgreSQL and Valkey tests used synthetic auction PDFs, mocked
+HTTP and storage, and a mock embedding provider. One matching cover reached
+the queue during a simulated quota pause and then indexed without another
+download. A conflicting auction, a number only on page two and an HTTP 403
+produced no stored PDF. A same-window cron replay picked up a retained
+listing once. Live auction formats and hosted throughput remain unverified.
+
 ## Serverless recovery
 
 The administrator page at `/admin/ingestion` calls the same-origin Next.js
@@ -61,8 +102,8 @@ request. A pending cycle has no live percentage.
    Neither operation fetches listings, lifts a source pause or runs generation
    or alerts. Both can invoke an enabled embedding provider.
 4. For HTML challenges, redirects, 401 or 403, review access before resuming.
-   A 404 or 410 is unavailable. If the listing contains only an ID or an
-   unsupported attachment, obtain an authorized copy. From `backend` use
+   A 404 or 410 is unavailable. If no approved verification path applies,
+   obtain an authorized copy. From `backend` use
    `.venv/bin/python -m app.modules.tender_documents import --tender UUID --path ../local-data/approved.pdf --kind bid`.
    A private import preserves separate provenance and does not verify a remote URL.
 5. Run `.venv/bin/python -m app.modules.gem_documents status` and
@@ -153,7 +194,7 @@ fixture URLs use `https://bidplus.gem.gov.in/showbidDocument/{PDF suffix}`.
    `STORAGE_BACKEND=s3`, the existing `AWS_REGION` and document bucket. Set
    `GEM_SYNC_INTERVAL_SECONDS` to the approved interval and set all three
    source limits documented below. Zero leaves
-   listing scheduling off. Automatic acquisition also requires a verified link.
+   listing scheduling off. Use verified links or the optional reverse-auction check above.
 4. Start `make worker` and `make scheduler` in separate terminals. Restart those
    processes after changing flags. For embeddings, use the existing authorized
    Gemini free-tier project and the existing RAG and external-sharing controls.
@@ -282,9 +323,9 @@ checks the disabled and authenticated cases on a disposable instance.
 
 The previously checked Neon target contained zero tenders and zero ingestion
 runs. An empty catalog provides no PDF references. Even after ingesting
-listings, an inferred GeM document URL remains unverified. The backfill
-accepts an existing linked reference or an exact URL actually observed in the
-source record. Acquisition never publishes a tender or document. Gemini quota
+listings, an inferred GeM document URL remains unverified. By default, backfill accepts an existing linked reference or an exact URL
+observed in the source record. The opt-in reverse-auction check requires a
+matching cover before a derived reference is linked. Acquisition never publishes a tender or document. Gemini quota
 pauses leave stored PDFs, extracts and previously indexed embeddings intact.
 
 Verification used disposable PostgreSQL and Valkey. The coordinator tests

@@ -103,7 +103,7 @@ async def retry_acquisition(
     if not enabled(request.app.state.settings):
         raise HTTPException(409, "Document acquisition is disabled", headers=NO_STORE)
     if action == "retry":
-        queued = await retry_failed(session, limit)
+        queued = await retry_failed(session, limit, settings=request.app.state.settings)
     else:
         state = await source_state(session)
         if state.pause_code not in (None, "operator_paused"):

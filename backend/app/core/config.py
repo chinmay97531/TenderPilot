@@ -148,6 +148,7 @@ class Settings(BaseSettings):
 
     fetch_data: bool = False
     gem_live_authorized: bool = False
+    gem_verify_auction_pdfs: bool = False
     gem_snapshot_path: Path | None = None
     gem_connect_timeout_seconds: int = Field(15, ge=1, le=30)
     gem_sync_interval_seconds: int = Field(0, ge=0)

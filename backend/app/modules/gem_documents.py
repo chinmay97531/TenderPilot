@@ -68,7 +68,7 @@ async def execute(args: argparse.Namespace) -> int:
             elif args.command == "retry":
                 result = {
                     "queued": await retry_failed(
-                        session, args.limit, resume_source=args.resume_source
+                        session, args.limit, resume_source=args.resume_source, settings=settings
                     )
                 }
             else:
